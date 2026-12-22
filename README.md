@@ -300,6 +300,7 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 | `Themes.cs` | Theme definitions: palette, shape, edge, texture, fonts and part styles |
 | `Preview.cs` | `NotchHUD.exe --preview <folder>` renders every theme to PNG (developer aid) |
 | `Update.cs` | Update check and installer for all three install kinds |
+| `assets\NotchHUD.ico` | App icon (exe, installer, windows); redraw with `python tools\make-icon.py` (needs Pillow) |
 | `installer\NotchHUD.iss` | Inno Setup script for the installer |
 | `build-release.ps1` | Builds the setup, portable and zip downloads |
 

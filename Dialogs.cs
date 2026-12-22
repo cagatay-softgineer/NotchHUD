@@ -7,8 +7,17 @@ static class Dark
     public static readonly Color Text = Color.FromArgb(236, 236, 240);
     public static readonly Color Dim = Color.FromArgb(150, 152, 160);
 
+    // The exe's own icon, for the taskbar button of every window.
+    static readonly Icon? AppIcon = LoadIcon();
+
+    static Icon? LoadIcon()
+    {
+        try { return Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? Application.ExecutablePath); } catch { return null; }
+    }
+
     public static void Apply(Form f, string title, Size size)
     {
+        if (AppIcon != null) f.Icon = AppIcon;
         f.Text = title;
         f.ClientSize = size;
         f.BackColor = Back;
