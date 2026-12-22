@@ -70,6 +70,26 @@ Time spent in each scene is listed separately in the session report.
 - Battery wear on laptops.
 - **Hardware health window**: every reading with a status and advice, plus the last 24 hours of important Windows events.
 
+### Sanity check
+A one-click check of the whole PC, from the tray menu (*Sanity check*). It changes nothing; it reads and reports:
+- **Devices** without a working driver (every Device Manager error code, with what it means and what to do)
+- **Drivers**: the full list of installed drivers, unsigned drivers, and network, audio, storage, chipset, USB and Bluetooth drivers over three years old
+- **Graphics driver** age per card, with the NVIDIA, AMD or Intel download page; no driver at all (Microsoft Basic Display Adapter)
+- **Windows Update**: last update, pending restart, the update service disabled, and (optional, goes online) driver and Windows updates waiting on Windows Update
+- **Crashes** in the last 30 days: blue screens and minidumps, unexpected shutdowns, WHEA hardware errors, GPU driver resets, disk errors; program crashes in the last 14 days grouped by the module that crashed, so a graphics-driver DLL crashing in several programs points at the driver
+- **Disks**: free space and Windows storage health
+- **Memory**: amount, single channel, page file turned off
+- **Game runtimes**: Visual C++ 2015–2022 (x64 and x86) and the legacy DirectX runtime
+- **Displays** running below their best refresh rate
+- **Network**: Ethernet linked at 100 Mbit/s or less (a bad cable)
+- **Security**: antivirus on and current, two antiviruses at once, firewall, Secure Boot
+- **Gaming settings**: Game Mode, hardware-accelerated GPU scheduling, Power saver plan, running on battery
+- **BIOS** age, start-up programs, a bloated Temp folder, and every hardware health reading
+
+Every finding has a plain fix and a link (the download page, an explanation, or the right Settings page). **Export report** saves it as a web page or text file; **Copy as text** is for pasting into a forum post.
+
+From a command line, `NotchHUD.exe --sanity report.html` (or `report.txt`) writes the report without starting the overlay; add `--offline` to skip the Windows Update query.
+
 ### Windows event watch
 NotchHUD watches the System, Application and Microsoft Defender logs live and alerts on:
 - WHEA hardware errors (CPU, memory, PCIe)
@@ -150,6 +170,7 @@ Alerts drop out of the notch with a coloured glow and go away on their own. They
 From the tray icon menu you can also open:
 - *What is happening now*
 - *Hardware health*
+- *Sanity check* (drivers, updates, crashes; exports a report)
 - *Last session report*
 - *Settings*
 - *History* (double-click a session there to open its report)
@@ -270,6 +291,7 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 | `Events.cs` | Windows event log watch |
 | `Live.cs` | Network probe, per-process GPU usage, the *What is happening now* window |
 | `Smart.cs` | Advisor, insights, session records and reports |
+| `SanityCheck.cs` | Whole-PC sanity check, its window and report export |
 | `Optimizer.cs` | Efficiency mode for background programs |
 | `Settings.cs` | The Settings window |
 | `Layout.cs` | Layout modules, profiles and game profiles |

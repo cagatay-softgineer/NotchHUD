@@ -17,6 +17,17 @@ static class Program
             return;
         }
 
+        // Sanity check without the overlay: NotchHUD.exe --sanity <report.html|report.txt> [--offline]
+        if (args.Length >= 2 && args[0] == "--sanity")
+        {
+            ApplicationConfiguration.Initialize();
+            var report = SanityCheck.Run(null, online: !args.Contains("--offline"), null);
+            string path = Path.GetFullPath(args[1]);
+            File.WriteAllText(path, path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ? report.ToText() : report.ToHtml(),
+                new System.Text.UTF8Encoding(false));
+            return;
+        }
+
         using var mutex = new Mutex(false, "NotchHUD.SingleInstance");
         bool owned;
         try { owned = mutex.WaitOne(3000); } catch (AbandonedMutexException) { owned = true; }

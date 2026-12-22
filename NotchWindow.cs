@@ -72,6 +72,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     string _updatedNote = "";   // "Updated to vX" after an update restart, shown once the notch is up
     LiveForm? _liveForm;
     HealthForm? _healthForm;
+    SanityForm? _sanityForm;
     readonly Config _config = Config.Load();
     readonly float[] _scratch = new float[1 << 15];
     readonly float[] _recent = new float[600];
@@ -2722,6 +2723,8 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
         };
         var hardware = new ToolStripMenuItem("Hardware health…");
         hardware.Click += (_, _) => OpenHealth();
+        var sanity = new ToolStripMenuItem("Sanity check (drivers, updates, crashes)…");
+        sanity.Click += (_, _) => OpenSanity();
         var update = new ToolStripMenuItem("Check for updates…");
         update.Click += (_, _) =>
         {
@@ -2762,7 +2765,7 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
             update.Font = new Font(update.Font, _updater.Available ? FontStyle.Bold : FontStyle.Regular);
         };
         menu.Items.AddRange(new ToolStripItem[]
-            { show, wide, always, panel, bench, new ToolStripSeparator(), profiles, themes, live, hardware, report, settings, history, new ToolStripSeparator(), update, exit });
+            { show, wide, always, panel, bench, new ToolStripSeparator(), profiles, themes, live, hardware, sanity, report, settings, history, new ToolStripSeparator(), update, exit });
 
         _tray.Icon = MakeIcon();
         _tray.Text = "NotchHUD";
@@ -2783,6 +2786,13 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
         if (_healthForm is { IsDisposed: false }) { _healthForm.Activate(); return; }
         _healthForm = new HealthForm(_sensors, _events);
         _healthForm.Show();
+    }
+
+    void OpenSanity()
+    {
+        if (_sanityForm is { IsDisposed: false }) { _sanityForm.Activate(); return; }
+        _sanityForm = new SanityForm(_sensors);
+        _sanityForm.Show();
     }
 
     void OpenSettings()
