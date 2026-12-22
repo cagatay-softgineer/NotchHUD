@@ -1,3 +1,5 @@
+<img src="assets/NotchHUD-256.png" width="96" height="96" alt="NotchHUD icon">
+
 # NotchHUD
 
 A notch-style overlay at the top of the screen that shows what your gaming PC is doing right now. It tells you how smooth the game really is, what is holding it back, whether the hardware is healthy, and when Windows logs something you should know about.
