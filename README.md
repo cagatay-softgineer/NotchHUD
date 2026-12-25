@@ -67,6 +67,7 @@ Time spent in each scene is listed separately in the session report.
 
 ### Knows your hardware
 - Recognises the processor and graphics card, from Ryzen 1000 and Core 6th gen to Ryzen 9000, Ryzen AI, Core Ultra, GeForce RTX 50, Radeon RX 9000 and Arc B, and shows generation, year and temperature limit in *Hardware health* and the sanity check.
+- **[Supported hardware](docs/SUPPORTED-HARDWARE.md)**: every processor and graphics card from 2016 to 2026 it knows, what it can read on each, and what does not work yet.
 - **Heat warnings use the real limit of your part**: a Ryzen 7 7800X3D (89°) is called hot earlier than a Ryzen 7 9800X3D (95°). The limit comes from the processor or graphics driver when it reports one, then from the list in `hardware.json`, then from a safe default.
 - **New parts without a new version**: `hardware.json` is refreshed from this repository once a day (off together with the update check).
 - **Notices an upgrade**: after a new processor or graphics card, "your usual FPS" starts afresh, and the History chart marks the change.

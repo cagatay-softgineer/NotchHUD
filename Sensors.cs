@@ -127,14 +127,16 @@ public sealed class Sensors : IDisposable
             if (hw.HardwareType == HardwareType.Cpu && _cpuHw == null)
             {
                 _cpuHw = hw;
-                _cpu = First(temps, "Tctl/Tdie") ?? First(temps, "Package") ?? First(temps, "Core Max")
+                // Ryzen 7 2700X, 1600X to 1800X and Threadripper 1000 and 2000 report a raised Tctl next to the real Tdie.
+                _cpu = First(temps, "Tctl/Tdie") ?? First(temps, "Core (Tdie)") ?? First(temps, "Package") ?? First(temps, "Core Max")
                        ?? First(temps, "Core Average") ?? temps.FirstOrDefault();
                 var loads = Of(hw, SensorType.Load);
                 _cpuTotal = First(loads, "CPU Total");
                 _cpuThreads = loads.Where(x => x.Name.StartsWith("CPU Core #", StringComparison.OrdinalIgnoreCase)).ToList();
                 if (_cpuThreads.Count == 0 && First(loads, "CPU Core Max") is { } max) _cpuThreads.Add(max);
+                // AMD: "Core #1". Intel: "CPU Core #1", or "P-Core #1" and "E-Core #1".
                 _cpuClocks = Of(hw, SensorType.Clock)
-                    .Where(x => x.Name.StartsWith("Core #", StringComparison.OrdinalIgnoreCase)
+                    .Where(x => x.Name.Contains("Core #", StringComparison.OrdinalIgnoreCase)
                                 && !x.Name.Contains("Effective", StringComparison.OrdinalIgnoreCase)).ToList();
                 _cpuPower = First(Of(hw, SensorType.Power), "Package");
                 // Intel processors report how far each core is from its limit.

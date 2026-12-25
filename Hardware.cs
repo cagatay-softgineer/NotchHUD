@@ -60,7 +60,7 @@ sealed class HardwareList
 
     /// <summary>
     /// Null unless the text is a complete list with sane values. A limit outside
-    /// 70 to 115 degrees is dropped, so a bad entry cannot switch heat warnings off.
+    /// 60 to 115 degrees is dropped, so a bad entry cannot switch heat warnings off.
     /// </summary>
     internal static HardwareList? Parse(string json)
     {
@@ -71,7 +71,7 @@ sealed class HardwareList
         if (list?.Cpu == null || list.Gpu == null || list.Cpu.Count == 0 || list.Gpu.Count == 0
             || !Regex.IsMatch(list.Updated ?? "", @"^\d{4}-\d\d-\d\d$")) return null;
         foreach (var e in list.Cpu.Concat(list.Gpu))
-            if (e.Limit is < 70 or > 115) e.Limit = 0;
+            if (e.Limit is < 60 or > 115) e.Limit = 0;
         return list;
     }
 
