@@ -15,6 +15,7 @@ sealed class Hotkeys
         new("show", "Show / hide the notch", "Ctrl+Alt+F9"),
         new("bench", "Start / stop a benchmark", "Ctrl+Alt+F10"),
         new("panel", "Details panel", "Ctrl+Alt+F11"),
+        new("cockpit", "Cockpit on the second screen", "Ctrl+Alt+F6"),
     };
 
     readonly IntPtr _wnd;

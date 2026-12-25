@@ -158,6 +158,16 @@ Written by `NotchHUD.exe --guide docs/TROUBLESHOOTING.md` from `Guide.cs`. Chang
 1. Close browsers, animated wallpapers and other games.
 2. Turn off hardware acceleration in programs that have to stay open.
 
+### Some of the game's settings are higher than the PC can keep up with
+
+**Why:** Earlier sessions of this game stayed under the frame rate you aim for, and its settings file shows which settings cost the most.
+
+**How to fix it:**
+
+1. Open Games and settings in the tray menu: it lists what to change and why.
+2. Change them in the game's own menu. The next session measures what it did.
+3. If it looks worse than you like, choose Looks as the goal for this game there.
+
 ### A large program is open in the background
 
 **Why:** One program holds two gigabytes of memory or more while you play.
@@ -709,6 +719,17 @@ Written by `NotchHUD.exe --guide docs/TROUBLESHOOTING.md` from `Guide.cs`. Chang
 
 1. Turn the screen on or plug it in: the notch goes back to it.
 2. Or choose another screen in Settings, Appearance.
+
+### The Cockpit has no screen
+
+**Why:** The Cockpit fills a second screen, and Windows lists only one at the moment.
+
+**How to fix it:**
+
+1. Turn the second screen on or plug it in: the Cockpit opens there by itself.
+2. In Windows, press Win+P and choose Extend. Duplicate counts as one screen.
+3. Or choose the screen in Settings, Cockpit. The main screen works too, behind your game.
+4. Turn the Cockpit off in the tray menu if you do not use it.
 
 ### The auto-optimizer could not do its work
 

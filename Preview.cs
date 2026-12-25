@@ -31,6 +31,7 @@ sealed partial class NotchWindow
         foreach (var (_, b) in gallery) b.Dispose();
         win.PreviewLayouts(dir);
         win.PreviewSettings(dir);
+        CockpitPreview.Render(dir);
     }
 
     /// <summary>Rows built by the real layout pipeline: default layouts, then a custom one.</summary>
@@ -82,7 +83,7 @@ sealed partial class NotchWindow
         if (_config.Profiles.Count < 2) _config.Profiles.Add(Profile.From(_config, "Competitive"));
         using var form = new SettingsForm(this) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
         form.Show();
-        foreach (string page in new[] { "Appearance", "Layout", "Profiles", "Behaviour", "Alerts", "Advanced" })
+        foreach (string page in new[] { "Appearance", "Layout", "Profiles", "Cockpit", "Behaviour", "Alerts", "Advanced" })
         {
             form.Open(page);
             Application.DoEvents();
@@ -177,6 +178,23 @@ sealed partial class NotchWindow
         };
         using var changes = new ChangesForm("", "", records, noted);
         Shot(changes, "changes");
+
+        // The Games window with one made-up game whose settings are a step too high.
+        var textures = new SettingDef { Key = "t", Name = "Textures", Values = "Low;Medium;High;Ultra", Vram = 3, Role = "texture" };
+        var set = new GameSettings(new()
+        {
+            (textures, "Ultra"), (new SettingDef { Key = "s", Name = "Shadows", Values = "Low;Medium;High;Ultra", Gpu = 3 }, "Ultra"), (new SettingDef { Key = "r", Name = "Reflections", Values = "Off;Low;High", Gpu = 2 }, "High"),
+            (new SettingDef { Key = "f", Name = "Foliage", Values = "Low;Medium;High", Gpu = 2 }, "High"), (new SettingDef { Key = "a", Name = "Texture filtering", Values = "Off;4x;16x", Gpu = 1 }, "16x"), (new SettingDef { Key = "v", Name = "V-Sync", Values = "Off;On", Role = "vsync" }, "Off"),
+        }, new() { "settings.ini" }, new DateTime(2026, 12, 20));
+        var needs = new Needs { Gpu = "NVIDIA GeForce GTX 1060 or AMD Radeon RX 580", Cpu = "Intel Core i5-8400", Ram = "16 GB RAM" };
+        var played = Enumerable.Range(0, 4).Select(i => new SessionRecord { Game = "Sample Racer", Exe = "racer", Start = new DateTime(2026, 12, 16 + i, 20, 0, 0), Seconds = 3000, Avg = i < 2 ? 58 : 71 + i, Low1 = 48, Limit = "GPU", AvgGpuLoad = 97, PeakVramMB = 7900, Settings = new(set.Snapshot()) { ["s"] = "Ultra", ["f"] = i < 2 ? "Low" : "High" } }).ToList();
+        using var games2 = new GamesForm(new Config(), new Rig("NVIDIA GeForce RTX 3060", 8192, "", 32, 144, 2560, 1440), ("racer", ""), () => { }, new()
+        {
+            (new FoundGame { Name = "Sample Racer", Key = "racer", Info = new GameInfo { Name = "Sample Racer", Rec = needs } }, set),
+            (new FoundGame { Name = "Block Builder", Key = "block" }, null),
+            (new FoundGame { Name = "Space Trader", Key = "trader", Info = new GameInfo { Name = "Space Trader", Rec = new Needs { Gpu = "GeForce RTX 3080" } } }, null),
+        }, played);
+        Shot(games2, "games");
 
         DateTime at = new(2026, 12, 20, 21, 14, 0);
         var crash = Explain.Crash("Arena", "c0000005", "atio6axx.dll");

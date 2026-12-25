@@ -228,6 +228,13 @@ sealed class Config
     public string LastCpu { get; set; } = "";
     public string LastGpu { get; set; } = "";
 
+    // The Cockpit and the advice on game settings
+    public bool Cockpit { get; set; }                // the second screen filled with details
+    public string CockpitScreen { get; set; } = "";  // device name; empty = the first screen that is not the main one
+    public string CockpitTheme { get; set; } = "";   // empty = the theme of the notch
+    public string Goal { get; set; } = "Automatic";  // Automatic, Looks, Balanced or FPS
+    public Dictionary<string, string> GameGoals { get; set; } = new(); // game -> its own goal
+
     public Dictionary<string, DateTime> Told { get; set; } = new(); // problems of NotchHUD itself -> when they last popped up
 
     static string FilePath => Path.Combine(Log.Folder, "config.json");
@@ -253,6 +260,10 @@ sealed class Config
         Layout = Layout.Normalized();
         Hotkeys ??= new();
         Told ??= new();
+        GameGoals ??= new();
+        CockpitScreen ??= "";
+        CockpitTheme = CockpitTheme is { Length: > 0 } ? Theme.Get(CockpitTheme).Name : "";
+        if (!GameAdvisor.Goals.Contains(Goal)) Goal = "Automatic";
         Profiles.RemoveAll(p => p == null || string.IsNullOrWhiteSpace(p.Name));
         foreach (var p in Profiles) p.Layout = (p.Layout ?? new LayoutSet()).Normalized();
         if (Profiles.Count == 0) Profiles.Add(Profile.From(this, "Default"));

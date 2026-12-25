@@ -140,7 +140,7 @@ sealed class Updater
     long _lastList = long.MinValue / 2;
     volatile bool _newList;
 
-    /// <summary>Fetches the hardware list once a day, so parts released after this version are recognised.</summary>
+    /// <summary>Fetches the lists of hardware and games once a day, so what comes out after this version is recognised.</summary>
     public void RefreshHardwareList()
     {
         long now = Environment.TickCount64;
@@ -151,11 +151,15 @@ sealed class Updater
             try
             {
                 string json = await Http.GetStringAsync($"https://raw.githubusercontent.com/{Repo}/main/hardware.json");
-                if (!HardwareList.Accept(json)) return;
-                Log.Write("hardware list updated to " + HardwareList.Current.Updated);
-                _newList = true;
+                if (HardwareList.Accept(json))
+                {
+                    Log.Write("hardware list updated to " + HardwareList.Current.Updated);
+                    _newList = true;
+                }
+                // The same for games: new ones, their settings and what they need.
+                if (GameList.Accept(await Http.GetStringAsync($"https://raw.githubusercontent.com/{Repo}/main/games.json"))) Log.Write("game list updated to " + GameList.Current.Updated);
             }
-            catch (Exception ex) { Log.Write("hardware list check failed: " + ex.Message); }
+            catch (Exception ex) { Log.Write("hardware and game list check failed: " + ex.Message); }
         });
     }
 

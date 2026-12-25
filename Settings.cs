@@ -23,6 +23,8 @@ interface ISettingsHost
     HashSet<string> ApplyHotkeys();
     bool HotkeyTaken(string id);
     void ShowProblems(string id = "");
+    void ToggleCockpit();
+    void OpenGames();
 }
 
 /// <summary>
@@ -31,7 +33,7 @@ interface ISettingsHost
 /// </summary>
 sealed class SettingsForm : Form
 {
-    static readonly string[] Pages = { "Appearance", "Layout", "Profiles", "Behaviour", "Alerts", "Advanced" };
+    static readonly string[] Pages = { "Appearance", "Layout", "Profiles", "Cockpit", "Behaviour", "Alerts", "Advanced" };
     static readonly Color Side = Color.FromArgb(18, 18, 21);
     static readonly Color Hover = Color.FromArgb(34, 34, 39);
 
@@ -144,6 +146,7 @@ sealed class SettingsForm : Form
             case "Appearance": AppearancePage(); break;
             case "Layout": LayoutPage(); break;
             case "Profiles": ProfilesPage(); break;
+            case "Cockpit": CockpitPage(); break;
             case "Behaviour": BehaviourPage(); break;
             case "Alerts": AlertsPage(); break;
             default: AdvancedPage(); break;
@@ -424,6 +427,32 @@ sealed class SettingsForm : Form
         Header("ANIMATION");
         Check("Animations (boot sequence, counting numbers, transitions)", C.Animate, v => C.Animate = v);
         Check("Theme motion (aurora, shimmer, scanlines, stars)", C.Motion, v => C.Motion = v);
+    }
+
+    void CockpitPage()
+    {
+        Header("THE SECOND SCREEN");
+        Note("The Cockpit fills a second screen with everything NotchHUD knows: frame rate and frame times, processor, graphics card, memory, network, drives, programs, your game's settings and what stands out. Each theme has its own. Clicking a card opens its window; the game keeps the keyboard.");
+        Check("Show the Cockpit", C.Cockpit, v => { if (v != C.Cockpit) _host.ToggleCockpit(); });
+        var screens = new List<string> { "Automatic: not the main one" };
+        var names = new List<string> { "" };
+        int n = 0;
+        foreach (var s in Screen.AllScreens)
+        {
+            screens.Add($"Screen {++n}: {s.Bounds.Width}×{s.Bounds.Height}{(s.Primary ? ", main" : "")}");
+            names.Add(s.DeviceName);
+        }
+        Combo("Screen", screens.ToArray(), screens[Math.Max(0, names.IndexOf(C.CockpitScreen))], v => C.CockpitScreen = names[screens.IndexOf(v)]);
+        const string Same = "Same as the notch";
+        Combo("Theme", Theme.AccentNames.Prepend(Same).ToArray(), C.CockpitTheme.Length > 0 ? C.CockpitTheme : Same, v => C.CockpitTheme = v == Same ? "" : v);
+        Note("On the screen the Cockpit fills, the notch steps aside: alerts appear along the top of the Cockpit.");
+
+        Header("GAME SETTINGS");
+        Note("NotchHUD reads the settings of games it knows and works out what suits this PC, first from what the publisher asks for, then from your own sessions. It never changes a game's files.");
+        Combo("Goal for your games", GameAdvisor.Goals, C.Goal, v => C.Goal = v);
+        Note("Automatic aims at your screen's refresh rate in competitive games and at 90 FPS in the others. A game can have its own goal in Games and settings.");
+        Btn("Games and settings…", 28, _y, 180, () => _host.OpenGames());
+        _y += 44;
     }
 
     void AlertsPage()

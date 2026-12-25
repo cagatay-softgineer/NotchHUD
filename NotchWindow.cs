@@ -50,6 +50,15 @@ sealed partial class NotchWindow : Form, ISettingsHost
         public bool Benching;
         public readonly List<string> Events = new(); // what happened, for the session report
 
+        // Filled in from a worker thread.
+        public FoundGame? Found;
+        public volatile GameAdvice? Advice;
+        public int Reading;
+        public readonly List<(Dictionary<string, string> values, int times)> Seen = new(); // the game's settings, looked at every minute
+
+        /// <summary>The settings most of the session was played with.</summary>
+        public Dictionary<string, string>? Settings { get { lock (Seen) return Seen.Count == 0 ? null : Seen.MaxBy(x => x.times).values; } }
+
         /// <summary>Pre-flight lines revealed so far (one more every quarter second).</summary>
         public int ChecksShown(long now) =>
             Checks is { } c ? Math.Min(c.Count, (int)((now - Volatile.Read(ref ChecksTick)) / 250) + 1) : 0;
@@ -141,8 +150,12 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
     public NotchWindow() : this(preview: false) { }
 
+    readonly bool _preview;
+
     NotchWindow(bool preview)
     {
+        _preview = preview;
+        _goalUsed = _config.Goal;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -221,6 +234,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         _bootStart = Environment.TickCount64;
         Tick();
         _dataTimer.Start();
+        if (_config.Cockpit) OpenCockpit();
     }
 
     protected override void WndProc(ref Message m)
@@ -233,6 +247,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                 case "show": ToggleShown(); break;
                 case "bench": ToggleBenchmark(); break;
                 case "panel": TogglePanel(); break;
+                case "cockpit": ToggleCockpit(); break;
                 case "wide": ToggleWide(); break;
                 case "profile": NextProfile(); break;
             }
@@ -383,6 +398,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
             else if (cmd == "settings") { if (_settings is { IsDisposed: false }) _settings.Close(); else OpenSettings(); }
             else if (cmd == "history") { if (_history is { IsDisposed: false }) _history.Close(); else OpenHistory(); }
             else if (cmd == "problems") { if (_problemsForm is { IsDisposed: false }) _problemsForm.Close(); else ShowProblems(); }
+            else if (cmd == "cockpit") ToggleCockpit();
+            else if (cmd == "games") { if (_gamesForm is { IsDisposed: false }) _gamesForm.Close(); else OpenGames(); }
             else if (cmd == "nextprofile") NextProfile();
             else if (cmd.StartsWith("profile ")) UseProfile(cmd[8..].Trim(), announce: true);
             else if (cmd.Length > 0) Log.Write("unknown command in command.txt: " + Clip(cmd, 60));
@@ -408,7 +425,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (fgWnd != _lastFgWnd)
         {
             _lastFgWnd = fgWnd;
-            if (_shown) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            if (OnScreen) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
 
         // A new game: something that keeps presenting frames in the foreground.
@@ -473,7 +490,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                     _stats.Stutters10s = s.Stutters10s;
                     _stats.AgeMs = s.AgeMs;
                 }
-                _recentN = _frames.CopyRecent(fg, _recent, _panel || _config.Wide ? 600 : 240);
+                _recentN = _frames.CopyRecent(fg, _recent, _panel || _config.Wide || CockpitOpen ? 600 : 240);
                 if (_recentN > 0)
                 {
                     Array.Copy(_recent, _sorted, _recentN);
@@ -481,7 +498,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                     _recentMedian = _sorted[_recentN / 2];
                 }
                 // The FPS number counts to its new value instead of jumping.
-                if (!_config.Animate || !_shown) _fpsShown = _fpsTo = _stats.Current;
+                if (!_config.Animate || !OnScreen) _fpsShown = _fpsTo = _stats.Current;
                 // Small wobbles are just shown: animating them would redraw the notch without a break.
                 else if (Math.Abs(_stats.Current - _fpsShown) < Math.Max(3f, _stats.Current * 0.04f)) _fpsShown = _fpsFrom = _fpsTo = _stats.Current;
                 else if (Math.Abs(_stats.Current - _fpsTo) >= 0.5f)
@@ -492,7 +509,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                     _animTimer.Start();
                 }
                 // The edge of the notch flashes the instant a stutter lands.
-                if (s.Stutters10s > _prevStutters && _shown && s.Phase is not { Length: > 0 })
+                if (s.Stutters10s > _prevStutters && OnScreen && s.Phase is not { Length: > 0 })
                 {
                     _pulseUntil = now + PulseMs;
                     _animTimer.Start();
@@ -646,7 +663,15 @@ sealed partial class NotchWindow : Form, ISettingsHost
             ShowAlert(new Alert(own.Id, Clip(title, 60), (colon > 0 ? Clip(own.What[(colon + 2)..], 60) + " · " : "") + "fix: tray menu, Problems and fixes", own.Level >= 2 ? Theme.Hot : Theme.Warn), 8000);
         }
 
-        if (!_shown) return;
+        if (second) Trends();
+        CoverNotch(steady: true);
+        FeedCockpit(second);
+        if (!OnScreen)
+        {
+            // Nothing is drawn that would take an old alert down, and while one stands no other can follow.
+            if (_alert != null && now >= _alertUntil) _alert = null;
+            return;
+        }
         UpdateLayout(now);
         if (_tick % 240 == 0) _drawn = 0; // once a minute regardless, should anything have disturbed the window
         Render();
@@ -670,11 +695,13 @@ sealed partial class NotchWindow : Form, ISettingsHost
             if (_config.Monitor.Length > 0 && !Screen.AllScreens.Any(x => x.DeviceName == _config.Monitor))
                 Problems.Going("own-screen", "The screen chosen in Settings is not connected, so the notch is on the primary one", 0);
             else Problems.Over("own-screen");
+            WatchCockpit();
         }
         if (_tick % 120 == 0) ThreadPool.QueueUserWorkItem(_ => History.Retry());
         if (!_taskChecked && _tick >= 80) { _taskChecked = true; ThreadPool.QueueUserWorkItem(_ => Autostart.Check()); }
         if (_config.CheckUpdates && _tick >= 120) _updater.RefreshHardwareList();
         if (_updater.TakeHardwareList()) _sensors.HardwareListChanged();
+        if (_tick % 240 == 0 && _session is { Casual: false } playing) ReadGame(playing);
 
         // Recognised parts: remember them, and say so when one is new.
         if (!_hardwareChecked && _tick > 40 && _sensors.Cpu is { } cpu && _alert == null)
@@ -949,14 +976,22 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (scan)
         {
             bool voice = _config.Voice;
+            var rig = Rig.Now(_sensors);
+            var goals = new Dictionary<string, string>(_config.GameGoals);
+            string usual = _config.Goal;
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 int optimized = -1;
                 if (optimize)
                     try { _optimizer.GameStarted(pid); optimized = _optimizer.Engage(pid, ramPct); }
                     catch (Exception ex) { Log.Write("Optimizer failed: " + ex); }
+                // Which game it is and how it is set, so the first look can say something about it.
+                if (Interlocked.Exchange(ref s.Reading, 1) == 0)
+                    try { ReadNow(s, rig, goals, usual); }
+                    catch (Exception ex) { Log.Write("reading the game's settings: " + ex); }
+                    finally { Volatile.Write(ref s.Reading, 0); }
                 List<Check> checks;
-                try { checks = Preflight.Run(_sensors, pid, s.Key, s.Name, optimized); }
+                try { checks = Preflight.Run(_sensors, pid, s.Key, s.Name, optimized, s.Advice); }
                 catch (Exception ex) { Log.Write("Pre-flight failed: " + ex); checks = new List<Check>(); }
                 Volatile.Write(ref s.ChecksTick, Environment.TickCount64);
                 s.Checks = checks;
@@ -966,7 +1001,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                 if (voice) Voice.Say(bad == 0 ? "All systems go." : bad == 1 ? "One thing to check." : $"{bad} things to check.");
             });
         }
-        else s.Checks = new List<Check>();
+        else { s.Checks = new List<Check>(); ReadGame(s); }
         Log.Write($"session start: {s.Name} ({s.Exe}, pid {pid}{(casual ? ", always-on" : "")})");
     }
 
@@ -997,6 +1032,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         History.Add(rec);
         History.ClearUnfinished();
         _lastRecord = rec;
+        _linesAt = long.MinValue / 2; // the new numbers may change the advice
         Log.Write($"session end: {rec.Game} {rec.Seconds}s avg={rec.Avg:0} 1%={rec.Low1:0} 0.1%={rec.Low01:0} | {rec.Note}");
         if (_config.Summary) ShowCard(rec, prev, 12_000);
     }
@@ -1047,6 +1083,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         r.Windows = Hardware.WindowsBuild;
         r.Busy = new Dictionary<string, int>(acc.Busy);
         r.LowMemorySeconds = acc.LowMemorySeconds;
+        r.Settings = s.Settings;
         if (kind == "session")
         {
             r.Forecasts = s.Forecasts?.Where(f => f.Value[0] > 0).ToDictionary(f => f.Key, f => (int[])f.Value.Clone()) ?? new();
@@ -1142,12 +1179,20 @@ sealed partial class NotchWindow : Form, ISettingsHost
         _alert = a;
         _alertUntil = Environment.TickCount64 + (long)ms * Math.Clamp(_config.AlertTime, 50, 300) / 100;
         if (_config.Wide && !_panel) _fade = 0; // the wide bar keeps its shape, so flash the sweep instead
-        if (_shown) { UpdateLayout(Environment.TickCount64); Render(); }
+        if (OnScreen) { UpdateLayout(Environment.TickCount64); Render(); }
+        else if (CockpitOpen) FeedCockpit(true);
     }
 
     void ShowCard(SessionRecord rec, SessionRecord? prev, int ms)
     {
         Color accent = Theme.Accent(_config.Accent);
+        if (_covered)
+        {
+            // The notch is out of sight, so the result goes along the top of the Cockpit.
+            string against = prev is { Avg: > 0 } ? $" · {(rec.Avg >= prev.Avg ? "+" : "−")}{Math.Abs((rec.Avg - prev.Avg) / prev.Avg * 100f):0}% against the last one" : "";
+            ShowAlert(new Alert("bench", (rec.Kind == "benchmark" ? "Benchmark: " : "Session: ") + rec.Game, $"{Num(rec.Avg)} FPS average · 1% low {Num(rec.Low1)} · smoothness {rec.Smoothness}{against}", accent), ms);
+            return;
+        }
         var items = new List<Item>
         {
             new() { Kind = K.Chip, A = rec.Kind == "benchmark" ? "BENCHMARK" : "SESSION", Color = accent },
@@ -1184,7 +1229,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         Screen.AllScreens.FirstOrDefault(x => x.DeviceName == _config.Monitor) ?? Screen.PrimaryScreen ?? Screen.AllScreens[0];
 
     /// <summary>The theme moves on its own (aurora, shimmer, scanlines) and motion is allowed.</summary>
-    bool Ambient => _shown && _config.Motion && _config.Animate && Theme.Current.Animated;
+    bool Ambient => OnScreen && _config.Motion && _config.Animate && Theme.Current.Animated;
 
     float Dpi => DeviceDpi / 96f * (float)Math.Clamp(_config.Scale, 0.7, 1.8);
     float S(float v) => v * Dpi;
@@ -1676,7 +1721,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
         // Views whose content changes between data ticks are laid out again every frame.
         bool live = counting || _view == View.Boot;
-        if (live && _shown) UpdateLayout(now);
+        if (live && OnScreen) UpdateLayout(now);
 
         if (Math.Abs(_tw - _w) < 0.4f && Math.Abs(_th - _h) < 0.4f && Math.Abs(_vw) < 6 && Math.Abs(_vh) < 6 && _fade >= 1)
         {
@@ -2846,7 +2891,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
     void Render()
     {
-        if (!_shown || _fLabel == null) return;
+        if (!OnScreen || _fLabel == null) return;
 
         var theme = Theme.Current;
         int margin = (int)Math.Ceiling(S(16));
@@ -3051,6 +3096,10 @@ sealed partial class NotchWindow : Form, ISettingsHost
         wide.Click += (_, _) => ToggleWide();
         var bench = new ToolStripMenuItem("Start / stop benchmark");
         bench.Click += (_, _) => ToggleBenchmark();
+        var cockpit = new ToolStripMenuItem("Cockpit on the second screen");
+        cockpit.Click += (_, _) => ToggleCockpit();
+        var games = new ToolStripMenuItem("Games and settings…");
+        games.Click += (_, _) => OpenGames();
         var themes = new ToolStripMenuItem("Theme");
         foreach (string name in Theme.AccentNames)
         {
@@ -3117,6 +3166,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
             panel.Text = "Details panel" + Hotkeys.Hint(_config, "panel");
             wide.Text = "Wide detail bar" + Hotkeys.Hint(_config, "wide");
             bench.Text = "Start / stop benchmark" + Hotkeys.Hint(_config, "bench");
+            cockpit.Text = "Cockpit on the second screen" + Hotkeys.Hint(_config, "cockpit");
+            cockpit.Checked = CockpitOpen;
             show.Checked = _shown; panel.Checked = _panel; wide.Checked = _config.Wide; always.Checked = _config.AlwaysOn;
             int unread = Problems.Unread;
             problems.Text = "Problems and fixes…" + (unread > 0 ? $"  ({unread} new)" : "");
@@ -3129,7 +3180,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             update.Font = new Font(update.Font, _updater.Available ? FontStyle.Bold : FontStyle.Regular);
         };
         menu.Items.AddRange(new ToolStripItem[]
-            { show, wide, always, panel, bench, new ToolStripSeparator(), profiles, themes, live, problems, hardware, sanity, report, learned, changes, settings, history, new ToolStripSeparator(), update, exit });
+            { show, wide, cockpit, always, panel, bench, new ToolStripSeparator(), profiles, themes, games, live, problems, hardware, sanity, report, learned, changes, settings, history, new ToolStripSeparator(), update, exit });
 
         _tray.Icon = MakeIcon();
         _tray.Text = "NotchHUD";
@@ -3208,7 +3259,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
         Persist();
         Learner.Enabled = _config.Learn;
         _drawn = 0;
-        if (!_shown) return;
+        CockpitConfig();
+        if (!OnScreen) return;
         UpdateLayout(Environment.TickCount64);
         Render();
     }
@@ -3249,7 +3301,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         _config.Save();
         if (_settings is { IsDisposed: false }) _settings.Reload();
         if (announce) ShowAlert(new Alert("profile", "Profile", p.Name, Theme.Accent(_config.Accent)), 1800);
-        else if (_shown) { UpdateLayout(Environment.TickCount64); Render(); }
+        else if (OnScreen) { UpdateLayout(Environment.TickCount64); Render(); }
     }
 
     void NextProfile()
@@ -3303,7 +3355,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             _profile = _config.ActiveProfile; // nothing to keep from the deleted one
             _config.FindProfile(_profile)!.ApplyTo(_config);
             _profileByGame = false;
-            if (_shown) { UpdateLayout(Environment.TickCount64); Render(); }
+            if (OnScreen) { UpdateLayout(Environment.TickCount64); Render(); }
         }
         _config.Save();
         return true;
@@ -3322,7 +3374,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
     }
 
-    public void ShowLayoutChange() { if (_shown) { UpdateLayout(Environment.TickCount64); Render(); } }
+    public void ShowLayoutChange() { if (OnScreen) { UpdateLayout(Environment.TickCount64); Render(); } }
 
     static Icon MakeIcon()
     {
@@ -3344,7 +3396,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     {
         _shown = !_shown;
         _drawn = 0;
-        if (_shown) { Show(); Tick(); }
+        if (_shown) { if (!_covered) Show(); Tick(); }
         else { _animTimer.Stop(); Hide(); }
     }
 
@@ -3361,14 +3413,15 @@ sealed partial class NotchWindow : Form, ISettingsHost
     {
         _config.Wide = !_config.Wide;
         Persist();
-        if (!_shown) { _shown = true; Show(); }
+        if (!_shown) { _shown = true; if (!_covered) Show(); }
         Tick();
     }
 
     void TogglePanel()
     {
         _panel = !_panel;
-        if (!_shown) { _shown = true; Show(); }
+        CoverNotch();
+        if (!_shown) { _shown = true; if (!_covered) Show(); }
         Tick();
     }
 
@@ -3376,6 +3429,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     {
         _dataTimer.Stop();
         _animTimer.Stop();
+        _cockpit?.Dispose();
         Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPower;
         try { if (_session != null) EndSession(); } catch { }
         _config.Flush();

@@ -50,7 +50,14 @@ static class Changes
         }
     }
 
-    /// <summary>Changes the sessions themselves show: a new graphics driver.</summary>
+    static SettingsProfile? ProfileOf(SessionRecord r)
+    {
+        var list = GameList.Current;
+        string id = list.ByExe(r.Exe)?.Profile is { Length: > 0 } p ? p : r.Settings!.Keys.Any(k => k.StartsWith("sg.")) ? "unreal" : "";
+        return list.Profiles.GetValueOrDefault(id);
+    }
+
+    /// <summary>Changes the sessions themselves show: a new graphics driver, or other settings in a game.</summary>
     public static List<Change> FoundIn(List<SessionRecord> all)
     {
         var list = new List<Change>();
@@ -60,6 +67,17 @@ static class Changes
             if (last != null && last.Driver != r.Driver && last.Gpu == r.Gpu)
                 list.Add(new Change { Text = $"Graphics driver {last.Driver} → {r.Driver}", At = r.Start, Found = true });
             last = r;
+        }
+        // The settings of a game, noted with every session, that are not what they were the session before.
+        foreach (var game in all.Where(r => r.Kind == "session" && r.Settings != null).GroupBy(r => (r.Exe.ToLowerInvariant(), r.Exe == "Minecraft" ? r.Game : "")))
+        {
+            SessionRecord? before = null;
+            foreach (var r in game.OrderBy(r => r.Start))
+            {
+                if (before != null && GameAdvisor.Changed(ProfileOf(r), before.Settings!, r.Settings!) is { Length: > 0 } what)
+                    list.Add(new Change { Text = what, Exe = r.Exe, Game = r.Game, At = r.Start, Found = true });
+                before = r;
+            }
         }
         return list;
     }

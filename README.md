@@ -33,11 +33,33 @@ It works with any game and doesn't inject anything into game processes. Frame ti
 | **Idle notch** | No game in front | Clock, CPU and GPU temperature, a throttling chip, the Spotify track |
 | **Game notch** | A game is in front | FPS, average, 1% and 0.1% lows, frame-time graph, smoothness ring, CPU and GPU temperatures, ping, and what is limiting the game (GPU-bound, CPU-bound, cutscene, loading, menu) |
 | **Wide detail bar** | Ctrl+Alt+F8 | Everything at once. Game stats are on the left and the clock or alerts in the middle. The right side has load bars for CPU, GPU, VRAM and RAM, plus temperatures, clocks, power and ping. It is only as wide as its content |
+| **Cockpit** | Ctrl+Alt+F6 | Fills a second monitor with everything at once (see [below](#cockpit-the-second-monitor)) |
 | **Details panel** | Ctrl+Alt+F11 | Large frame-time graph, smoothness dial, radar of six vital signs, load bars, session timeline, per-thread CPU load, and insights in plain language |
 | **Pre-flight** | A game starts | Quick checklist: power plan, refresh rate, background programs using a lot of CPU, free memory, and your usual FPS in this game |
 | **Session card** | A game closes | Duration, average, lows and a comparison with last time |
 
 ## Features
+
+### Cockpit: the second monitor
+![The Cockpit in six themes](docs/cockpit.jpg)
+
+Press **Ctrl+Alt+F6**, or pick *Cockpit on the second screen* in the tray menu. It stays on after a restart until you turn it off.
+
+- **While you play:** FPS and lows, the last 600 frames, the session as a graph with your usual range, processor with every thread, graphics card, memory, network, drives and fans, busiest programs, what stands out, what happened and when, and your game's settings with what to change.
+- **On the desktop:** a large clock, load and temperatures of the last five minutes, your games with one line of advice each, and your last sessions.
+- **Every theme has its own design**, not only its own colours: instrument dials for Synthwave, Inferno and Amber, rings for Aurora, Nebula, Holo and Ice, a terminal for Matrix and Phosphor, a head-up display for Cyberpunk, Tactical and Stealth, large type for Luxe, Daylight, Nord and White, and glass cards for the rest. The Cockpit can wear another theme than the notch.
+- **It never takes the keyboard from the game**, not even when you click it. A click on a card opens its window on that screen.
+- **It is light:** only the parts that changed are drawn again, and nothing moves for show while a game runs.
+- It fits wide, upright and small screens. When the screen goes away, the Cockpit closes, and opens again once it is back.
+- Where the Cockpit covers the notch's screen, the notch steps aside and alerts appear along the top of the Cockpit. When another window or a game lies over it, the notch comes back.
+
+### Knows your games and their settings
+- **Finds your games** from Steam, Epic, Riot, CurseForge, Modrinth, Prism and the Minecraft launcher, plus everything you played before.
+- **Reads how a game is set** and says what suits your PC better, with the reason for each setting. *Games and settings* in the tray menu shows it for every game, the Cockpit for the running one. [Which games](docs/SUPPORTED-GAMES.md).
+- **Measured, not guessed:** before the first session it is an estimate from the publisher's requirements. After five minutes of play it goes by your own FPS and by what held it back.
+- **You choose the goal:** Looks (60 FPS), Balanced (90 FPS), FPS (your screen's refresh rate), or Automatic, which picks by the kind of game. Every game can have its own.
+- **Notices when you change a setting** and shows what it did to your FPS.
+- It only reads. It never changes a game's files.
 
 ### FPS and frame pacing
 - Live FPS with average, **1% low** and **0.1% low** over a rolling window.
@@ -209,6 +231,7 @@ Alerts drop out of the notch with a coloured glow and go away on their own. They
 
 | Keys | Action |
 |---|---|
+| **Ctrl+Alt+F6** | Cockpit on the second screen |
 | **Ctrl+Alt+F7** | Next profile |
 | **Ctrl+Alt+F8** | Wide detail bar on/off |
 | **Ctrl+Alt+F9** | Show / hide the notch |
@@ -218,6 +241,7 @@ Alerts drop out of the notch with a coloured glow and go away on their own. They
 Change or remove any of them under **Settings → Advanced**: click a box and press the new keys. It also tells you when another program already holds a shortcut.
 
 From the tray icon menu you can also open:
+- *Games and settings*
 - *What is happening now*
 - *Problems and fixes* (bold when there is something new)
 - *Hardware health*
@@ -231,13 +255,14 @@ From the tray icon menu you can also open:
 
 ## Settings
 
-Double-click the tray icon to open **Settings**. Every change applies at once. It has six pages:
+Double-click the tray icon to open **Settings**. Every change applies at once. It has seven pages:
 
 | Page | What is on it |
 |---|---|
 | **Appearance** | Theme (with a preview), position, a left/right nudge, monitor, wide bar, size and opacity |
 | **Layout** | What the notch shows and in what order, for each place it appears (see below) |
 | **Profiles** | Saved looks, and which game uses which profile |
+| **Cockpit** | The Cockpit on or off, its screen and theme, and the goal for your games' settings |
 | **Behaviour** | Pre-flight scan, session summary, auto-optimizer, always-on, Minecraft fullscreen fix, Spotify, animations, theme motion |
 | **Alerts** | Which alerts to show, voice, how long alerts stay, and the temperature and ping levels where readings turn amber and red |
 | **Advanced** | Theme motion frame rate, update checks, start with Windows, hotkeys, data folder, reset layout |
@@ -275,6 +300,8 @@ Scripts and other programs can control NotchHUD through files in `%LOCALAPPDATA%
 | `wide` | Toggle the wide detail bar |
 | `always` | Toggle always-on mode |
 | `update` | Check for an update, or install it if one was found |
+| `cockpit` | Open / close the Cockpit |
+| `games` | Open / close Games and settings |
 | `panel` | Toggle the details panel |
 | `bench` | Start / stop a benchmark |
 | `hide` | Show / hide the notch |
@@ -340,6 +367,10 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 | File | Contents |
 |---|---|
 | `NotchWindow.cs` | The overlay: layout, drawing, animation, tray, hotkeys |
+| `NotchCockpit.cs` | What the overlay does for the Cockpit: opening it, gathering its readings, reading the running game's settings |
+| `CockpitForm.cs`, `CockpitView.cs`, `CockpitCards.cs`, `CockpitArt.cs` | The Cockpit: its window, layouts, cards, and the backdrop and frames of each theme |
+| `Games.cs`, `games.json` | Finds games and reads their settings; the list of games, settings and requirements, written by `tools/make-games.py` |
+| `GameAdvice.cs`, `GamesForm.cs` | Works out the recommended settings, and the window for them |
 | `FrameTracker.cs` | ETW present events, frame statistics, scene detection |
 | `Sensors.cs` | Hardware sensors, throttling, health readings |
 | `Health.cs` | Throttle detector and health alerts |
@@ -373,7 +404,7 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 
 ## Data and privacy
 
-Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `changes.json`, `hardware.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). A file that could not be read is put aside as `.unread-…` or `.damaged`, never written over. The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, an empty connection to 1.1.1.1 on port 443 when no ping is answered, and the update check, which reads this repository's latest release and `hardware.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent.
+Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `changes.json`, `hardware.json`, `games.json`, `gamepaths.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). A file that could not be read is put aside as `.unread-…` or `.damaged`, never written over. The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, an empty connection to 1.1.1.1 on port 443 when no ping is answered, and the update check, which reads this repository's latest release, `hardware.json` and `games.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent. To know your games, NotchHUD reads the lists of installed games of the launchers and the graphics settings files of games it knows. It keeps the settings a session was played with in `history.json`.
 
 ## Troubleshooting
 

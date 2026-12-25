@@ -63,6 +63,9 @@ public sealed class SessionRecord
     public float Held95 { get; set; }             // FPS reached or beaten 95% of the time
     public float VramTotalMB { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, int[]>? Forecasts { get; set; } // alert key -> made, came true
+
+    // From 2.0 on.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, string>? Settings { get; set; } // the game's settings: key -> value
 }
 
 /// <summary>What is normal for one game on this PC, learned from earlier sessions.</summary>
@@ -875,7 +878,7 @@ static class Preflight
         return (float)(bytes / 1048576.0);
     }
 
-    public static List<Check> Run(Sensors m, int gamePid, string key, string game, int optimized = -1)
+    public static List<Check> Run(Sensors m, int gamePid, string key, string game, int optimized = -1, GameAdvice? advice = null)
     {
         var list = new List<Check>();
         if (optimized > 0)
@@ -934,6 +937,8 @@ static class Preflight
                 ? new Check(false, $"CPU is already at {cpu:0}° before the game has warmed up. Check the cooler", "pre-heat")
                 : new Check(true, float.IsNaN(gpu) ? $"Temperatures normal (CPU {cpu:0}°)" : $"Temperatures normal (CPU {cpu:0}°, GPU {gpu:0}°)"));
 
+        if (advice is { Measured: true, Level: > 0 } && advice.Todo.FirstOrDefault() is { } best)
+            list.Add(new Check(false, $"Game settings: {best.Name} {best.Want} instead of {best.Now} would help" + (advice.Todo.Count() is > 1 and var n ? $", and {n - 1} more" : "") + ". See Games and settings", "pre-settings"));
         list.AddRange(Learner.Preflight(key, game));
         return list;
     }

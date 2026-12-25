@@ -21,13 +21,14 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <DebugType>none</DebugType>
-    <Version>1.9.0</Version>
+    <Version>2.0.0</Version>
     <!-- Pinned on purpose: sensor names and units change between versions. Try another with -p:SensorLib=0.9.7-pre809 -->
     <SensorLib Condition="'$(SensorLib)' == ''">0.9.6</SensorLib>
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="hardware.json" LogicalName="hardware.json" />
+    <EmbeddedResource Include="games.json" LogicalName="games.json" />
   </ItemGroup>
 
   <ItemGroup>

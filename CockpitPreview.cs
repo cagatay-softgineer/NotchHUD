@@ -1,0 +1,114 @@
+using System.Diagnostics;
+using System.Drawing.Imaging;
+
+namespace NotchHUD;
+
+/// <summary>Pictures of the Cockpit in every theme, with made-up readings. Part of <c>--preview</c>.</summary>
+static class CockpitPreview
+{
+    public static CockpitData Sample(bool game)
+    {
+        var rnd = new Random(5);
+        List<float> Walk(float from, float lo, float hi, float step, int n = 300)
+        {
+            var v = new List<float>();
+            for (int i = 0; i < n; i++) v.Add(from = Math.Clamp(from + (float)(rnd.NextDouble() - 0.5) * step, lo, hi));
+            return v;
+        }
+        var now = new DateTime(2026, 12, 26, 21, 47, 12);
+        var d = new CockpitData
+        {
+            Now = now, InGame = game, Hz = 165, UptimeMin = 5 * 60 + 12, Music = "Sample Artist: Night Drive",
+            CpuName = "AMD Ryzen 7 9800X3D", GpuName = "AMD Radeon RX 570 Series", CpuLoad = game ? 46 : 4, CpuTemp = game ? 68 : 44, CpuClock = 5210, CpuPower = game ? 88 : 31, CpuTop = game ? 91 : 12,
+            GpuLoad = game ? 97 : 6, GpuTemp = game ? 77 : 41, GpuClock = 1244, GpuPower = game ? 118 : 24, GpuHotSpot = game ? 86 : 46, GpuFan = game ? 1840 : 0,
+            VramUsed = game ? 3680 : 900, VramTotal = 4096, RamUsed = game ? 17.4f : 11.2f, RamTotal = 31.1f,
+            CpuLoads = Walk(40, game ? 25 : 2, game ? 70 : 16, 9), GpuLoads = Walk(95, game ? 80 : 1, game ? 99 : 22, 6), CpuTemps = Walk(66, game ? 58 : 41, game ? 74 : 50, 2), GpuTemps = Walk(75, game ? 66 : 39, game ? 79 : 47, 1.5f),
+            Pings = Walk(22, 16, 58, 9), Ping = 24, PingJitter = 3, PingLoss = 0, RouterPing = 1, Down = 14.2f, Up = 1.8f,
+            Threads = Enumerable.Range(0, 16).Select(i => game ? i == 3 ? 97f : 18 + (float)rnd.NextDouble() * 52 : 2 + (float)rnd.NextDouble() * 12).ToArray(),
+            Parts = new() { ("Samsung SSD 990 PRO temperature", "47°C", 0), ("Samsung SSD 990 PRO life left", "96%", 0), ("Seagate 2 TB temperature", "52°C", 1), ("CPU fan", "1320 RPM", 0), ("Case fan 1", "880 RPM", 0) },
+            Programs = new() { new("browser", 6.4f, 2210), new("Discord", 2.1f, 640), new("Spotify", 1.2f, 410), new("obs64", 0.9f, 380), new("steamwebhelper", 0.6f, 720), new("explorer", 0.3f, 210), new("NotchHUD", 0.3f, 120), new("SearchIndexer", 0.1f, 95), new("audiodg", 0.1f, 40) },
+            Sessions = new()
+            {
+                new("Sample Racer", now.AddHours(-20), 5400, 81, 58), new("Block Builder", now.AddDays(-2), 9100, 164, 88), new("Sample Racer", now.AddDays(-3), 3300, 74, 49),
+                new("Arena", now.AddDays(-5), 2650, 196, 121), new("Space Trader", now.AddDays(-9), 7700, 96, 62), new("Sample Racer", now.AddDays(-12), 4000, 70, 41), new("Arena", now.AddDays(-13), 1800, 188, 110),
+            },
+        };
+        if (!game)
+        {
+            d.Events = new() { "0:41  Loading screen ended · 38 s, left out of the stats", "12:09  Stutter · reading from the disk", "44:30  GPU running warm · 81°" };
+            d.Insights = new() { ("One drive is warmer than usual: Seagate 2 TB, 52°C", 1), ("Windows logged a driver restart yesterday at 22:10", 1) };
+            d.Games = new() { new("Sample Racer", "80 of 90 FPS. 4 settings could change", 1), new("Arena", "196 FPS, meets the goal", 0), new("Block Builder", "165 FPS, room for better looks", 0), new("Space Trader", "Estimate: start with medium settings", 0), new("Night Hunt", "Estimate: start with the lowest settings", 2) };
+            return d;
+        }
+        d.Game = "Sample Racer"; d.PlayedSec = 2542; d.Limit = Advisor.GpuBound; d.Score = 82; d.Fps = 84; d.Avg = 81; d.Low1 = 58; d.Low01 = 41; d.Median = 11.9f; d.Jitter = 0.07f; d.Stutters = 1; d.UsualLo = 70; d.UsualHi = 88;
+        d.Frames = Enumerable.Range(0, 600).Select(i => 11.9f + (float)(rnd.NextDouble() - 0.5) * 2.4f + (i % 170 == 60 ? 17 : 0) + (i % 263 == 9 ? 11 : 0)).ToArray();
+        d.FrameCount = 600;
+        d.Timeline = Walk(82, 62, 96, 11, 150); d.TimelineSec = 20;
+        d.Sessions = d.Sessions.Where(s => s.Game == "Sample Racer").ToList();
+        d.Insights = new() { ("Video memory is 90% full. Textures one step lower would stop the hitches when driving fast", 1), ("The graphics card is the limit: shadows and grass cost the most here", 0), ("Smoother than your last session", 0) };
+        d.Events = new() { "0:41  Loading screen ended · 38 s, left out of the stats", "4:12  Stutter · reading from the disk", "11:30  Cutscene ended · 74 s at 30 FPS", "19:03  GPU running warm · 81°", "27:45  Stutter · browser was busy", "38:20  Video memory filling up · 90%" };
+        d.Advice = new GameAdvice
+        {
+            Game = d.Game, Goal = "Balanced", Target = 90, Level = 1, Measured = true, Known = true, Verdict = "80 FPS, short of the goal of 90. The graphics card is the limit", Basis = "Measured on this PC: 80 FPS on average in 5 sessions, graphics card 96% busy",
+            Items = new()
+            {
+                new("Textures", "Very high", "High", -1, "Video memory was 96% full"), new("Grass", "Ultra", "Very high", -1, "Costs the most speed"), new("Reflections", "High", "Normal", -1, "Costs a fair amount of speed"), new("V-Sync", "On", "Off", 2, "Adds delay"),
+                new("Shadows", "Normal", "Normal", 0, ""), new("Post effects", "Normal", "Normal", 0, ""), new("Water", "High", "High", 0, ""), new("Texture filtering", "16x", "16x", 0, ""), new("Population density", "Full", "Full", 0, ""), new("Anti-aliasing", "TAA", "TAA", 0, ""), new("Particles", "High", "High", 0, ""),
+            },
+        };
+        return d;
+    }
+
+    public static Bitmap Shot(string theme, Size size, CockpitData d)
+    {
+        using var view = new CockpitView();
+        view.Setup(size, theme, d.InGame);
+        var bmp = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+        view.Draw(bmp, d, all: true, slow: true, time: view.T.Animated ? 8.4f : 0);
+        return bmp;
+    }
+
+    public static void Render(string dir)
+    {
+        var games = Sample(true);
+        var desk = Sample(false);
+        foreach (string name in Theme.AccentNames)
+        {
+            using var a = Shot(name, new Size(2560, 1440), games);
+            using var half = new Bitmap(a, 1280, 720);
+            half.Save(Path.Combine(dir, $"cockpit-{name}.png"), ImageFormat.Png);
+            using var b = Shot(name, new Size(1920, 1080), desk);
+            using var small = new Bitmap(b, 1280, 720);
+            small.Save(Path.Combine(dir, $"cockpit-{name}-desktop.png"), ImageFormat.Png);
+        }
+        using var tall = Shot("Nebula", new Size(1080, 1920), games);
+        tall.Save(Path.Combine(dir, "cockpit-upright.png"), ImageFormat.Png);
+        using var little = Shot("Cyberpunk", new Size(1280, 720), games);
+        little.Save(Path.Combine(dir, "cockpit-small.png"), ImageFormat.Png);
+    }
+
+    /// <summary>How long drawing takes: once in full, then with numbers changing as in a game.</summary>
+    public static string Measure(string theme, Size size)
+    {
+        using var view = new CockpitView();
+        var t = Stopwatch.StartNew();
+        view.Setup(size, theme, true);
+        double setup = t.Elapsed.TotalMilliseconds;
+        using var bmp = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+        var d = Sample(true);
+        view.Draw(bmp, d, true, true, 1);
+        t.Restart();
+        view.Draw(bmp, d, true, true, 2);
+        double full = t.Elapsed.TotalMilliseconds;
+        t.Restart();
+        var rnd = new Random(1);
+        for (int i = 1; i <= 40; i++) // ten seconds of play
+        {
+            d.Fps = 80 + rnd.Next(12);
+            d.Frames[rnd.Next(600)] += 0.5f;
+            if (i % 4 == 0) { d.PlayedSec++; d.CpuLoad = rnd.Next(100); d.GpuLoad = 90 + rnd.Next(9); d.CpuTemp = 60 + rnd.Next(9); d.RamUsed = 17 + rnd.Next(9) / 10f; d.VramUsed += 60; d.Ping = 20 + rnd.Next(9); d.Threads[2] = rnd.Next(100); }
+            view.Draw(bmp, d, false, i % 4 == 0, 2 + i / 4f);
+        }
+        return $"{theme,-10} setup {setup,5:0} ms, full {full,4:0} ms, playing {t.Elapsed.TotalMilliseconds / 10,5:0.0} ms per second";
+    }
+}
