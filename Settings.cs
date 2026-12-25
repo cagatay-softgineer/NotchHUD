@@ -22,6 +22,7 @@ interface ISettingsHost
     void PauseHotkeys();
     HashSet<string> ApplyHotkeys();
     bool HotkeyTaken(string id);
+    void ShowProblems(string id = "");
 }
 
 /// <summary>
@@ -129,8 +130,12 @@ sealed class SettingsForm : Form
             b.Invalidate();
         }
         _content.SuspendLayout();
-        foreach (Control c in _content.Controls.Cast<Control>().ToList()) c.Dispose();
+        // A drop-down list or button on this page may have asked for the new one and is still at work.
+        // Destroying it now would crash inside Windows, so the old page goes once that is done.
+        var old = _content.Controls.Cast<Control>().ToList();
         _content.Controls.Clear();
+        if (IsHandleCreated) BeginInvoke(() => { foreach (var c in old) c.Dispose(); });
+        else foreach (var c in old) c.Dispose();
         _content.AutoScrollPosition = Point.Empty;
         _y = 22;
         Title(page);
@@ -448,7 +453,17 @@ sealed class SettingsForm : Form
         Header("SYSTEM");
         Check("Check GitHub for updates", C.CheckUpdates, v => C.CheckUpdates = v);
         var auto = new CheckBox { Text = "Start with Windows", Left = 28, Top = _y, Width = 500, Checked = Autostart.IsEnabled() };
-        auto.CheckedChanged += (_, _) => Autostart.Set(auto.Checked);
+        bool undoing = false;
+        auto.CheckedChanged += (_, _) =>
+        {
+            if (undoing) return;
+            string error = Autostart.Set(auto.Checked);
+            if (error.Length == 0) return;
+            undoing = true;
+            auto.Checked = !auto.Checked;
+            undoing = false;
+            MessageBox.Show(this, $"Windows did not change it: {error}.\n\nNotchHUD starts with Windows through the task scheduler. Check that NotchHUD runs as administrator and that the Task Scheduler service is running, then try again.", "Start with Windows");
+        };
         _content.Controls.Add(auto);
         _y += 32;
 
@@ -496,6 +511,7 @@ sealed class SettingsForm : Form
         {
             try { Process.Start(new ProcessStartInfo("explorer.exe", Log.Folder) { UseShellExecute = true }); } catch { }
         });
+        Btn("Problems and fixes…", 416, _y, 150, () => _host.ShowProblems());
         Btn("Reset this profile's layout", 196, _y, 210, () =>
         {
             if (MessageBox.Show(this, $"Put every layout of \"{_host.ProfileInUse}\" back to the default?", "Reset layout",
@@ -521,7 +537,7 @@ sealed class SettingsForm : Form
             if (string.Equals(p.Name, _host.ProfileInUse, StringComparison.OrdinalIgnoreCase)) p.CaptureFrom(C);
             File.WriteAllText(dlg.FileName, JsonSerializer.Serialize(p, new JsonSerializerOptions { WriteIndented = true }));
         }
-        catch (Exception ex) { MessageBox.Show(this, "Could not save: " + ex.Message, "Export profile"); }
+        catch (Exception ex) { FileError(this, "The profile could not be saved", ex, "Export profile"); }
     }
 
     void ImportProfile()
@@ -543,7 +559,19 @@ sealed class SettingsForm : Form
             _host.AddProfile(p, use: false);
             ShowPage("Profiles");
         }
-        catch (Exception ex) { MessageBox.Show(this, "That file is not a NotchHUD profile.\n\n" + ex.Message, "Import profile"); }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or NullReferenceException)
+        {
+            MessageBox.Show(this, "That file is not a NotchHUD profile, or it is damaged.\n\nWhat to do: choose a .json file that was saved with Export… on this page. If it was sent to you, ask for it again.", "Import profile");
+        }
+        catch (Exception ex) { FileError(this, "The file could not be opened", ex, "Import profile"); }
+    }
+
+    /// <summary>Says why a file could not be saved or opened, and what to do.</summary>
+    internal static void FileError(IWin32Window owner, string what, Exception ex, string title)
+    {
+        var r = Explain.File(ex);
+        Log.Write($"{title}: {ex.Message}");
+        MessageBox.Show(owner, $"{what}: {r.Short}.\n\nWhy: {r.Why}\n\nWhat to do:\n{string.Join("\n", r.Fix.Select(f => "•  " + f))}", title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     // ------------------------------------------------------------- controls

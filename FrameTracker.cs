@@ -68,6 +68,20 @@ public sealed class Hist
     public double Seconds => SumMs / 1000.0;
     public float AvgFps => Count > 0 && SumMs > 0 ? (float)(Count * 1000.0 / SumMs) : 0;
 
+    /// <summary>The frame rate reached or beaten for this share of the time. A cap there would be held that often.</summary>
+    public float FpsHeld(double share)
+    {
+        if (Count == 0 || SumMs <= 0) return 0;
+        double enough = SumMs * share, sum = 0;
+        for (int i = 0; i < N; i++)
+        {
+            double ms = (i + 0.5) / PerMs;
+            sum += _b[i] * ms;
+            if (sum >= enough) return (float)(1000 / ms);
+        }
+        return 1000 * PerMs / N; // held up by frames longer than the last bucket
+    }
+
     /// <summary>Average of the slowest fraction of frames, as FPS.</summary>
     public float LowFps(double fraction)
     {
@@ -115,6 +129,7 @@ public sealed class FrameTracker : IDisposable
         public float[]? Ft;
         public long Count;
         public bool HasLast;
+        public bool Skip;      // the trace was started again: the time since the last frame says nothing
         public double LastTs;
         public double LastRuntimeTs = double.NegativeInfinity;
         public double ResetTs = double.NegativeInfinity;
@@ -175,11 +190,60 @@ public sealed class FrameTracker : IDisposable
     public long EventsSeen;
     public string? Error { get; private set; }
 
+    double _tsBase;           // a trace started again counts from zero; added so time never runs backwards
+    long _firstStart;
+    volatile bool _closing;
+    volatile Exception? _failure;
+    volatile bool _down;      // the trace is not running and should be
+    long _downSince, _seenAtStart;
+    int _tries;
+
+    /// <summary>Call once a second: starts the trace again when it failed or was stopped, waiting longer each time.</summary>
+    public void Watch()
+    {
+        if (!_down)
+        {
+            // Frames arriving is the proof that it works.
+            if (_tries > 0 && Interlocked.Read(ref EventsSeen) > _seenAtStart + 100) { _tries = 0; Error = null; Problems.Over("own-fps"); }
+            return;
+        }
+        if (_downSince == 0)
+        {
+            _downSince = Environment.TickCount64;
+            var why = Explain.Tracing(_failure);
+            // Stopped once and running again five seconds later is not worth a pop-up.
+            Problems.Going("own-fps", "FPS cannot be measured: " + why.Short, 2, why.Why, why.Fix, tell: _failure != null || _tries > 0);
+            return;
+        }
+        int wait = _tries switch { 0 => 5, 1 => 30, 2 => 120, _ => 600 };
+        if (Environment.TickCount64 - _downSince < wait * 1000L) return;
+        _tries++;
+        Log.Write($"frame trace: starting again, try {_tries}");
+        Restart();
+    }
+
+    /// <summary>Ends the trace and starts a new one. Statistics gathered so far are kept.</summary>
+    public void Restart()
+    {
+        var old = _session;
+        _session = null;
+        try { old?.Dispose(); } catch { }
+        lock (_gate)
+            foreach (var p in _procs.Values) (p.Skip, p.Pending) = (true, 0);
+        Start();
+    }
+
     public void Start()
     {
+        _down = false;
+        _downSince = 0;
+        _failure = null;
+        _seenAtStart = Interlocked.Read(ref EventsSeen);
+        if (_firstStart == 0) _firstStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        else _tsBase = System.Diagnostics.Stopwatch.GetElapsedTime(_firstStart).TotalMilliseconds;
         try
         {
-            _session = new TraceEventSession(SessionName) { StopOnDispose = true, BufferSizeMB = 16 };
+            var session = _session = new TraceEventSession(SessionName) { StopOnDispose = true, BufferSizeMB = 16 };
             _session.EnableProvider(Dxgi, TraceEventLevel.Informational, 0,
                 new TraceEventProviderOptions { EventIDsToEnable = new List<int> { DxgiPresentStart } });
             _session.EnableProvider(D3D9, TraceEventLevel.Informational, 0,
@@ -190,20 +254,28 @@ public sealed class FrameTracker : IDisposable
             _session.Source.AllEvents += OnEvent;
             _thread = new Thread(() =>
             {
-                try { _session.Source.Process(); }
-                catch (Exception ex) { Error = ex.Message; Log.Write("ETW loop failed: " + ex); }
+                Exception? end = null;
+                try { session.Source.Process(); }
+                catch (Exception ex) { end = ex; Log.Write("ETW loop failed: " + ex); }
+                if (_closing || _session != session) return; // ended on purpose
+                // Processing also just returns when another program stops the trace.
+                Error = end?.Message ?? "the trace was stopped";
+                _failure = end;
+                _down = true;
             })
             { IsBackground = true, Name = "etw", Priority = ThreadPriority.BelowNormal };
             _thread.Start();
 
             // Windows holds real-time events back until a buffer fills; flushing
             // keeps the readout live. See Live for how often.
-            _flush = new System.Threading.Timer(_ => FlushSession(), null, 1000, 1000);
+            _flush ??= new System.Threading.Timer(_ => FlushSession(), null, 1000, 1000);
         }
         catch (Exception ex)
         {
             Error = ex.Message;
-            Log.Write("ETW start failed: " + ex);
+            if (_tries == 0) Log.Write("ETW start failed: " + ex);
+            _failure = ex;
+            _down = true;
         }
     }
 
@@ -234,7 +306,7 @@ public sealed class FrameTracker : IDisposable
 
         int pid = e.ProcessID;
         if (pid <= 4) return;
-        Present(pid, e.TimeStampRelativeMSec, Environment.TickCount64, runtime);
+        Present(pid, _tsBase + e.TimeStampRelativeMSec, Environment.TickCount64, runtime);
     }
 
     /// <summary>One present from a process. Separate from the ETW callback so it can be fed directly in tests.</summary>
@@ -251,7 +323,8 @@ public sealed class FrameTracker : IDisposable
             else if (ts - p.LastRuntimeTs < 2000) return;
 
             double delta = ts - p.LastTs;
-            bool hadLast = p.HasLast;
+            bool hadLast = p.HasLast && !p.Skip;
+            p.Skip = false;
             p.LastTs = ts;
             p.LastTick = tick;
             p.HasLast = true;
@@ -670,6 +743,7 @@ public sealed class FrameTracker : IDisposable
 
     public void Dispose()
     {
+        _closing = true;
         try { _flush?.Dispose(); } catch { }
         try { _session?.Dispose(); } catch { }
     }

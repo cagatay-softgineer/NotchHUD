@@ -148,8 +148,48 @@ sealed partial class NotchWindow
             r.CurveSec = 300;
             r.Curve = Enumerable.Range(0, r.Seconds / 300).Select(x => (int)(r.Avg * (x > 18 ? 0.8f : 1))).ToList();
         }
+        // And what the newest features look at: causes of stutter, frame rates that hold, noted changes.
+        for (int i = 0; i < records.Count; i++)
+        {
+            var r = records[i];
+            r.Limit = r.Game == games[1] ? "CPU" : "GPU";
+            r.AvgGpuLoad = r.Game == games[1] ? 62 : 97;
+            r.VramTotalMB = 8192;
+            r.PeakVramMB = r.Game == games[2] ? 8000 : 6100;
+            r.Held95 = r.Avg * 0.68f;
+            if (r.Game != games[3]) continue;
+            (r.Stutters, r.StutterCause, r.StutterLift, r.StutterShare) = (60, Detective.Disk, 4.2f, 45);
+        }
+        (int hz, Learner.Hz) = (Learner.Hz, 144);
         using var learned = new LearnedForm(true, records);
         Shot(learned, "learned");
+        Learner.Hz = hz;
+
+        var arena = records.Where(r => r.Game == games[3]).ToList();
+        foreach (var r in arena.Skip(3)) (r.Avg, r.Low1) = (r.Avg * 1.9f, r.Low1 * 2.2f);
+        foreach (var r in records.Skip(30)) r.Driver = "32.0.2";
+        foreach (var r in records.Take(30)) r.Driver = "32.0.1";
+        var noted = new List<Change>
+        {
+            new() { Text = "Shadows to low", Exe = games[3], Game = games[3], At = arena[3].Start.AddHours(-3) },
+            new() { Text = "New case fan", At = records[10].Start.AddHours(-3) },
+            new() { Text = "Texture pack", Exe = games[1], Game = games[1], At = records[^1].Start.AddHours(-3) },
+        };
+        using var changes = new ChangesForm("", "", records, noted);
+        Shot(changes, "changes");
+
+        DateTime at = new(2026, 12, 20, 21, 14, 0);
+        var crash = Explain.Crash("Arena", "c0000005", "atio6axx.dll");
+        var stop = Explain.Stop(0x116);
+        using var problems = new ProblemsForm(new List<Problem>
+        {
+            new() { Id = "sensor-cpu", What = "No processor temperature: the PawnIO driver is not installed", Level = 1, First = at.AddHours(-1), Last = at, Lasting = true },
+            new() { Id = "win-crash", What = "Arena crashed: " + crash.Short, Why = crash.Why, Fix = crash.Fix, Game = "Arena", Level = 1, First = at.AddMinutes(-4), Last = at.AddMinutes(-4) },
+            new() { Id = "vram", What = "Video memory is full: 7.9 / 8.0 GB in use", Game = "Arena", Level = 1, First = at.AddMinutes(-50), Last = at.AddMinutes(-12), Count = 3 },
+            new() { Id = "win-bsod", What = "Blue screen: " + stop.Short, Why = stop.Why, Fix = stop.Fix, Level = 2, First = at.AddDays(-1), Last = at.AddDays(-1) },
+            new() { Id = "own-fps", What = "FPS cannot be measured: another program stopped the measurement", First = at.AddDays(-1), Last = at.AddDays(-1), Lasting = true, Solved = true },
+        });
+        Shot(problems, "problems");
     }
 
     void PreparePreview()

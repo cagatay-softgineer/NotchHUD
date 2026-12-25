@@ -78,6 +78,8 @@ public sealed class Sensors : IDisposable
     public volatile string HogName = "";
     public volatile float HogPct;
     public volatile int HogPid;
+    /// <summary>What the game read, plus memory pages Windows fetched from the disk, over the last second.</summary>
+    public volatile float DiskReadMBs;
 
     /// <summary>Load of every CPU thread, 0-100. Replaced as a whole on each poll.</summary>
     public volatile float[] ThreadLoads = Array.Empty<float>();
@@ -94,24 +96,103 @@ public sealed class Sensors : IDisposable
         // Opening the hardware tree takes a moment; keep it off the UI thread.
         ThreadPool.QueueUserWorkItem(_ =>
         {
-            try
-            {
-                _pc = new Computer
-                {
-                    IsCpuEnabled = true, IsGpuEnabled = true,
-                    IsStorageEnabled = true, IsMotherboardEnabled = true, IsBatteryEnabled = true,
-                };
-                _pc.Open();
-                Pick();
-            }
-            catch (Exception ex)
-            {
-                Log.Write("Sensor init failed: " + ex);
-            }
+            Open();
             _timer = new System.Threading.Timer(_ => Poll(), null, 0, PollMs);
             try { _board = Hardware.Board(); }
             catch (Exception ex) { Log.Write("Motherboard query failed: " + ex.Message); }
         });
+    }
+
+    void Open()
+    {
+        try
+        {
+            _pc = new Computer
+            {
+                IsCpuEnabled = true, IsGpuEnabled = true,
+                IsStorageEnabled = true, IsMotherboardEnabled = true, IsBatteryEnabled = true,
+            };
+            _pc.Open();
+            Pick();
+            _opened = true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Sensor init failed: " + ex);
+            Trouble("The sensors could not be opened", $"Windows says: {ex.Message.TrimEnd('.')}.");
+        }
+    }
+
+    // ------------------------------------------------ when readings stop
+
+    bool _opened, _hadGpu;
+    int _failed, _gpuGone, _reopened;
+    long _lastPoll = Environment.TickCount64;
+
+    static void Trouble(string what, string why) =>
+        Problems.Going("own-sensors", what, 2, why + " A driver being updated, another monitoring tool or a drive that hangs are the usual reasons.", tell: true);
+
+    /// <summary>Call now and then: notices readings that no longer come back, which the polling itself cannot.</summary>
+    public void Watch()
+    {
+        double sec = (Environment.TickCount64 - Interlocked.Read(ref _lastPoll)) / 1000.0;
+        if (_timer == null || sec < 30) return;
+        Blank(); // an old temperature that looks like a current one is worse than none
+        Trouble($"The sensors have not answered for {sec:0} seconds", "A question to the hardware never came back.");
+    }
+
+    /// <summary>The PC was asleep: that is no reason for concern.</summary>
+    public void Woke() => Interlocked.Exchange(ref _lastPoll, Environment.TickCount64);
+
+    void Blank()
+    {
+        CpuTemp = GpuTemp = GpuLoad = CpuLoad = CpuMaxThread = VramUsedMB = CpuClockMHz = GpuClockMHz = CpuPowerW = GpuPowerW = GpuHotSpot = GpuFanRpm = float.NaN;
+        CpuThrottle = GpuThrottle = "";
+        Health = Array.Empty<HealthItem>();
+    }
+
+    /// <summary>Readings that ought to be there and are not, with the reason.</summary>
+    void CheckMissing()
+    {
+        if (_cpuHw != null && float.IsNaN(CpuTemp))
+        {
+            bool installed = LibreHardwareMonitor.PawnIo.PawnIo.IsInstalled;
+            Problems.Going("sensor-cpu", installed ? "No processor temperature, although the PawnIO driver is installed" : "No processor temperature: the PawnIO driver is not installed", 1,
+                installed ? "The PawnIO driver is there but gives no reading. It was blocked from loading (by a virus scanner, an anti-cheat or Windows), it needs a restart after its installation, or this processor is too new for it."
+                    : "Processor temperature can only be read through a driver. NotchHUD uses PawnIO, and it is not installed on this PC.",
+                installed ? new[] { "Restart the PC.", "Install the newest PawnIO from pawnio.eu.", "Look in Windows Security, Protection history, whether it was blocked." }
+                    : Guide.Find("sensor-cpu")!.Fix, tell: !installed);
+        }
+        else if (!float.IsNaN(CpuTemp)) Problems.Over("sensor-cpu");
+
+        bool gpu = !float.IsNaN(GpuTemp) || !float.IsNaN(GpuLoad);
+        if (gpu)
+        {
+            _hadGpu = true;
+            _gpuGone = 0;
+            Problems.Over("sensor-gpu");
+        }
+        else if (_opened && (_gpuHw == null || _hadGpu || _polls > 60))
+            Problems.Going("sensor-gpu", _gpuHw == null ? "No graphics card was found" : _hadGpu ? $"{_gpuHw.Name.Trim()} stopped giving readings" : $"{_gpuHw.Name.Trim()} gives no readings", 1);
+    }
+
+    /// <summary>After a driver update the old connection to the graphics card is dead: everything is opened again, twice at most.</summary>
+    void ReopenIfLost()
+    {
+        if (_opened && (!_hadGpu || !float.IsNaN(GpuTemp) || !float.IsNaN(GpuLoad))) return;
+        if (++_gpuGone < 60 || _reopened >= 2) return;
+        _gpuGone = 0;
+        _reopened++;
+        Log.Write((_opened ? "graphics card readings are gone" : "the sensors did not open") + ": trying again");
+        try { _pc?.Close(); } catch { }
+        _cpuHw = _gpuHw = null;
+        _cpu = _gpu = _gpuLoad = _vramUsed = _vramTotal = _cpuTotal = _cpuPower = _gpuClock = _gpuPower = _gpuFan = _gpuHotSpot = null;
+        (_cpuThreads, _cpuClocks, _tjDistance, _coreTemps) = (new(), new(), new(), new());
+        _slowHw.Clear();
+        _drives.Clear();
+        _fans.Clear();
+        _gpuTries = 0;
+        Open();
     }
 
     void Pick()
@@ -249,6 +330,7 @@ public sealed class Sensors : IDisposable
         try
         {
             _polls++;
+            ReopenIfLost();
             long t0 = Stopwatch.GetTimestamp();
             _cpuHw?.Update();
             _gpuHw?.Update();
@@ -322,13 +404,23 @@ public sealed class Sensors : IDisposable
             }
 
             if (_polls % 5 == 0) SampleProcesses();
+            SampleDisk();
+            if (_polls % 10 == 0) CheckMissing();
+            _failed = 0;
+            if (_opened) Problems.Over("own-sensors");
         }
         catch (Exception ex)
         {
-            Log.Write("Sensor poll failed: " + ex.Message);
+            if (++_failed <= 3 || _failed % 300 == 0) Log.Write($"Sensor poll failed ({_failed} in a row): {ex.Message}");
+            if (_failed == 5)
+            {
+                Blank();
+                Trouble("Reading the sensors fails", $"Windows or a driver says: {ex.Message.TrimEnd('.')}.");
+            }
         }
         finally
         {
+            Interlocked.Exchange(ref _lastPoll, Environment.TickCount64);
             Volatile.Write(ref _busy, 0);
         }
     }
@@ -345,14 +437,14 @@ public sealed class Sensors : IDisposable
             string t = CpuTemp.ToString("0") + "°C";
             string state = CpuThrottle == "thermal" ? " · throttling" : "";
             int lvl = CpuThrottle == "thermal" ? 2 : Level(CpuTemp, CpuHotAt - 10, CpuHotAt);
-            list.Add(new HealthItem("cpu-temp", "Processor", "CPU temperature", t + state, lvl, "check the cooler and case airflow"));
+            list.Add(new HealthItem("cpu-temp", "Processor", "CPU temperature", t + state, lvl, "clean the cooler, check fans and airflow"));
         }
         if (!float.IsNaN(CpuClockMHz))
         {
             string state = CpuThrottle == "power" ? " · held back by a power limit" : "";
             list.Add(new HealthItem("cpu-clock", "Processor", "CPU clock",
                 $"{CpuClockMHz / 1000:0.00} GHz" + (float.IsNaN(CpuPowerW) ? "" : $" · {CpuPowerW:0} W") + state,
-                CpuThrottle == "power" ? 1 : 0, "check power limits in the BIOS"));
+                CpuThrottle == "power" ? 1 : 0, "plug in the charger, or check power limits in the BIOS"));
         }
         if (!float.IsNaN(GpuTemp))
         {
@@ -371,7 +463,7 @@ public sealed class Sensors : IDisposable
         {
             bool stalled = gf < 50 && GpuTemp >= 70;
             list.Add(new HealthItem("gpu-fan", "Graphics", "GPU fan",
-                stalled ? $"{gf:0} RPM at {GpuTemp:0}°C" : $"{gf:0} RPM", stalled ? 2 : 0, "the fan may be stuck or failing"));
+                stalled ? $"{gf:0} RPM at {GpuTemp:0}°C" : $"{gf:0} RPM", stalled ? 2 : 0, "the fan may be stuck or failing; look whether it turns"));
         }
 
         // Fans on the motherboard. A header that has spun before and now reads zero has stopped.
@@ -383,7 +475,7 @@ public sealed class Sensors : IDisposable
             else if (!_fanSeen.Contains(id)) continue; // empty header
             bool stopped = rpm < 50 && !float.IsNaN(CpuTemp) && CpuTemp >= 60;
             list.Add(new HealthItem("fan:" + id, "Cooling", fan.Name, $"{rpm:0} RPM" + (rpm < 50 ? " · stopped" : ""),
-                stopped ? 2 : rpm < 50 ? 1 : 0, "the fan stopped while the system is warm"));
+                stopped ? 2 : rpm < 50 ? 1 : 0, "the fan stopped while the system is warm; check its plug and cables"));
         }
 
         foreach (var root in _slowHw.Concat(_drives))
@@ -528,6 +620,48 @@ public sealed class Sensors : IDisposable
         HogPid = bestPid;
         HogPct = (float)bestPct;
     }
+
+    // ------------------------------------------------ disk reads
+
+    int _diskPid;
+    IntPtr _diskGame;
+    ulong _diskRead;
+    uint _diskPages;
+    long _diskTick;
+
+    void SampleDisk()
+    {
+        int pid = GamePid;
+        if (pid != _diskPid)
+        {
+            if (_diskGame != IntPtr.Zero) CloseHandle(_diskGame);
+            _diskGame = pid == 0 ? IntPtr.Zero : OpenProcess(0x1000, false, pid); // may only ask for limited information
+            _diskPid = pid;
+            _diskTick = 0;
+        }
+        if (pid == 0) { DiskReadMBs = 0; return; }
+
+        ulong read = _diskGame != IntPtr.Zero && GetProcessIoCounters(_diskGame, out var io) ? io.ReadBytes : 0;
+        uint pages = 0;
+        IntPtr mem = Marshal.AllocHGlobal(1024);
+        try { if (NtQuerySystemInformation(2, mem, 1024, out _) == 0) pages = (uint)Marshal.ReadInt32(mem, 80); } // SYSTEM_PERFORMANCE_INFORMATION.PageReadCount
+        finally { Marshal.FreeHGlobal(mem); }
+
+        long now = Environment.TickCount64;
+        double sec = (now - _diskTick) / 1000.0;
+        bool first = _diskTick == 0 || sec <= 0.2 || sec > 10;
+        double bytes = (read >= _diskRead ? read - _diskRead : 0) + unchecked(pages - _diskPages) * 4096.0;
+        (_diskRead, _diskPages, _diskTick) = (read, pages, now);
+        DiskReadMBs = first ? 0 : (float)(bytes / sec / 1048576);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct IoCounters { public ulong ReadCount, WriteCount, OtherCount, ReadBytes, WriteBytes, OtherBytes; }
+
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll")] static extern bool GetProcessIoCounters(IntPtr process, out IoCounters io);
+    [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, IntPtr buffer, int size, out int needed);
 
     [StructLayout(LayoutKind.Sequential)]
     struct MEMORYSTATUSEX

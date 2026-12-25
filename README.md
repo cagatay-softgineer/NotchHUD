@@ -78,16 +78,41 @@ After every session NotchHUD goes through your history again and uses what it fi
 - **Which forecasts to believe.** *CPU heating up* and *Video memory filling up* are scored: did it happen? A forecast that has mostly been wrong in a game stops popping up there. It stays on the timeline, is still scored, and returns once it is right again. Alerts about something already happening, such as heat, full memory or a freeze, are never muted.
 - **How much stutter is normal** in a game, so only more than that raises an alert. A graphics card that runs into its power limit in most sessions is treated the same way.
 - **Lasting changes**: FPS, 1% low or peak temperatures that moved for good, since when, and whether the graphics driver, the game or Windows changed at the same time.
-- **Background programs that go with slower sessions**, and games whose FPS sags after a few hours. These need sessions recorded with this version, so they take a while to appear.
+- **Background programs that go with slower sessions**, and games whose FPS sags after a few hours. These need sessions recorded with version 1.8 or newer, so they take a while to appear.
+- **What holds this PC back**: how much of your playing time the graphics card, the processor or a frame cap sets the frame rate, and which games fill up video memory.
+- **A frame cap that fits the game**: the frame rate it holds 95% of the time, when its pacing is uneven enough to be worth one. And games where graphics settings can go up without costing FPS.
 
 A change or a program is only named when shuffling your sessions shows chance would rarely produce it. **What it has learned** in the tray menu lists everything with what it is based on. It all comes from the history on your PC: delete a session there and what it taught goes too. Turn it off under **Settings → Alerts**.
+
+### Finds out why it stutters
+For every second of gameplay NotchHUD notes whether there was a stutter and what else was going on: full video memory, reading from the disk, one CPU core at its limit, a busy background program, low memory, throttling, or a loading screen that just ended. Then it compares the seconds with a stutter to the ones without.
+- It names a cause only when stutters come at least twice as often with it, it accounts for a fifth of them or more, and the match is too good for chance.
+- Something that is there all the time, such as full video memory on a small card, is not blamed for being there. The report says it could not be ruled out.
+- A cause that comes back in session after session is listed under **What it has learned**, with what to do about it.
+
+### Did it help?
+Changed a setting, the driver or a fan? Note it under **Did it help? Note a change…** in the tray menu and play on. NotchHUD compares average FPS, 1% low and peak temperatures before and after:
+- **A verdict only when the difference is bigger than normal variation.** Until then it says how large a change would have to be to stand out.
+- **Other changes are kept apart**: only sessions between the previous change and the next one count, and a jump that came on another day is not credited to this one.
+- **Benchmarks answer soonest.** Two runs of the same scene before and two after are enough for a clear change; whole sessions differ much more from each other.
+- New graphics drivers are noted by themselves. A pop-up tells you when a verdict is in.
+
+### Problems and fixes
+Whatever goes wrong, NotchHUD says **why it happened** and **how to fix it**.
+- **Alerts name the likely cause.** *Stutter · video memory is full* instead of only *Stutter*. If nothing stands out, it says nothing about the cause.
+- **The Problems and fixes window** (tray menu) lists what happened since NotchHUD started, what is still wrong and what is solved. Each entry has the reason, the steps to fix it and a **Copy** button for asking somebody for help. A tick box shows everything NotchHUD can explain; the same list is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+- **Crashes are read, not only counted.** The error code and the file it crashed in tell a graphics driver, an overlay, a missing runtime, a memory problem and a bug in the game apart. Blue screens and driver reports are explained by their code too.
+- **Sessions that were cut short say what ended them**: a power loss, a blue screen, a shutdown, a Windows update or a crash, as far as Windows logged it.
+- **NotchHUD's own problems are said as well**: no FPS, no processor temperature, sensors that stop answering, settings that cannot be saved, a damaged file, an update that did not work, a shortcut that is taken, a start-up task that points nowhere. What it can repair, it repairs: it starts the frame measurement again when another program stops it, opens the sensors again after a driver update, retries saving, and falls back to the previous copy of a damaged file.
+
+Causes are what is most likely from what can be measured. They are a place to start, not proof.
 
 ### Hardware health
 - **Thermal and power throttling** for CPU and GPU. It is detected when clocks drop under load at a high temperature or at the power limit.
 - Temperatures, clocks, power draw, GPU hot spot and fan speeds.
 - **Drives**: NVMe and SATA temperature, life left and spare capacity, read from SMART.
 - Battery wear on laptops.
-- **Hardware health window**: every reading with a status and advice, plus the last 24 hours of important Windows events.
+- **Hardware health window**: every reading with a status and advice, plus the last 24 hours of important Windows events. Double-click a line for why it happens and how to fix it.
 
 ### Sanity check
 A one-click check of the whole PC, from the tray menu (*Sanity check*). It changes nothing; it reads and reports:
@@ -117,13 +142,14 @@ NotchHUD watches the System, Application and Microsoft Defender logs live and al
 - Disk, NTFS and storage controller errors
 - CPU firmware power limiting
 - Defender threat detections
-- Crashes and hangs of the game you are playing
+- Crashes and hangs of the game you are playing, with what the error code means
 
-Repeated events are folded together, so you get one alert instead of twenty.
+Repeated events are folded together, so you get one alert instead of twenty. Windows logs old driver reports again whenever it tries to send them; those are recognised by the date in the report and left out.
 
 ### Network
 - Pings the internet (1.1.1.1) and your router every few seconds.
-- Shows live ping in game. It alerts on lag or packet loss and says whether the **router or Wi-Fi** or the **internet** is at fault.
+- Shows live ping in game. It alerts on lag or packet loss and says whether the **router or Wi-Fi** or the **internet** is at fault. A router that never answers pings is not blamed.
+- Some networks block pings although the internet works. When no ping comes back at all, NotchHUD tries a normal connection to 1.1.1.1 to tell blocked pings from no internet.
 
 ### What is happening now
 A live window that lists the busiest programs by **CPU, GPU, memory and disk**. It also shows internet and router ping, network and disk throughput, the power plan and uptime. Click a column to sort by it.
@@ -174,9 +200,10 @@ Alerts drop out of the notch with a coloured glow and go away on their own. They
 | Stutter | Stutter on a timer, every 2.0 s |
 | FPS | V-Sync is halving your FPS |
 | Memory | VRAM or RAM nearly full |
-| Network | Wi-Fi or router trouble / Internet lag |
+| Network | Wi-Fi or router trouble / Internet lag / Internet connection lost |
 | Hardware | Drive life low, temperature high |
 | Windows | GPU driver reset, disk error, game crashed |
+| NotchHUD itself | FPS cannot be measured, settings cannot be saved. Once a week per problem at most |
 
 ## Hotkeys and tray menu
 
@@ -192,10 +219,12 @@ Change or remove any of them under **Settings → Advanced**: click a box and pr
 
 From the tray icon menu you can also open:
 - *What is happening now*
+- *Problems and fixes* (bold when there is something new)
 - *Hardware health*
 - *Sanity check* (drivers, updates, crashes; exports a report)
 - *Last session report*
 - *What it has learned*
+- *Did it help? Note a change* (compares your sessions before and after it)
 - *Settings*
 - *History* (double-click a session there to open its report)
 - *Check for updates* (changes to *Install update* when a new version is out)
@@ -251,6 +280,8 @@ Scripts and other programs can control NotchHUD through files in `%LOCALAPPDATA%
 | `hide` | Show / hide the notch |
 | `settings` | Open / close Settings |
 | `history` | Open / close History |
+| `problems` | Open / close Problems and fixes |
+| `here` | Bring the notch back into view. Starting NotchHUD a second time does this too |
 | `nextprofile` | Switch to the next profile |
 | `profile <name>` | Switch to a profile by name |
 
@@ -313,10 +344,15 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 | `Sensors.cs` | Hardware sensors, throttling, health readings |
 | `Health.cs` | Throttle detector and health alerts |
 | `Events.cs` | Windows event log watch |
+| `Guide.cs` | Why each problem happens and how to fix it. After a change, run `NotchHUD.exe --guide docs/TROUBLESHOOTING.md` |
+| `Explain.cs` | What crash codes, blue screens, driver reports, file and download errors mean |
+| `Problems.cs`, `ProblemsForm.cs` | The list of what went wrong, and its window |
 | `Live.cs` | Network probe, per-process GPU usage, the *What is happening now* window |
 | `Smart.cs` | Advisor, insights, session records and reports |
 | `Learner.cs`, `LearnedForm.cs` | Learns from the history: normal ranges, forecast scores, lasting changes; and the window that shows it |
 | `SanityCheck.cs` | Whole-PC sanity check, its window and report export |
+| `Detective.cs` | Finds out what stutters go together with |
+| `Changes.cs`, `ChangesForm.cs` | Changes you note, whether they helped, and the window for it |
 | `Optimizer.cs` | Efficiency mode for background programs |
 | `Settings.cs` | The Settings window |
 | `Layout.cs` | Layout modules, profiles and game profiles |
@@ -337,9 +373,11 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 
 ## Data and privacy
 
-Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `hardware.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, and the update check, which reads this repository's latest release and `hardware.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent.
+Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `changes.json`, `hardware.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). A file that could not be read is put aside as `.unread-…` or `.damaged`, never written over. The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, an empty connection to 1.1.1.1 on port 443 when no ping is answered, and the update check, which reads this repository's latest release and `hardware.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent.
 
 ## Troubleshooting
+
+Open **Problems and fixes** in the tray menu first. The full list is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). The most common ones:
 
 - **No FPS shown**: run NotchHUD as administrator. Some games with anti-cheat protection block frame-timing events.
 - **No CPU temperature** (shows "–" or 0): the PawnIO driver is missing. Run the installer again and keep *Install the PawnIO sensor driver* ticked, or run `winget install namazso.PawnIO`, then restart NotchHUD.

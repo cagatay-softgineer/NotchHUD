@@ -73,7 +73,7 @@ sealed class Optimizer
                 }
                 CloseHandle(h);
             }
-            else Log.Write("optimizer: the game does not allow its priority to be changed");
+            else Problems.Happened("own-optimizer", "The game does not allow its priority to be changed, so the optimizer only calms background programs", 0);
 
             // A power-saver plan throttles the CPU; switch away from it for the session.
             try

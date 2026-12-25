@@ -558,14 +558,7 @@ static class SanityCheck
         if (byModule.Count == 0) r.Findings.Add(new Finding("Program crashes", "No program crashes in the last 14 days", "", 0));
     }
 
-    static string? DriverModule(string m)
-    {
-        m = m.ToLowerInvariant();
-        if (m.StartsWith("nvwgf") || m.StartsWith("nvoglv") || m.StartsWith("nvlddmkm") || m.StartsWith("nvgpucomp") || m.StartsWith("nvd3dum")) return "NVIDIA graphics driver";
-        if (m.StartsWith("amdxx") || m.StartsWith("atidxx") || m.StartsWith("atiumd") || m.StartsWith("amdvlk") || m.StartsWith("atio6axx")) return "AMD graphics driver";
-        if (m.StartsWith("igd") || m.StartsWith("igxel") || m.StartsWith("igc64") || m.StartsWith("ig9icd")) return "Intel graphics driver";
-        return null;
-    }
+    static string? DriverModule(string m) => Explain.DriverOf(m);
 
     static void Disks(SanityReport r)
     {
@@ -949,7 +942,7 @@ sealed class SanityForm : Form
             .ContinueWith(t => Post(() =>
             {
                 _run.Enabled = _online.Enabled = true;
-                if (t.Exception != null) { _summary.Text = "The check failed: " + t.Exception.InnerException?.Message; return; }
+                if (t.Exception != null) { _summary.Text = $"The check stopped: {t.Exception.InnerException?.Message.TrimEnd('.')}. Press the button to run it again."; return; }
                 _report = t.Result;
                 _export.Enabled = _copy.Enabled = true;
                 Fill(_report);
@@ -977,7 +970,8 @@ sealed class SanityForm : Form
         }
         foreach (var s in r.Skipped)
         {
-            var item = new ListViewItem("—") { Tag = new Finding("Skipped", s, "This check could not run.", 0), ForeColor = Dark.Dim };
+            var item = new ListViewItem("—") { Tag = new Finding("Skipped", s, "This check could not run, so it says nothing about your PC. " + (s.Contains("Windows Update") ? "Windows Update did not answer." : "Windows did not give the information it needs."), 0,
+                s.Contains("Windows Update") ? "Check the internet connection and that the Windows Update service is not switched off, then check again." : "Run the check again after a restart. If only this one is missing, it can be ignored."), ForeColor = Dark.Dim };
             item.SubItems.Add("Skipped");
             item.SubItems.Add(s);
             _list.Items.Add(item);
@@ -1004,7 +998,7 @@ sealed class SanityForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Could not save the report: " + ex.Message, "NotchHUD", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            SettingsForm.FileError(this, "The report could not be saved", ex, "Export sanity report");
         }
     }
 

@@ -71,12 +71,14 @@ sealed partial class NotchWindow : Form, ISettingsHost
     readonly WinEvents _events = new();
     readonly NetProbe _net = new();
     readonly Updater _updater = new();
-    string _recoveredNote = ""; // a session saved from a crash, shown once the notch is up
+    volatile string _recoveredNote = ""; // a session saved from a crash, shown once the notch is up
     string _updatedNote = "";   // "Updated to vX" after an update restart, shown once the notch is up
     LiveForm? _liveForm;
     HealthForm? _healthForm;
     SanityForm? _sanityForm;
     LearnedForm? _learnedForm;
+    ChangesForm? _changesForm;
+    ProblemsForm? _problemsForm;
     readonly Config _config = Config.Load();
     readonly float[] _scratch = new float[1 << 15];
     readonly float[] _recent = new float[600];
@@ -182,12 +184,12 @@ sealed partial class NotchWindow : Form, ISettingsHost
         try
         {
             // Left behind by the update installer: say how it went, then clean up.
-            string work = Path.Combine(Log.Folder, "update"), result = Path.Combine(work, "install.log");
-            if (File.Exists(result))
+            string work = Path.Combine(Log.Folder, "update");
+            if (Updater.LastResult(work, Updater.Current) is { } done)
             {
-                string text = File.ReadAllText(result).Trim();
-                _updatedNote = text.StartsWith("installed") ? "ok|" + text[10..] : "error|" + text.Split('\n')[0].Trim();
-                Log.Write("update result: " + text);
+                _updatedNote = (done.Ok ? "ok|" : "error|") + done.Text;
+                Log.Write($"update result: {(done.Ok ? "installed " : "")}{done.Text}");
+                if (!done.Ok) Problems.Going("own-update", "The update did not work: " + done.Text, 2, done.Why, done.Fix);
             }
             if (Directory.Exists(work)) Directory.Delete(work, true);
         }
@@ -203,8 +205,19 @@ sealed partial class NotchWindow : Form, ISettingsHost
         {
             Log.Write($"recovered the session of {lost.Game} from {lost.Start:g} ({lost.Seconds} s)");
             _lastRecord = lost;
-            _recoveredNote = $"{lost.Game}, {Duration(lost.Seconds)}, {Num(lost.Avg)} FPS average";
+            string saved = $"{lost.Game}, {Duration(lost.Seconds)}, {Num(lost.Avg)} FPS average";
+            // Windows' logs say why it ended. Reading them takes a moment.
+            Task.Run(() =>
+            {
+                Reason? why = null;
+                try { why = Explain.CutShort(History.LostAt, Explain.ReadStops(History.LostAt.AddMinutes(-5)), Environment.ProcessPath ?? ""); }
+                catch (Exception ex) { Log.Write("why the session was cut short: " + ex.Message); }
+                Problems.Happened("cutshort", $"{lost.Game} was cut short" + (why != null ? ": " + why.Short : ""), 1, why?.Why ?? "", why?.Fix, lost.Game, History.LostAt);
+                if (why != null) History.Explained(lost, why);
+                _recoveredNote = saved + (why != null ? " · " + why.Short : ""); // the next tick shows it
+            });
         }
+        Microsoft.Win32.SystemEvents.PowerModeChanged += OnPower;
         _bootStart = Environment.TickCount64;
         Tick();
         _dataTimer.Start();
@@ -233,8 +246,82 @@ sealed partial class NotchWindow : Form, ISettingsHost
     void Tick()
     {
         try { TickCore(); }
-        catch (Exception ex) { Log.Write("Tick failed: " + ex); }
+        catch (Exception ex)
+        {
+            // Four times a second: the first few say it all.
+            if (_tickErrors++ < 3 || _tickErrors % 1000 == 0) Program.OwnError($"Tick failed ({_tickErrors})", ex);
+        }
     }
+
+    int _tickErrors;
+
+    /// <summary>Hours of sleep are neither a frozen game nor a lost connection.</summary>
+    void OnPower(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.StatusChange) return;
+        bool sleep = e.Mode == Microsoft.Win32.PowerModes.Suspend;
+        if (_session is { } s && (sleep || _focused)) _frames.Mute(s.Pid, sleep ? long.MaxValue : Environment.TickCount64 + 5000);
+        if (sleep) return;
+        _sensors.Woke();
+        _net.Woke();
+        Log.Write("the PC woke up");
+    }
+
+    /// <summary>
+    /// A game is in front and there is no FPS for it, or the notch may be hidden behind it: say so
+    /// instead of leaving an empty notch. Called once a second.
+    /// </summary>
+    void WatchGame(int fg, IntPtr wnd, long now)
+    {
+        // The trace can go silent without an error. A game in front that gives nothing for half a minute, with no other program giving anything either, is that.
+        long seen = Interlocked.Read(ref _frames.EventsSeen);
+        if (seen != _eventsSeen || _session == null || fg != _session.Pid) (_eventsSeen, _silentSince) = (seen, now);
+        else if (now - _silentSince > 30_000 && now - _traceRestarted > 600_000)
+        {
+            _traceRestarted = _silentSince = now;
+            Log.Write("frame trace: silent for 30 s with a game in front, starting again");
+            _frames.Restart();
+        }
+
+        bool unseen = _session == null && fg != 0 && fg != Environment.ProcessId && _candPid != fg && _frames.Error == null
+            && !_told.Contains(fg) && FillsScreen(wnd) && LooksLikeGame(fg, wnd) && _knownGames.Contains(fg)
+            && !_frames.TryGet(fg, _scratch, false, out _); // few frames are a slow game or a loading screen, none at all is not
+        _unseenSec = unseen && fg == _unseenPid ? _unseenSec + 1 : 0;
+        _unseenPid = fg;
+        if (_unseenSec >= 30)
+        {
+            if (_told.Count > 200) _told.Clear();
+            _told.Add(fg);
+            string name = NameOf(fg);
+            Problems.Happened("own-noframes", $"No FPS for {name}: Windows reports no frames from it", 1, game: name, same: name);
+            if (_alert == null && _config.Alerts) ShowAlert(new Alert("own-noframes", "No FPS for " + Clip(name, 30), "Windows reports no frames from it · why: tray menu, Problems and fixes", Theme.Warn), 6000);
+        }
+
+        if (_inGame && !_told.Contains(-fg) && now - _session!.StartTick > 20_000 && SHQueryUserNotificationState(out int state) == 0 && state == 3)
+        {
+            _told.Add(-fg);
+            Problems.Happened("own-hidden", $"{_session.Name} runs in exclusive fullscreen, which may hide the notch", 0, game: _session.Name, same: _session.Key);
+        }
+    }
+
+    long _eventsSeen, _silentSince, _traceRestarted = -600_000;
+    int _unseenSec, _unseenPid;
+    readonly HashSet<int> _told = new();     // process ids already reported; negative for exclusive fullscreen
+
+    static string NameOf(int pid)
+    {
+        try { using var p = Process.GetProcessById(pid); return p.ProcessName; }
+        catch { return "this game"; }
+    }
+
+    static bool FillsScreen(IntPtr wnd)
+    {
+        if (!GetWindowRect(wnd, out RECT r)) return false;
+        Rectangle screen = Screen.FromHandle(wnd).Bounds;
+        return (long)Math.Max(0, r.Right - r.Left) * Math.Max(0, r.Bottom - r.Top) >= (long)screen.Width * screen.Height * 8 / 10;
+    }
+
+    [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
 
     void TickCore()
     {
@@ -282,7 +369,12 @@ sealed partial class NotchWindow : Form, ISettingsHost
             try { cmd = File.ReadAllText(QuitFlag).Trim().ToLowerInvariant(); File.Delete(QuitFlag); }
             catch { /* still being written: next time round */ }
             if (cmd == "quit" || cmd == "exit") { Close(); return; }
-            if (cmd == "panel") TogglePanel();
+            if (cmd == "here")
+            {
+                if (!_shown) ToggleShown();
+                ShowAlert(new Alert("here", "NotchHUD is already running", Hotkeys.For(_config, "show") is { Length: > 0 } k ? $"{k} hides and shows it · more in the tray menu" : "its menu is the icon next to the clock", Theme.Accent(_config.Accent)), 5000);
+            }
+            else if (cmd == "panel") TogglePanel();
             else if (cmd == "bench") ToggleBenchmark();
             else if (cmd == "hide") ToggleShown();
             else if (cmd == "wide") ToggleWide();
@@ -290,6 +382,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             else if (cmd == "update") { if (_updater.Available) _updater.Install(this, Close); else _updater.CheckSoon(manual: true); }
             else if (cmd == "settings") { if (_settings is { IsDisposed: false }) _settings.Close(); else OpenSettings(); }
             else if (cmd == "history") { if (_history is { IsDisposed: false }) _history.Close(); else OpenHistory(); }
+            else if (cmd == "problems") { if (_problemsForm is { IsDisposed: false }) _problemsForm.Close(); else ShowProblems(); }
             else if (cmd == "nextprofile") NextProfile();
             else if (cmd.StartsWith("profile ")) UseProfile(cmd[8..].Trim(), announce: true);
             else if (cmd.Length > 0) Log.Write("unknown command in command.txt: " + Clip(cmd, 60));
@@ -412,7 +505,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         _sensors.GamePid = _inGame ? _session!.Pid : 0;
         _frames.GpuLoadHint = _sensors.GpuLoad;
         _frames.Live = _session != null;
-        if (second) Housekeeping(now);
+        if (second) { Housekeeping(now); WatchGame(fg, fgWnd, now); }
         _sensors.WatchMusic = _config.NowPlaying;
 
         if (second)
@@ -487,7 +580,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                     alert = new Alert("boost", "Optimizer", $"{hog} was busy and is now in efficiency mode", Theme.Accent(_config.Accent));
             }
 
-            if (alert != null) Note(alert.Title, alert.Detail);
+            if (alert != null) { Note(alert.Title, alert.Detail); Problems.Note(alert, sess.Name); }
             if (alert is { Quiet: false } && _config.Alerts)
             {
                 if (!_panel) ShowAlert(alert, 4500);
@@ -499,6 +592,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (second && _config.HealthWatch && _config.Alerts && _alert == null && !_panel && _health.Check(_sensors, Learner.PowerLimitIsNormal) is { } healthAlert)
         {
             Note(healthAlert.Title, healthAlert.Detail);
+            Problems.Note(healthAlert, _inGame ? _session!.Name : "");
             if (!healthAlert.Quiet) ShowAlert(healthAlert, 4500);
             if (_config.Voice && !healthAlert.Quiet) Voice.Say($"{healthAlert.Title}. {healthAlert.Detail}");
         }
@@ -508,6 +602,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         {
             ShowAlert(netAlert, 5000);
             Note(netAlert.Title, netAlert.Detail);
+            if (netAlert.Key != "net-offline") Problems.Note(netAlert, _session!.Name); // that one is listed for as long as it lasts
             if (_config.Voice) Voice.Say($"{netAlert.Title}. {netAlert.Detail}");
         }
 
@@ -515,7 +610,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (second && _config.EventWatch && _config.Alerts && _alert == null && !_panel && _events.NextAlert(_session?.Exe) is { } winEvent)
         {
             string count = winEvent.Count > 1 ? $" (×{winEvent.Count})" : "";
-            ShowAlert(new Alert("winevent", winEvent.Title + count, winEvent.Detail, winEvent.Severity >= 2 ? Theme.Hot : Theme.Warn), 6000);
+            ShowAlert(new Alert("winevent", winEvent.Title + count, Clip(winEvent.Detail, 90) + " · fix: tray menu, Problems and fixes", winEvent.Severity >= 2 ? Theme.Hot : Theme.Warn), 6000);
             if (_config.Voice) Voice.Say($"{winEvent.Title}. {winEvent.Detail}");
         }
 
@@ -525,7 +620,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             bool ok = _updatedNote.StartsWith("ok|");
             string detail = _updatedNote[(_updatedNote.IndexOf('|') + 1)..];
             ShowAlert(ok ? new Alert("update", $"Updated to {detail}", "NotchHUD " + Updater.CurrentText + " is running", Theme.Good)
-                         : new Alert("update", "Update failed", Clip(detail, 70), Theme.Hot), 6000);
+                         : new Alert("update", "The update did not work", Clip(detail, 70) + " · fix: tray menu, Problems and fixes", Theme.Hot), 8000);
             _updatedNote = "";
         }
         if (second && _config.CheckUpdates && _tick >= 120) _updater.CheckSoon(manual: false);
@@ -536,8 +631,19 @@ sealed partial class NotchWindow : Form, ISettingsHost
                     $"You have {Updater.CurrentText}. Tray menu → Install update", Theme.Accent(_config.Accent)), 8000);
             else if (_updater.TakeUpToDate())
                 ShowAlert(_updater.State.StartsWith("error")
-                    ? new Alert("update", "Update failed", Clip(_updater.State[7..], 70), Theme.Warn)
-                    : new Alert("update", "NotchHUD is up to date", "Version " + Updater.CurrentText, Theme.Good), 3500);
+                    ? new Alert("update", "The update did not work", Clip(_updater.State[7..], 70) + " · fix: tray menu, Problems and fixes", Theme.Warn)
+                    : new Alert("update", "NotchHUD is up to date", "Version " + Updater.CurrentText, Theme.Good), _updater.State.StartsWith("error") ? 7000 : 3500);
+        }
+
+        // A problem of NotchHUD itself pops up once a week at most; the tray menu always has it.
+        if (second && _tick > 40 && _alert == null && !_panel && _config.Alerts && Problems.TakeNews() is { } own
+            && !(_config.Told.TryGetValue(own.Id, out var told) && DateTime.Now - told < TimeSpan.FromDays(7) && told <= DateTime.Now))
+        {
+            _config.Told[own.Id] = DateTime.Now;
+            _config.Save();
+            int colon = own.What.IndexOf(": ", StringComparison.Ordinal);
+            string title = colon > 0 ? own.What[..colon] : own.What;
+            ShowAlert(new Alert(own.Id, Clip(title, 60), (colon > 0 ? Clip(own.What[(colon + 2)..], 60) + " · " : "") + "fix: tray menu, Problems and fixes", own.Level >= 2 ? Theme.Hot : Theme.Warn), 8000);
         }
 
         if (!_shown) return;
@@ -557,6 +663,16 @@ sealed partial class NotchWindow : Form, ISettingsHost
     void Housekeeping(long now)
     {
         _config.Flush();
+        _frames.Watch();
+        if (_tick % 40 == 0)
+        {
+            _sensors.Watch();
+            if (_config.Monitor.Length > 0 && !Screen.AllScreens.Any(x => x.DeviceName == _config.Monitor))
+                Problems.Going("own-screen", "The screen chosen in Settings is not connected, so the notch is on the primary one", 0);
+            else Problems.Over("own-screen");
+        }
+        if (_tick % 120 == 0) ThreadPool.QueueUserWorkItem(_ => History.Retry());
+        if (!_taskChecked && _tick >= 80) { _taskChecked = true; ThreadPool.QueueUserWorkItem(_ => Autostart.Check()); }
         if (_config.CheckUpdates && _tick >= 120) _updater.RefreshHardwareList();
         if (_updater.TakeHardwareList()) _sensors.HardwareListChanged();
 
@@ -567,6 +683,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             string gpu = _sensors.Gpu?.Name ?? "";
             string? changed = Hardware.NoticeChange(_config, cpu.Name, gpu);
             (History.CpuNow, History.GpuNow) = (cpu.Name, gpu);
+            if (_sensors.VramTotalMB > 0) Learner.VramNow = _sensors.VramTotalMB;
             Learner.StudySoon();
             if (changed != null)
             {
@@ -580,11 +697,15 @@ sealed partial class NotchWindow : Form, ISettingsHost
             _recoveredNote = "";
         }
 
+        // A change noted earlier now has a verdict. It waits for a quiet moment, not the middle of a game.
+        if (!_inGame && _alert == null && !_panel && _config.Alerts && Learner.TakeNews() is { } news)
+            ShowAlert(new Alert("change", news.title, news.text, news.good ? Theme.Good : Theme.Warn), 9000);
+
         // The running session goes to disk every minute; a crash then costs a minute, not the evening.
         if (_session is { Casual: false, LastHist: { Seconds: >= 60 } hist } s && now - _savedAt >= 60_000)
         {
             _savedAt = now;
-            var rec = MakeRecord("session", s, hist, s.Acc, s.Start, _advisor.TopCause);
+            var rec = MakeRecord("session", s, hist, s.Acc, s.Start, _advisor.Clue());
             rec.Events = SessionEvents(s);
             ThreadPool.QueueUserWorkItem(_ =>
             {
@@ -594,6 +715,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     }
 
     readonly object _saveGate = new();
+    bool _taskChecked;
 
     static bool Alive(int pid)
     {
@@ -838,6 +960,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                 catch (Exception ex) { Log.Write("Pre-flight failed: " + ex); checks = new List<Check>(); }
                 Volatile.Write(ref s.ChecksTick, Environment.TickCount64);
                 s.Checks = checks;
+                foreach (var c in checks.Where(c => !c.Ok && c.Id.Length > 0)) Problems.Happened(c.Id, c.Text, 1, game: s.Name);
                 int bad = checks.Count(c => !c.Ok);
                 Log.Write("pre-flight: " + string.Join(" | ", checks.Select(c => (c.Ok ? "ok " : "CHECK ") + c.Text)));
                 if (voice) Voice.Say(bad == 0 ? "All systems go." : bad == 1 ? "One thing to check." : $"{bad} things to check.");
@@ -854,7 +977,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (s.Benching) FinishBenchmark(s, showCard: false);
 
         Hist? h = s.LastHist;
-        string cause = _advisor.TopCause;
+        var clue = _advisor.Clue(final: true);
         _frames.EndSession(s.Pid);
         _optimizer.GameEnded();
         lock (_saveGate) _session = null; // a background save still under way finishes first
@@ -868,7 +991,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
         if (s.Casual) return; // always-on apps are not games: keep them out of history
         if (h == null || h.Seconds < 60) { History.ClearUnfinished(); return; }
-        var rec = MakeRecord("session", s, h, s.Acc, s.Start, cause);
+        var rec = MakeRecord("session", s, h, s.Acc, s.Start, clue);
         rec.Events = SessionEvents(s);
         SessionRecord? prev = s.Previous;
         History.Add(rec);
@@ -878,7 +1001,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (_config.Summary) ShowCard(rec, prev, 12_000);
     }
 
-    SessionRecord MakeRecord(string kind, GameSession s, Hist h, Acc acc, DateTime start, string cause)
+    SessionRecord MakeRecord(string kind, GameSession s, Hist h, Acc acc, DateTime start, Clue clue)
     {
         var r = new SessionRecord
         {
@@ -892,7 +1015,12 @@ sealed partial class NotchWindow : Form, ISettingsHost
             Low01 = h.LowFps(0.001),
             Stutters = h.Stutters,
             Smoothness = Math.Max(0, Advisor.ScoreOf(h)),
-            StutterCause = cause,
+            StutterCause = clue.Cause,
+            StutterLift = clue.Lift,
+            StutterShare = clue.Share,
+            StutterUnsure = clue.Unsure,
+            Held95 = h.FpsHeld(0.95),
+            VramTotalMB = float.IsNaN(_sensors.VramTotalMB) ? 0 : _sensors.VramTotalMB,
             MaxCpuTemp = acc.MaxCpu,
             MaxGpuTemp = acc.MaxGpu,
             AvgGpuLoad = acc.AvgGpuLoad,
@@ -962,10 +1090,10 @@ sealed partial class NotchWindow : Form, ISettingsHost
         Hist? h = _frames.StopBench(s.Pid);
         if (h == null || h.Count < 120)
         {
-            if (showCard) ShowAlert(new Alert("bench", "Benchmark", "Too short to measure", Theme.Label), 2500);
+            if (showCard) ShowAlert(new Alert("bench", "Benchmark", "Too few frames to measure · let it run for at least ten seconds", Theme.Label), 3500);
             return;
         }
-        var rec = MakeRecord("benchmark", s, h, s.BenchAcc, s.BenchStart, "");
+        var rec = MakeRecord("benchmark", s, h, s.BenchAcc, s.BenchStart, Clue.None);
         SessionRecord? prev = History.LastFor(s.Key, "benchmark");
         History.Add(rec);
         Log.Write($"benchmark: {rec.Game} {rec.Seconds}s avg={rec.Avg:0} 1%={rec.Low1:0} 0.1%={rec.Low01:0}");
@@ -1189,6 +1317,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                 _row.Add(new Item { Kind = K.Dot, Color = _alert.Color });
                 _row.Add(new Item { Kind = K.Title, A = _alert.Title, Color = Theme.Ink });
                 _row.Add(new Item { Kind = K.Text, A = _alert.Detail, Color = Theme.Soft });
+                FitAlert(TargetScreen.Bounds.Width);
                 return;
 
             case View.Card when _card != null:
@@ -1698,6 +1827,29 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (c is K.Val or K.Small && p is not K.Sep) return S(7); // a reading's details sit close to it
         if (p == K.Sep || c == K.Sep) return S(12);
         return S(14);
+    }
+
+    string _fitFor = "", _fitted = "";
+
+    /// <summary>Shortens the last text in the row when the alert would be wider than the screen (a small screen, a large scale).</summary>
+    void FitAlert(float screen)
+    {
+        Item text = _row[^1];
+        string key = $"{screen}|{_config.Scale}|{_config.Accent}|{_row[^2].A}|{text.A}";
+        if (key != _fitFor)
+        {
+            float room = screen * 0.96f - 2 * S(18) - 2 * S(Ear);
+            string full = text.A ?? "";
+            _fitted = full;
+            for (int n = full.Length - 1; n > 8 && RowWidth(_row) > room; n -= 2)
+            {
+                text.A = _fitted = full[..n].TrimEnd(' ', '·') + "…";
+                _row[^1] = text;
+            }
+            _fitFor = key;
+        }
+        text.A = _fitted;
+        _row[^1] = text;
     }
 
     float RowWidth(List<Item> r)
@@ -2275,6 +2427,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
     {
         if (_inGame && _advisor.Insights.Count > 0) return _advisor.Insights;
         var list = new List<string>();
+        if (Problems.Snapshot().FirstOrDefault(p => p.Lasting && p.Open && p.Level >= 2) is { } now)
+            list.Add($"{now.What}. {(now.FixText.Length > 0 ? now.FixText[0] : "")}".TrimEnd());
         foreach (var item in _sensors.Health.Where(i => i.Level >= 1).OrderByDescending(i => i.Level).Take(2))
             list.Add($"{item.Name}: {item.Value}. {char.ToUpper(item.Advice[0])}{item.Advice[1..]}.");
         if (_session != null) list.Add($"{_session.Name} is in the background. Switch back to see live numbers.");
@@ -2920,6 +3074,10 @@ sealed partial class NotchWindow : Form, ISettingsHost
         };
         var learned = new ToolStripMenuItem("What it has learned…");
         learned.Click += (_, _) => OpenLearned();
+        var changes = new ToolStripMenuItem("Did it help? Note a change…");
+        changes.Click += (_, _) => OpenChanges();
+        var problems = new ToolStripMenuItem("Problems and fixes…");
+        problems.Click += (_, _) => ShowProblems();
         var hardware = new ToolStripMenuItem("Hardware health…");
         hardware.Click += (_, _) => OpenHealth();
         var sanity = new ToolStripMenuItem("Sanity check (drivers, updates, crashes)…");
@@ -2960,6 +3118,9 @@ sealed partial class NotchWindow : Form, ISettingsHost
             wide.Text = "Wide detail bar" + Hotkeys.Hint(_config, "wide");
             bench.Text = "Start / stop benchmark" + Hotkeys.Hint(_config, "bench");
             show.Checked = _shown; panel.Checked = _panel; wide.Checked = _config.Wide; always.Checked = _config.AlwaysOn;
+            int unread = Problems.Unread;
+            problems.Text = "Problems and fixes…" + (unread > 0 ? $"  ({unread} new)" : "");
+            problems.Font = new Font(problems.Font, unread > 0 ? FontStyle.Bold : FontStyle.Regular);
             update.Enabled = !_updater.Busy;
             update.Text = _updater.State == "downloading" ? "Downloading update…"
                 : _updater.Busy ? "Checking for updates…"
@@ -2968,7 +3129,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             update.Font = new Font(update.Font, _updater.Available ? FontStyle.Bold : FontStyle.Regular);
         };
         menu.Items.AddRange(new ToolStripItem[]
-            { show, wide, always, panel, bench, new ToolStripSeparator(), profiles, themes, live, hardware, sanity, report, learned, settings, history, new ToolStripSeparator(), update, exit });
+            { show, wide, always, panel, bench, new ToolStripSeparator(), profiles, themes, live, problems, hardware, sanity, report, learned, changes, settings, history, new ToolStripSeparator(), update, exit });
 
         _tray.Icon = MakeIcon();
         _tray.Text = "NotchHUD";
@@ -2987,8 +3148,16 @@ sealed partial class NotchWindow : Form, ISettingsHost
     void OpenHealth()
     {
         if (_healthForm is { IsDisposed: false }) { _healthForm.Activate(); return; }
-        _healthForm = new HealthForm(_sensors, _events);
+        _healthForm = new HealthForm(_sensors, _events, ShowProblems);
         _healthForm.Show();
+    }
+
+    /// <summary>Opens Problems and fixes, at one subject when given.</summary>
+    public void ShowProblems(string id = "")
+    {
+        if (_problemsForm is not { IsDisposed: false }) (_problemsForm = new ProblemsForm()).Show();
+        if (id.Length > 0) _problemsForm.Select(id);
+        _problemsForm.Activate();
     }
 
     void OpenSanity()
@@ -3003,6 +3172,14 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (_learnedForm is { IsDisposed: false }) { _learnedForm.Activate(); return; }
         _learnedForm = new LearnedForm(_config.Learn);
         _learnedForm.Show();
+    }
+
+    void OpenChanges()
+    {
+        if (_changesForm is { IsDisposed: false }) { _changesForm.Activate(); return; }
+        var (key, game) = _session is { Casual: false } s ? (s.Key, s.Name) : ("", "");
+        _changesForm = new ChangesForm(key, game);
+        _changesForm.Show();
     }
 
     void OpenSettings()
@@ -3199,6 +3376,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     {
         _dataTimer.Stop();
         _animTimer.Stop();
+        Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPower;
         try { if (_session != null) EndSession(); } catch { }
         _config.Flush();
         _hotkeys?.Release();

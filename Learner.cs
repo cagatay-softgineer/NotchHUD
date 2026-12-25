@@ -32,7 +32,7 @@ sealed class Knowledge
 
 /// <summary>One thing learned. Level: 0 good to know, 1 worth a look.</summary>
 /// <param name="Game">"" when it is about the whole PC.</param>
-/// <param name="Kind">normal, shift, muted, trusted, stutter, fade, app, power or record.</param>
+/// <param name="Kind">normal, shift, muted, trusted, stutter, cause, fade, cap, room, app, power, limit, vram, change or record.</param>
 sealed record Lesson(string Key, string Game, string Kind, string Text, string Basis, int Level)
 {
     public string App { get; init; } = "";       // the program an "app" lesson is about
@@ -79,12 +79,43 @@ static class Learner
         var sw = Stopwatch.StartNew();
         var lessons = Lessons(all);
         _study = new Study(lessons, WidthFrom(all), PowerIsNormal(all));
+        foreach (var c in Changes.All())
+            if (!c.Told && Changes.Judge(c, all, Changes.All()) is { State: >= 2 } v)
+            {
+                _news = (c, v);
+                break;
+            }
         Log.Write($"learned {lessons.Count} things from {all.Count} sessions in {sw.ElapsedMilliseconds} ms");
         return lessons;
     }
 
     /// <summary>This card runs into its power limit in most sessions, so doing it again is no news.</summary>
     public static bool PowerLimitIsNormal => Enabled && _study.PowerIsNormal;
+
+    static volatile object? _news;
+
+    /// <summary>A change that has just turned out to matter, once.</summary>
+    public static (string title, string text, bool good)? TakeNews()
+    {
+        if (!Enabled || Interlocked.Exchange(ref _news, null) is not (Change c, Verdict v) || c.Told) return null;
+        Changes.MarkTold(c);
+        return (v.Text.Split(':')[0] + ": " + c.Text, v.Text[(v.Text.IndexOf(':') + 2)..], v.State == 2);
+    }
+
+    /// <summary>Video memory of the card in the PC, for sessions that did not record it. 0 = not known yet.</summary>
+    public static volatile float VramNow;
+
+    static int _hz = -1;
+    /// <summary>Refresh rate of the screen, or 0.</summary>
+    internal static int Hz
+    {
+        get
+        {
+            if (_hz < 0) try { _hz = NotchHUD.Preflight.DisplayRefresh().hz; } catch { _hz = 0; }
+            return _hz;
+        }
+        set => _hz = value;
+    }
 
     // ------------------------------------------------------------ one game
 
@@ -347,6 +378,8 @@ static class Learner
             lessons.Add(new Lesson("", "", "record", $"Its FPS ranges were right for {inside} of the last {judged} sessions (aim: 4 in 5)",
                 "Each judged only by what was known before it", 0));
         }
+        lessons.AddRange(Limits(use));
+        lessons.AddRange(Noted(all));
         lessons.AddRange(Apps(use));
         if (PowerIsNormal(all))
             lessons.Add(new Lesson("", "", "power", "This graphics card runs into its power limit in most sessions, so that no longer pops up",
@@ -366,6 +399,10 @@ static class Learner
                 lessons.Add(New("normal", $"{b.Lo:0} to {b.Hi:0} FPS is the normal range, around {b.Avg:0} the most likely", $"{variant.Count} session{(variant.Count == 1 ? "" : "s")}. Long and recent ones count most", 0));
             if (know.Base is { StuttersPerMin: > 0 } sb && know.StutterAlarm > 3)
                 lessons.Add(New("stutter", $"{sb.StuttersPerMin:0.#} stutters a minute are normal here, so alerts start at {know.StutterAlarm} in 10 s", "The last sessions of 5 minutes or more", 0));
+            if (CauseOf(variant) is { } cause) lessons.Add(New("cause", cause.text, cause.basis, 1));
+            if (CapFor(variant) is { } cap) lessons.Add(New("cap", cap.text, cap.basis, 0));
+            else if (!Same(key, "streaming_client") && Room(variant) is { } room) // Steam Remote Play: the game runs on another PC
+                lessons.Add(New("room", room.text, room.basis, 0));
             foreach (var (kind, title) in new[] { (Heat, "CPU heating up"), (Vram, "Video memory filling up") })
             {
                 var trust = know.Forecasts[kind];
@@ -396,6 +433,78 @@ static class Learner
     {
         var last = Usable(all).Where(r => r.Seconds >= 300).TakeLast(12).ToList();
         return last.Count >= 6 && last.Count(r => r.ThrottleSeconds >= 10 && r.ThrottleWhat == "GPU power limit") * 2 >= last.Count;
+    }
+
+    // ---- what holds the PC back
+
+    /// <summary>What set the frame rate over all games, and how often video memory ran out.</summary>
+    static IEnumerable<Lesson> Limits(List<SessionRecord> use)
+    {
+        var known = use.Where(r => r.Limit.Length > 0 && r.Seconds >= Fair).TakeLast(100).ToList();
+        double hours = known.Sum(r => r.Seconds) / 3600.0;
+        if (known.Count < 8 || hours < 3) yield break;
+        double Part(string what) => known.Where(r => r.Limit == what).Sum(r => r.Seconds) / 36.0 / hours;
+        double gpu = Part("GPU"), cpu = Part("CPU"), cap = Part("Cap");
+        int games = known.Select(r => (r.Exe.ToLowerInvariant(), r.Game)).Distinct().Count();
+        string basis = $"{hours:0} hours in {games} game{(games == 1 ? "" : "s")}";
+        yield return gpu >= 60 ? new Lesson("", "", "limit", $"The graphics card sets the frame rate {gpu:0}% of the time", basis + ". A faster processor would change little", 0)
+            : cpu >= 60 ? new Lesson("", "", "limit", $"The processor or the game itself sets the frame rate {cpu:0}% of the time", basis + ". A faster graphics card would change little", 0)
+            : cap >= 60 ? new Lesson("", "", "limit", $"A frame cap or V-Sync sets the frame rate {cap:0}% of the time", basis + ". This PC has power to spare", 0)
+            : new Lesson("", "", "limit", $"No single part holds it back: graphics card {gpu:0}%, processor or game {cpu:0}%, cap {cap:0}% of the time", basis, 0);
+
+        var memory = known.Select(r => (r, total: r.VramTotalMB > 0 ? r.VramTotalMB : VramNow)).Where(x => x.total > 0 && x.r.PeakVramMB > 0).ToList();
+        var full = memory.Where(x => x.r.PeakVramMB >= x.total * 0.95f).Select(x => x.r).ToList();
+        if (full.Count >= 5 && full.Count * 10 >= memory.Count)
+        {
+            var most = full.GroupBy(r => r.Game).OrderByDescending(g => g.Sum(r => r.Seconds)).Take(2).Select(g => g.Key);
+            yield return new Lesson("", "", "vram", $"Video memory ran full in {full.Count} of {memory.Count} sessions, mostly {string.Join(" and ", most)}",
+                $"{memory[^1].total / 1024:0.#} GB on this card. Texture quality is the setting to lower there", 1);
+        }
+    }
+
+    // ---- changes made on purpose
+
+    static IEnumerable<Lesson> Noted(List<SessionRecord> all)
+    {
+        var changes = Changes.All().Concat(Changes.FoundIn(all)).ToList();
+        foreach (var c in changes)
+            if (Changes.Judge(c, all, changes) is { State: >= 1 } v && (v.State > 1 || !c.Found))
+                yield return new Lesson(c.Exe, c.Game, "change", $"{c.Text}, {c.At:d MMM}. {v.Text}", v.Basis, v.State >= 3 ? 1 : 0);
+    }
+
+    // ---- why it stutters, and what would smooth it out
+
+    /// <summary>A cause has to come back in session after session before it says something about the game.</summary>
+    static (string text, string basis)? CauseOf(List<SessionRecord> list)
+    {
+        // Only sessions the detective looked at, with enough stutters to tell.
+        var judged = list.Where(r => r.Held95 > 0 && r.Seconds >= Fair && r.Stutters >= 20).TakeLast(10).ToList();
+        var top = judged.Where(r => r.StutterLift > 0).GroupBy(r => r.StutterCause).OrderByDescending(g => g.Count()).FirstOrDefault();
+        if (top == null || top.Count() < 3 || top.Count() * 2 < judged.Count) return null;
+        return ($"Stutters come {MedianOf(top.Select(r => r.StutterLift)):0.#} times as often {Detective.When(top.Key)}",
+            $"{top.Count()} of {judged.Count} sessions, about {MedianOf(top.Select(r => (float)r.StutterShare)):0}% of the stutters. {Detective.Advice(top.Key)}".TrimEnd());
+    }
+
+    /// <summary>A frame cap the game can hold nearly all the time, when its pacing is uneven enough to be worth one.</summary>
+    static (string text, string basis)? CapFor(List<SessionRecord> list)
+    {
+        var s = list.Where(r => r.Held95 > 0 && r.Seconds >= 600).TakeLast(6).ToList();
+        if (s.Count < 3 || s.Count(r => r.Limit == "Cap") * 2 >= s.Count) return null;
+        float held = MedianOf(s.Select(r => r.Held95)), avg = MedianOf(s.Select(r => r.Avg));
+        if (Hz >= 50 && held > Hz)
+            return ($"It stays above the screen's {Hz} Hz nearly all the time. A cap at {Hz - 3} FPS looks the same and runs cooler", $"{s.Count} sessions: {held:0} FPS or more 95% of the time");
+        int cap = (int)(held / 5) * 5;
+        if (cap < 30 || cap > avg * 0.85f) return null;
+        return ($"A cap at {cap} FPS would hold 95% of the time and feel more even", $"{s.Count} sessions, {avg:0} FPS on average but uneven");
+    }
+
+    /// <summary>The graphics card has nothing to do: settings can go up for free.</summary>
+    static (string text, string basis)? Room(List<SessionRecord> list)
+    {
+        var s = list.Where(r => r.Limit.Length > 0 && r.Seconds >= Fair && r.AvgGpuLoad > 0).TakeLast(6).ToList();
+        float load = MedianOf(s.Select(r => r.AvgGpuLoad));
+        if (s.Count < 3 || s.Count(r => r.Limit == "CPU") * 4 < s.Count * 3 || load >= 80) return null;
+        return ("The graphics card has power to spare, so graphics settings can go up without costing FPS", $"{s.Count} sessions, {load:0}% load on average");
     }
 
     // ---- lasting changes
@@ -570,12 +679,12 @@ static class Learner
         var lessons = _study.Lessons;
         var played = Usable(History.Snapshot()).Where(r => Same(r.Exe, key)).ToList();
         foreach (var l in lessons.Where(l => l.Kind == "shift" && l.Level > 0 && Same(l.Key, key) && (l.Game == game || l.Game.StartsWith(game + " ("))))
-            if (played.Count(r => r.Start >= l.Since) <= 10) { list.Add(new Check(false, l.Text)); break; } // after ten sessions it is no news
+            if (played.Count(r => r.Start >= l.Since) <= 10) { list.Add(new Check(false, l.Text, "pre-shift")); break; } // after ten sessions it is no news
         var apps = lessons.Where(l => l.Kind == "app" && l.App.Length > 0).ToList();
         if (apps.Count > 0)
         {
             var running = Processes.All().Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            if (apps.FirstOrDefault(l => running.Contains(l.App)) is { } app) list.Add(new Check(false, $"{app.App} is running. With it busy, {app.Text[(app.Text.IndexOf(", ") + 2)..]}"));
+            if (apps.FirstOrDefault(l => running.Contains(l.App)) is { } app) list.Add(new Check(false, $"{app.App} is running. With it busy, {app.Text[(app.Text.IndexOf(", ") + 2)..]}", "pre-app"));
         }
         return list;
     }
@@ -588,18 +697,32 @@ static class Learner
         string range = $"{b.Lo:0} to {b.Hi:0} FPS";
         float d = (r.Avg - b.Avg) / b.Avg * 100f;
         if (b.Lo > 0 && r.Seconds < Fair) why.Add(($"FPS averaged {r.Avg:0}, where {range} is normal for this game. Under five minutes is too short to judge.", 0));
-        else if (b.Lo <= 0) why.Add(($"FPS was {Math.Abs(d):0}% {(d < 0 ? "below" : "above")} your usual {b.Avg:0} in this game.", d <= -12 ? 2 : 0));
-        else if (r.Avg < b.Lo) why.Add(($"FPS was unusually low: {r.Avg:0} on average, where {range} is normal for this game.", 2));
+        else if (b.Lo <= 0) why.Add(($"FPS was {Math.Abs(d):0}% {(d < 0 ? "below" : "above")} your usual {b.Avg:0} in this game.{(d <= -12 ? " " + Slower(r, b) : "")}", d <= -12 ? 2 : 0));
+        else if (r.Avg < b.Lo) why.Add(($"FPS was unusually low: {r.Avg:0} on average, where {range} is normal for this game. {Slower(r, b)}", 2));
         else if (r.Avg > b.Hi) why.Add(($"FPS was unusually high: {r.Avg:0} on average, where {range} is normal for this game.", 0));
         else why.Add(($"FPS was in the normal range for this game ({range}).", 0));
 
         if (b.StuttersPerMin >= 0 && r.Seconds >= 300 && PerMin(r) >= 1 && PerMin(r) > b.StuttersPerMin * 2 + 1)
-            why.Add(($"More stutters than usual: {PerMin(r):0.#} a minute, normally {b.StuttersPerMin:0.#}.", 2));
+            why.Add(($"More stutters than usual: {PerMin(r):0.#} a minute, normally {b.StuttersPerMin:0.#}. {(r.StutterCause.Length > 0 ? "What they went together with is in the line about stutters." : "After a game or driver update that is normal for a while.")}", 2));
         if (b.Sessions >= 3 && b.MaxGpu > 0 && r.MaxGpuTemp >= b.MaxGpu + 6)
-            why.Add(($"The GPU got {r.MaxGpuTemp - b.MaxGpu:0}° hotter than it usually does in this game.", 1));
+            why.Add(($"The GPU got {r.MaxGpuTemp - b.MaxGpu:0}° hotter than it usually does in this game. A warm room does that; if it stays, clean its fans.", 1));
         if (b.Sessions >= 3 && b.MaxCpu > 0 && r.MaxCpuTemp >= b.MaxCpu + 8)
-            why.Add(($"The CPU got {r.MaxCpuTemp - b.MaxCpu:0}° hotter than it usually does in this game.", 1));
+            why.Add(($"The CPU got {r.MaxCpuTemp - b.MaxCpu:0}° hotter than it usually does in this game. A warm room does that; if it stays, clean its cooler.", 1));
         return why;
+    }
+
+    /// <summary>The most likely reason for a slow session, from what was different this time, with the fix.</summary>
+    static string Slower(SessionRecord r, Baseline b)
+    {
+        var last = Usable(History.Snapshot()).LastOrDefault(x => x.Start < r.Start && Same(x.Exe, r.Exe) && History.SameParts(x, r.Cpu, r.Gpu));
+        if (r.ThrottleSeconds >= 30 && r.ThrottleWhat.Contains("heat")) return $"The hardware throttled from heat ({r.ThrottleWhat}): clean the cooler and check the airflow.";
+        if (last != null && last.Driver.Length > 0 && r.Driver.Length > 0 && last.Driver != r.Driver) return $"The graphics driver changed since the session before ({last.Driver} → {r.Driver}). If it stays slow, go back to the old one.";
+        if (last != null && last.GameVersion.Length > 0 && r.GameVersion.Length > 0 && last.GameVersion != r.GameVersion) return "The game was updated since the session before, which can change its speed. Check whether the update reset the graphics settings.";
+        if (b.MaxGpu > 0 && r.MaxGpuTemp >= b.MaxGpu + 6) return "The graphics card also got hotter than usual: clean its fans and check the airflow.";
+        if (r.Busy is { Count: > 0 } busy && busy.MaxBy(x => x.Value) is { } top && top.Value >= r.Seconds / 5) return $"{top.Key} was busy in the background for {Math.Max(1, top.Value / 60)} min. Close it and compare.";
+        if (r.LowMemorySeconds >= r.Seconds / 5) return "Memory was nearly full for much of the session. Close other programs.";
+        if (r.Limit == "Cap") return "The frame rate sat at a cap: check V-Sync and the FPS limit.";
+        return "Nothing on the PC stood out. Changed settings, a heavier part of the game or a game update can be the reason.";
     }
 
     // ------------------------------------------------------------ arithmetic

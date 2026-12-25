@@ -24,6 +24,7 @@ sealed class PingStats
     }
 
     public int Samples { get { lock (_gate) return _n; } }
+    public void Clear() { lock (_gate) _n = _next = 0; }
 
     /// <summary>Average, jitter (mean change between replies) and loss percentage of the recent replies.</summary>
     public (float avg, float jitter, float loss) Get()
@@ -73,6 +74,16 @@ sealed class NetProbe : IDisposable
     public volatile float DownMbit = float.NaN, UpMbit = float.NaN;
     readonly Dictionary<string, long> _lastFired = new();
     long _startedAt = Environment.TickCount64;
+    volatile bool _netAnswered, _routerAnswered; // has ever replied: silence from one that never did means nothing
+    volatile int _way;                           // with no ping at all: 0 not known, 1 the internet works, 2 it does not
+
+    /// <summary>The PC was asleep: what was measured before says nothing about now.</summary>
+    public void Woke()
+    {
+        Net.Clear();
+        Router.Clear();
+        _startedAt = Environment.TickCount64;
+    }
 
     public void Start() => _timer = new System.Threading.Timer(_ => Tick(), null, 3000, 2500);
 
@@ -87,10 +98,28 @@ sealed class NetProbe : IDisposable
             float ms = Send(IPAddress.Parse(Internet));
             LastMs = ms;
             Net.Add(ms);
-            if (_gateway != null) Router.Add(Send(_gateway));
+            if (!float.IsNaN(ms)) (_netAnswered, _way) = (true, 0);
+            // Many networks drop pings and work fine. Only a real connection can tell the two apart.
+            else if (Net.Samples >= 10 && Net.Get().loss >= 100 && _ticks % 12 == 0) _way = Connects() ? 1 : 2;
+            if (_gateway != null)
+            {
+                float r = Send(_gateway);
+                Router.Add(r);
+                if (!float.IsNaN(r)) _routerAnswered = true;
+            }
         }
         catch (Exception ex) { Log.Write("Ping failed: " + ex.Message); }
         finally { Volatile.Write(ref _busy, 0); }
+    }
+
+    static bool Connects()
+    {
+        try
+        {
+            using var c = new TcpClient();
+            return c.ConnectAsync(IPAddress.Parse(Internet), 443).Wait(2000) && c.Connected;
+        }
+        catch { return false; }
     }
 
     static float Send(IPAddress addr)
@@ -155,18 +184,42 @@ sealed class NetProbe : IDisposable
     {
         if (Environment.TickCount64 - _startedAt < 60_000 || Net.Samples < 15) return null;
         var (avg, jitter, loss) = Net.Get();
-        var (rAvg, _, rLoss) = Router.Samples >= 15 ? Router.Get() : (float.NaN, 0f, 0f);
+        var (rAvg, _, rLoss) = _routerAnswered && Router.Samples >= 15 ? Router.Get() : (float.NaN, 0f, 0f);
+        return Judge(avg, jitter, loss, rAvg, rLoss, _way, _netAnswered, _gateway != null);
+    }
+
+    /// <summary>Tells a slow line, a bad Wi-Fi, no internet at all and blocked pings apart.</summary>
+    internal Alert? Judge(float avg, float jitter, float loss, float rAvg, float rLoss, int way, bool answered, bool connected)
+    {
+        if (loss >= 100)
+        {
+            if (way == 0) return null; // not known yet whether it is the line or only the ping
+            if (way == 1)
+            {
+                Problems.Going("net-noping", "Ping cannot be measured: something blocks it, the internet itself works", 0);
+                return null;
+            }
+            bool router = connected && rLoss < 100 && !float.IsNaN(rAvg);
+            Problems.Going("net-offline", !connected ? "Not connected to any network" : router ? "No internet: the router answers, but nothing beyond it does" : "No internet connection", 2,
+                !connected ? "Windows has no working network connection. Wi-Fi is off, the cable is unplugged or the network adapter has a problem."
+                    : router ? "This PC reaches the router, but the router gets no answer from the internet. The line or the provider is down, or the modem hangs." : "");
+            return Ready("net-offline", 300)
+                ? new Alert("net-offline", "Internet connection lost", !connected ? "not connected · check Wi-Fi or the cable" : router ? "the router answers · restart the modem or ask the provider" : "restart the router and check the cable", Theme.Hot)
+                : null;
+        }
+        Problems.Over("net-offline");
+        Problems.Over("net-noping");
 
         bool bad = loss >= 8 || (!float.IsNaN(avg) && (avg >= 120 || jitter >= 40));
         if (!bad) return null;
 
         bool localBad = rLoss >= 8 || (!float.IsNaN(rAvg) && rAvg >= 30);
         if (localBad && Ready("net-local", 300))
-            return new Alert("net", "Wi-Fi or router trouble",
+            return new Alert("net-router", "Wi-Fi or router trouble",
                 $"router {(float.IsNaN(rAvg) ? "not answering" : rAvg.ToString("0") + " ms")} · {rLoss:0}% lost · try a cable", Theme.Warn);
         if (!localBad && Ready("net-internet", 300))
-            return new Alert("net", "Internet lag",
-                $"{(float.IsNaN(avg) ? "no reply" : avg.ToString("0") + " ms")} · {loss:0}% lost · router is fine, the problem is beyond it", Theme.Warn);
+            return new Alert("net-internet", "Internet lag",
+                $"{(float.IsNaN(avg) ? "no reply" : avg.ToString("0") + " ms")} · {loss:0}% lost · router is fine · pause downloads", Theme.Warn);
         return null;
     }
 
@@ -389,6 +442,7 @@ sealed class LiveForm : Form
         var m = _sensors;
 
         var (avg, jit, loss) = _net.Net.Get();
+        if (_net.RouterAddress.Length == 0 && _net.Net.Samples > 0) rows.Add(("Connection", "not connected · check Wi-Fi or the cable", Theme.Hot));
         rows.Add(("Internet", Latency(avg, jit, loss), LatencyColor(avg, jit, loss)));
         if (_net.RouterAddress.Length > 0)
         {
@@ -435,7 +489,7 @@ sealed class LiveForm : Form
     }
 
     static string Latency(float avg, float jitter, float loss) =>
-        float.IsNaN(avg) ? (loss >= 100 ? "no reply" : "measuring…") : $"{avg:0} ms · jitter {jitter:0} ms · {loss:0}% lost";
+        float.IsNaN(avg) ? (loss >= 100 ? "no reply · offline, or pings are blocked" : "measuring…") : $"{avg:0} ms · jitter {jitter:0} ms · {loss:0}% lost";
 
     static Color LatencyColor(float avg, float jitter, float loss) =>
         loss >= 8 || avg >= 150 || jitter >= 50 ? Theme.Hot

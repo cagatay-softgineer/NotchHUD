@@ -102,18 +102,18 @@ sealed class HealthWatch
 
         if (m.CpuThrottle.Length > 0 && Ready("cpu-throttle", 240))
             return m.CpuThrottle == "thermal"
-                ? new Alert("cpu-throttle", "CPU is throttling", $"{m.CpuTemp:0}° · {m.CpuClockMHz / 1000:0.0} GHz · check the cooler and airflow", Theme.Hot)
-                : new Alert("cpu-throttle", "CPU clocks dropping", $"{m.CpuClockMHz / 1000:0.0} GHz under load · power limit", Theme.Warn);
+                ? new Alert("cpu-heat", "CPU is throttling", $"{m.CpuTemp:0}° · {m.CpuClockMHz / 1000:0.0} GHz · check the cooler and airflow", Theme.Hot)
+                : new Alert("cpu-power", "CPU clocks dropping", $"{m.CpuClockMHz / 1000:0.0} GHz under load · power limit · check the power mode", Theme.Warn);
 
         if (m.GpuThrottle.Length > 0 && Ready("gpu-throttle", 240))
             return m.GpuThrottle == "thermal"
-                ? new Alert("gpu-throttle", "GPU is throttling", $"{m.GpuTemp:0}° · {m.GpuClockMHz:0} MHz · check fans and airflow", Theme.Hot)
-                : new Alert("gpu-throttle", "GPU clocks dropping", $"{m.GpuClockMHz:0} MHz under full load · power or driver limit", Theme.Warn, Quiet: powerIsNormal);
+                ? new Alert("gpu-heat", "GPU is throttling", $"{m.GpuTemp:0}° · {m.GpuClockMHz:0} MHz · check fans and airflow", Theme.Hot)
+                : new Alert("gpu-power", "GPU clocks dropping", $"{m.GpuClockMHz:0} MHz under full load · power limit, often normal", Theme.Warn, Quiet: powerIsNormal);
 
         foreach (var item in m.Health)
         {
             if (item.Level >= 2 && Ready("health:" + item.Key, 1800))
-                return new Alert("health", item.Name, $"{item.Value} · {item.Advice}", Theme.Hot);
+                return new Alert(item.Key, item.Name, $"{item.Value} · {item.Advice}", Theme.Hot);
         }
         return null;
     }

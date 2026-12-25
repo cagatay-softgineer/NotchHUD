@@ -49,7 +49,7 @@ sealed class LearnedForm : Form
             catch (Exception ex)
             {
                 Log.Write("Learning failed: " + ex);
-                if (!IsDisposed) _summary.Text = "Could not go through the history. The log says why.";
+                if (!IsDisposed) _summary.Text = "Could not go through the history. Close and open this window to try again; log.txt has the details.";
             }
         };
     }

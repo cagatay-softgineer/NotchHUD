@@ -28,20 +28,39 @@ static class Program
             return;
         }
 
+        // The guide as a document: NotchHUD.exe --guide docs/TROUBLESHOOTING.md
+        if (args.Length >= 2 && args[0] == "--guide")
+        {
+            File.WriteAllText(args[1], Guide.ToMarkdown(), new System.Text.UTF8Encoding(false));
+            return;
+        }
+
         using var mutex = new Mutex(false, "NotchHUD.SingleInstance");
         bool owned;
         try { owned = mutex.WaitOne(3000); } catch (AbandonedMutexException) { owned = true; }
-        if (!owned) return;
+        if (!owned)
+        {
+            // Started a second time, most likely because the notch is not in sight: have the first one show itself.
+            try { File.WriteAllText(Path.Combine(Log.Folder, "command.txt"), "here"); } catch { }
+            return;
+        }
 
         Log.Start();
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("Unhandled: " + e.ExceptionObject);
-        Application.ThreadException += (_, e) => Log.Write("UI exception: " + e.Exception);
+        Application.ThreadException += (_, e) => OwnError("UI exception", e.Exception);
 
         // Never compete with the game for CPU time.
         try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
 
         ApplicationConfiguration.Initialize();
         Application.Run(new NotchWindow());
+    }
+
+    /// <summary>A mistake in NotchHUD that it survived.</summary>
+    internal static void OwnError(string where, Exception ex)
+    {
+        Log.Write($"{where}: {ex}");
+        Problems.Happened("own-crash", $"NotchHUD met an error and carried on ({ex.GetType().Name})", 1);
     }
 }
 
@@ -95,6 +114,14 @@ static class SafeFile
     public static void Write(string path, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        // What could not be read at the start may be whole: it is put aside, never written over.
+        bool aside;
+        lock (Unread) aside = Unread.Contains(path);
+        if (aside)
+        {
+            if (File.Exists(path)) File.Move(path, $"{path}.unread-{DateTime.Now:yyyyMMdd-HHmmss}");
+            lock (Unread) Unread.Remove(path);
+        }
         string tmp = path + ".tmp";
         using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write))
         {
@@ -105,23 +132,49 @@ static class SafeFile
         else File.Move(tmp, path);
     }
 
+    static readonly HashSet<string> Unread = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Reads JSON; if the file is damaged, keeps it as ".damaged" and falls back to the ".bak" copy.</summary>
     public static T? Read<T>(string path) where T : class
     {
+        string name = Path.GetFileName(path), trouble = "", why = "";
         foreach (string p in new[] { path, path + ".bak" })
         {
             if (!File.Exists(p)) continue;
-            string text;
-            try { text = File.ReadAllText(p); }
-            catch (Exception ex) { Log.Write($"cannot read {Path.GetFileName(p)}: {ex.Message}"); continue; }
-            try { if (JsonSerializer.Deserialize<T>(text) is { } value) return value; }
-            catch (JsonException ex)
+            string? text = null;
+            // A virus scanner or a backup can hold a file for a moment.
+            for (int i = 0; text == null; i++)
             {
-                Log.Write($"{Path.GetFileName(p)} is damaged: {ex.Message}");
-                if (!Config.ReadOnly) try { File.Copy(p, path + ".damaged", overwrite: true); } catch { }
+                try { text = File.ReadAllText(p); }
+                catch (IOException) when (i < 5) { Thread.Sleep(100); }
+                catch (Exception ex)
+                {
+                    Log.Write($"cannot read {Path.GetFileName(p)}: {ex.Message}");
+                    (trouble, why) = ("could not be read", Explain.File(ex).Why + " It was put aside, not deleted.");
+                    if (p == path) lock (Unread) Unread.Add(path);
+                    break;
+                }
             }
+            if (text == null) continue;
+            string bad = "";
+            try
+            {
+                if (JsonSerializer.Deserialize<T>(text) is { } value)
+                {
+                    if (trouble.Length > 0) Tell("the copy from the save before is in use");
+                    return value;
+                }
+                bad = "it holds nothing";
+            }
+            catch (JsonException ex) { bad = ex.Message; }
+            Log.Write($"{Path.GetFileName(p)} is damaged: {bad}");
+            if (trouble.Length == 0) trouble = "was damaged";
+            if (!Config.ReadOnly) try { File.Copy(p, p + ".damaged", overwrite: true); } catch { }
         }
+        if (trouble.Length > 0) Tell(name == "config.json" ? "the settings start from the defaults" : "it starts empty");
         return null;
+
+        void Tell(string result) => Problems.Happened("own-damaged", $"{name} {trouble}: {result}", result.StartsWith("the copy") ? 1 : 2, why, same: name);
     }
 }
 
@@ -175,6 +228,8 @@ sealed class Config
     public string LastCpu { get; set; } = "";
     public string LastGpu { get; set; } = "";
 
+    public Dictionary<string, DateTime> Told { get; set; } = new(); // problems of NotchHUD itself -> when they last popped up
+
     static string FilePath => Path.Combine(Log.Folder, "config.json");
 
     public static Config Load()
@@ -197,6 +252,7 @@ sealed class Config
         }
         Layout = Layout.Normalized();
         Hotkeys ??= new();
+        Told ??= new();
         Profiles.RemoveAll(p => p == null || string.IsNullOrWhiteSpace(p.Name));
         foreach (var p in Profiles) p.Layout = (p.Layout ?? new LayoutSet()).Normalized();
         if (Profiles.Count == 0) Profiles.Add(Profile.From(this, "Default"));
@@ -213,6 +269,7 @@ sealed class Config
     public static bool ReadOnly;
 
     bool _unsaved;
+    long _retryAt;
 
     /// <summary>
     /// Marks the settings as changed. <see cref="Flush"/> writes them within a
@@ -222,10 +279,18 @@ sealed class Config
 
     public void Flush()
     {
-        if (!_unsaved || ReadOnly) return;
-        _unsaved = false;
-        try { SafeFile.Write(FilePath, JsonSerializer.Serialize(this)); }
-        catch (Exception ex) { Log.Write("Settings save failed: " + ex.Message); }
+        if (!_unsaved || ReadOnly || Environment.TickCount64 < _retryAt) return;
+        try
+        {
+            SafeFile.Write(FilePath, JsonSerializer.Serialize(this));
+            _unsaved = false;
+            Problems.Over("own-save", "the settings");
+        }
+        catch (Exception ex)
+        {
+            _retryAt = Environment.TickCount64 + 30_000;
+            History.SaveFailed("the settings", ex);
+        }
     }
 }
 
@@ -234,29 +299,96 @@ static class Autostart
 {
     const string TaskName = "NotchHUD";
 
-    public static bool IsEnabled() => Run($"/Query /TN \"{TaskName}\"") == 0;
+    public static bool IsEnabled() => Run($"/Query /TN \"{TaskName}\"").code == 0;
 
-    public static void Set(bool on)
+    /// <summary>Turns it on or off. "" when that worked, else what Windows said.</summary>
+    public static string Set(bool on)
     {
-        if (on)
-            Run($"/Create /TN \"{TaskName}\" /TR \"\\\"{Environment.ProcessPath}\\\"\" /SC ONLOGON /RL HIGHEST /F");
-        else
-            Run($"/Delete /TN \"{TaskName}\" /F");
+        var (code, _, error) = on
+            ? Run($"/Create /TN \"{TaskName}\" /TR \"\\\"{Environment.ProcessPath}\\\"\" /SC ONLOGON /RL HIGHEST /F")
+            : Run($"/Delete /TN \"{TaskName}\" /F");
+        if (code != 0) return error.Length > 0 ? error : $"schtasks ended with code {code}";
+        if (on) Check();
+        return "";
     }
 
-    static int Run(string args)
+    /// <summary>
+    /// Looks the task over. Windows gives new tasks settings that suit short jobs: they do not start on
+    /// battery, are stopped when the charger is unplugged, and are ended after three days. Those three are
+    /// corrected; everything else in the task stays as it is.
+    /// </summary>
+    public static void Check()
+    {
+        var (code, xml, _) = Run($"/Query /TN \"{TaskName}\" /XML");
+        if (code != 0) { Problems.Over("own-autostart"); return; } // not set to start with Windows
+        try
+        {
+            string command = CommandOf(xml);
+            if (command.Length > 0 && !File.Exists(command))
+            {
+                Problems.Going("own-autostart", $"NotchHUD will not start with Windows: {command} does not exist", 1,
+                    "The scheduled task that starts NotchHUD points to a file that is no longer there. NotchHUD was moved, renamed or removed from that place.", tell: true);
+                return;
+            }
+            // Only the task of this copy; a build tried out from another folder leaves it alone.
+            if (string.Equals(command, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) && Corrected(xml) is { } better)
+            {
+                string file = Path.Combine(Log.Folder, "task.xml");
+                File.WriteAllText(file, better, System.Text.Encoding.Unicode);
+                var (done, _, error) = Run($"/Create /TN \"{TaskName}\" /XML \"{file}\" /F");
+                File.Delete(file);
+                Log.Write(done == 0 ? "autostart: now also starts on battery and has no time limit" : "autostart: could not correct the task: " + error);
+                if (done != 0)
+                {
+                    Problems.Going("own-autostart", "NotchHUD does not start on battery, and Windows ends it after three days", 1,
+                        $"The scheduled task that starts NotchHUD has settings meant for short jobs, and they could not be changed ({error}).");
+                    return;
+                }
+            }
+            Problems.Over("own-autostart");
+        }
+        catch (Exception ex) { Log.Write("autostart: " + ex.Message); }
+    }
+
+    static readonly System.Xml.Linq.XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+
+    /// <summary>The program a task starts.</summary>
+    internal static string CommandOf(string xml) =>
+        Environment.ExpandEnvironmentVariables(System.Xml.Linq.XDocument.Parse(xml.Trim()).Descendants(Ns + "Command").FirstOrDefault()?.Value.Trim().Trim('"') ?? "");
+
+    /// <summary>The task with the three settings corrected, or null when they are right already.</summary>
+    internal static string? Corrected(string xml)
+    {
+        var doc = System.Xml.Linq.XDocument.Parse(xml.Trim());
+        var settings = doc.Root?.Element(Ns + "Settings");
+        if (settings == null) return null;
+        bool changed = false;
+        foreach (var (name, value) in new[] { ("DisallowStartIfOnBatteries", "false"), ("StopIfGoingOnBatteries", "false"), ("ExecutionTimeLimit", "PT0S") })
+        {
+            var e = settings.Element(Ns + name);
+            if (e?.Value.Trim() == value) continue;
+            // Left out means the setting Windows picks: true, true and three days.
+            if (e == null) settings.Add(e = new System.Xml.Linq.XElement(Ns + name));
+            e.Value = value;
+            changed = true;
+        }
+        return changed ? "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" + doc.Root : null;
+    }
+
+    static (int code, string output, string error) Run(string args)
     {
         try
         {
             using var p = Process.Start(new ProcessStartInfo("schtasks.exe", args)
             {
-                CreateNoWindow = true,
-                UseShellExecute = false,
+                CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
             });
-            if (p == null) return -1;
-            p.WaitForExit(5000);
-            return p.ExitCode;
+            if (p == null) return (-1, "", "schtasks did not start");
+            var output = p.StandardOutput.ReadToEndAsync();
+            var error = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(8000)) { p.Kill(); return (-1, "", "the Windows task scheduler did not answer"); }
+            return (p.ExitCode, output.Result, error.Result.Replace("ERROR:", "").Trim().TrimEnd('.'));
         }
-        catch { return -1; }
+        catch (Exception ex) { return (-1, "", ex.Message); }
     }
 }

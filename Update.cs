@@ -28,6 +28,14 @@ sealed class Updater
     public volatile string? ReleaseUrl;
     public volatile string? Notes;
     public volatile string State = "";     // "", "checking", "downloading", "error: …"
+
+    void Failed(string what, Exception ex)
+    {
+        var r = Explain.Download(ex);
+        State = "error: " + r.Short;
+        Log.Write($"{what} failed: {ex.Message}");
+        Problems.Going("own-update", $"{(what == "update check" ? "Could not look for updates" : "The update could not be installed")}: {r.Short}", 1, r.Why, r.Fix);
+    }
     volatile bool _announce;               // a newer version was found and not yet shown
     volatile bool _reportLatest;           // a manual check found nothing new
     long _lastCheck = long.MinValue / 2;
@@ -91,6 +99,18 @@ sealed class Updater
                         break;
                     }
                 }
+                Problems.Over("own-update");
+                if (v != null && v > Current && asset == null)
+                {
+                    // Newer, but without the kind of file this copy needs: saying "up to date" would be wrong.
+                    LatestTag = null;
+                    Problems.Going("own-update", $"{tag} is out, but without a download for this kind of installation", 1,
+                        "The release has no file that fits the way NotchHUD was installed here. It may still be uploading.",
+                        new[] { "Try again in an hour.", "Or download the installer from GitHub and run it; settings and history are kept." });
+                    State = "error: " + tag + " has no download for this installation yet";
+                    if (manual) _reportLatest = true;
+                    return;
+                }
                 if (v != null && v > Current && asset != null)
                 {
                     bool fresh = LatestTag != tag;
@@ -111,8 +131,7 @@ sealed class Updater
             }
             catch (Exception ex)
             {
-                State = "error: " + (ex is HttpRequestException or TaskCanceledException ? "could not reach GitHub" : ex.Message);
-                Log.Write("update check failed: " + ex.Message);
+                Failed("update check", ex);
                 if (manual) _reportLatest = true;
             }
         });
@@ -150,6 +169,39 @@ sealed class Updater
     public bool TakeUpToDate() { if (!_reportLatest) return false; _reportLatest = false; return true; }
 
     /// <summary>
+    /// How the last update went, from what the installer script left behind: null when there was none,
+    /// else the version, or what went wrong.
+    /// </summary>
+    internal static (bool Ok, string Text, string Why, string[]? Fix)? LastResult(string work, Version running)
+    {
+        string result = Path.Combine(work, "install.log"), expected = Path.Combine(work, "expected.txt");
+        string tag = File.Exists(expected) ? File.ReadAllText(expected).Trim() : "";
+        const string ByHand = "Download the installer from GitHub and run it; settings and history are kept.";
+        if (File.Exists(result))
+        {
+            string text = File.ReadAllText(result).Trim();
+            if (text.StartsWith("installed"))
+            {
+                if (tag.Length > 0 && ParseTag(tag) is { } v && v > running)
+                    return (false, $"{tag} was installed, but {running} is still running", "The new files went to another place than the copy that starts, or Windows kept the old ones because they were in use.",
+                        new[] { "Restart the PC and look at the version in Settings.", "If it is still the old one, check which NotchHUD.exe the shortcut or the start-up task opens.", ByHand });
+                return (true, text[9..].Trim(), "", null);
+            }
+            string first = text.Split('\n')[0].Trim();
+            bool denied = first.Contains("denied", StringComparison.OrdinalIgnoreCase), used = first.Contains("being used", StringComparison.OrdinalIgnoreCase), setup = first.Contains("setup exited");
+            string why = denied ? "Windows did not allow the program files to be replaced. A virus scanner, or a folder that is write-protected, does that."
+                : used ? "One of the program files was still open, so it could not be replaced."
+                : setup ? "The installer ended with an error. A virus scanner that blocked it is the usual reason." : $"The installer script stopped: {first}";
+            return (false, first.Length > 0 ? first : "the installer left no message", why,
+                new[] { used ? "Restart the PC and update again before you start anything else." : "Allow NotchHUD in your virus scanner, then update again.", ByHand });
+        }
+        if (tag.Length > 0)
+            return (false, $"{tag} was downloaded but never installed", "NotchHUD closed for the update, but the script that puts the new files in place did not finish. A rule that blocks PowerShell scripts, a virus scanner or a restart at that moment does that.",
+                new[] { ByHand, "Or update again from the tray menu." });
+        return null;
+    }
+
+    /// <summary>
     /// Downloads and unpacks the new version, then calls <paramref name="exit"/>
     /// on the UI thread so the installer script can replace the files.
     /// </summary>
@@ -168,7 +220,17 @@ sealed class Updater
                 string download = Path.Combine(work, "download" + (InstallKind == Kind.Zip ? ".zip" : ".exe"));
                 await using (var src = await Http.GetStreamAsync(url))
                 await using (var dst = File.Create(download))
-                    await src.CopyToAsync(dst);
+                {
+                    // The client's time limit ends with the first byte, so each further piece gets one of its own.
+                    var piece = new byte[1 << 17];
+                    while (true)
+                    {
+                        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                        int n = await src.ReadAsync(piece, limit.Token);
+                        if (n == 0) break;
+                        await dst.WriteAsync(piece.AsMemory(0, n));
+                    }
+                }
 
                 // The file is about to run as administrator: it has to be exactly what was published.
                 if (_assetSha is not { } expected) throw new InvalidDataException("GitHub gives no checksum for this download");
@@ -212,6 +274,7 @@ sealed class Updater
                     $"Start-Process -FilePath {Q(exe)}",
                 }));
 
+                File.WriteAllText(Path.Combine(work, "expected.txt"), tag); // read at the next start, to tell whether it worked
                 Log.Write($"update: installing {tag} ({InstallKind}) into {target}");
                 Process.Start(new ProcessStartInfo
                 {
@@ -225,8 +288,7 @@ sealed class Updater
             }
             catch (Exception ex)
             {
-                State = "error: " + ex.Message;
-                Log.Write("update install failed: " + ex);
+                Failed("update install", ex);
                 _reportLatest = true;
             }
         });

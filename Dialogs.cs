@@ -41,11 +41,12 @@ sealed class HealthForm : Form
     readonly WinEvents _events;
     readonly ListView _eventList;
 
-    public HealthForm(Sensors sensors, WinEvents events)
+    /// <param name="explain">Opens the explanation of an entry in the guide.</param>
+    public HealthForm(Sensors sensors, WinEvents events, Action<string>? explain = null)
     {
         _sensors = sensors;
         _events = events;
-        Dark.Apply(this, "NotchHUD hardware health", new Size(900, 700));
+        Dark.Apply(this, "NotchHUD hardware health", new Size(980, 700));
 
         _eventList = new ListView
         {
@@ -54,7 +55,9 @@ sealed class HealthForm : Form
         };
         _eventList.Columns.Add("Windows events, last 24 h", 220);
         _eventList.Columns.Add("When", 110);
-        _eventList.Columns.Add("Detail", 360);
+        _eventList.Columns.Add("Why, and what to do (double-click for more)", 520);
+        _eventList.ShowItemToolTips = true;
+        _eventList.DoubleClick += (_, _) => { if (_eventList.SelectedItems is [{ Tag: string id }]) explain?.Invoke(id); };
         Controls.Add(_eventList);
 
         _summary = new Label
@@ -69,7 +72,9 @@ sealed class HealthForm : Form
         };
         _list.Columns.Add("Part", 110);
         _list.Columns.Add("Reading", 460);
-        _list.Columns.Add("Status", 300);
+        _list.Columns.Add("Status (double-click for why and how to fix it)", 380);
+        _list.ShowItemToolTips = true;
+        _list.DoubleClick += (_, _) => { if (_list.SelectedItems is [{ Tag: string id }]) explain?.Invoke(id); };
         Controls.Add(_list);
         Controls.Add(_summary);
         _list.BringToFront();
@@ -95,6 +100,7 @@ sealed class HealthForm : Form
             })
             {
                 ForeColor = i.Level == 2 ? Theme.Hot : i.Level == 1 ? Theme.Warn : Dark.Text,
+                Tag = i.Level > 0 ? i.Key : null, ToolTipText = i.Level > 0 ? Guide.Find(i.Key)?.Why ?? "" : "",
             };
             _list.Items.Add(row);
         }
@@ -108,7 +114,7 @@ sealed class HealthForm : Form
                 e.Title + (e.Count > 1 ? $" (×{e.Count})" : ""),
                 e.Time.Date == DateTime.Today ? e.Time.ToString("HH:mm:ss") : e.Time.ToString("dd MMM HH:mm"),
                 e.Detail,
-            }) { ForeColor = e.Severity >= 2 ? Theme.Hot : Theme.Warn });
+            }) { ForeColor = e.Severity >= 2 ? Theme.Hot : Theme.Warn, Tag = e.Help, ToolTipText = e.Why.Length > 0 ? e.Why : Guide.Find(e.Help)?.Why ?? "" });
         if (_eventList.Items.Count == 0)
             _eventList.Items.Add(new ListViewItem(new[] { "No important errors", "", "" }) { ForeColor = Theme.Good });
         _eventList.EndUpdate();
@@ -116,7 +122,7 @@ sealed class HealthForm : Form
         int bad = items.Count(x => x.Level == 2), warn = items.Count(x => x.Level == 1);
         if (items.Count == 0)
         {
-            _summary.Text = "Reading sensors…";
+            _summary.Text = Problems.Snapshot().Any(p => p.Id == "own-sensors" && p.Open) ? "The sensors do not answer. Problems and fixes in the tray menu says why" : "Reading sensors…";
             _summary.ForeColor = Dark.Dim;
         }
         else if (bad > 0)

@@ -41,6 +41,8 @@ public sealed class SessionRecord
     public int Freezes { get; set; }
 
     public bool CutShort { get; set; }            // the PC or NotchHUD stopped before the game did
+    public string CutReason { get; set; } = "";   // why, as far as Windows logged it
+    public string CutFix { get; set; } = "";
     public string Cpu { get; set; } = "";         // parts it ran on; "" in records from before 1.7
     public string Gpu { get; set; } = "";
 
@@ -53,6 +55,13 @@ public sealed class SessionRecord
     public int CurveSec { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, int>? Busy { get; set; } // background program -> seconds it was busy
     public int LowMemorySeconds { get; set; }
+
+    // From 1.9 on. 0 or empty in older records.
+    public float StutterLift { get; set; }        // stutters came this many times as often during StutterCause
+    public int StutterShare { get; set; }         // percent of them it accounts for
+    public string StutterUnsure { get; set; } = ""; // was there nearly the whole time, so it could not be compared
+    public float Held95 { get; set; }             // FPS reached or beaten 95% of the time
+    public float VramTotalMB { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, int[]>? Forecasts { get; set; } // alert key -> made, came true
 }
 
@@ -132,7 +141,7 @@ static class History
     public static void SaveUnfinished(SessionRecord r)
     {
         try { SafeFile.Write(UnfinishedPath, JsonSerializer.Serialize(r)); }
-        catch (Exception ex) { Log.Write("Session save failed: " + ex.Message); }
+        catch (Exception ex) { SaveFailed("the running session", ex); }
     }
 
     public static void ClearUnfinished()
@@ -145,12 +154,28 @@ static class History
     {
         if (!File.Exists(UnfinishedPath) && !File.Exists(UnfinishedPath + ".bak")) return null;
         var r = SafeFile.Read<SessionRecord>(UnfinishedPath);
+        if (r == null && File.Exists(UnfinishedPath)) Problems.Happened("own-damaged", "The session that was running when the PC stopped could not be read, so it is lost", 1, same: "session.json");
         if (r == null || r.Seconds < 60 || All().Any(x => x.Start == r.Start && x.Exe == r.Exe)) { ClearUnfinished(); return null; }
         r.CutShort = true;
+        LostAt = File.GetLastWriteTime(File.Exists(UnfinishedPath) ? UnfinishedPath : UnfinishedPath + ".bak");
         r.Note = r.Note.TrimEnd('.') + ". Cut short: the PC or NotchHUD stopped while the game was running.";
         Add(r);
         ClearUnfinished();
         return r;
+    }
+
+    /// <summary>When the recovered session was last saved: what ended it came right after.</summary>
+    public static DateTime LostAt { get; private set; }
+
+    /// <summary>Adds the reason to a session that was cut short, once Windows' logs have been read.</summary>
+    public static void Explained(SessionRecord r, Reason reason)
+    {
+        lock (Gate)
+        {
+            (r.CutReason, r.CutFix) = (reason.Short, reason.Fix.Length > 0 ? reason.Fix[0] : "");
+            r.Note = r.Note.Replace("Cut short: the PC or NotchHUD stopped while the game was running.", $"Cut short: {reason.Short}.");
+        }
+        Save();
     }
 
     public static void Remove(IEnumerable<SessionRecord> records)
@@ -191,12 +216,12 @@ static class History
         float tempNow = Median(recent.Where(r => r.MaxGpuTemp > 0).Select(r => r.MaxGpuTemp));
         float tempThen = Median(older.Where(r => r.MaxGpuTemp > 0).Select(r => r.MaxGpuTemp));
         if (tempNow > 0 && tempThen > 0 && tempNow - tempThen >= 5)
-            return new Check(false, $"GPU peaks {tempNow - tempThen:0}° hotter than in earlier sessions. Check for dust");
+            return new Check(false, $"GPU peaks {tempNow - tempThen:0}° hotter than in earlier sessions. Check for dust", "pre-shift");
 
         float fpsNow = Median(recent.Select(r => r.Avg)), fpsThen = Median(older.Select(r => r.Avg));
         if (fpsThen <= 0) return null;
         float d = (fpsNow - fpsThen) / fpsThen * 100f;
-        if (d <= -8) return new Check(false, $"FPS in this game is down {-d:0}% compared with earlier sessions");
+        if (d <= -8) return new Check(false, $"FPS in this game is down {-d:0}% compared with earlier sessions", "pre-shift");
         if (d >= 8) return new Check(true, $"FPS in this game is up {d:0}% compared with earlier sessions");
         return null;
     }
@@ -222,8 +247,28 @@ static class History
     static void Save()
     {
         if (Config.ReadOnly) return;
-        try { SafeFile.Write(FilePath, JsonSerializer.Serialize(All(), new JsonSerializerOptions { WriteIndented = true })); }
-        catch (Exception ex) { Log.Write("History save failed: " + ex.Message); }
+        lock (Gate)
+        {
+            try
+            {
+                SafeFile.Write(FilePath, JsonSerializer.Serialize(All(), new JsonSerializerOptions { WriteIndented = true }));
+                _unsaved = false;
+                Problems.Over("own-save", "the history");
+            }
+            catch (Exception ex) { _unsaved = true; SaveFailed("the history", ex); }
+        }
+    }
+
+    static bool _unsaved;
+
+    /// <summary>Tries a save that failed again. Call now and then.</summary>
+    public static void Retry() { if (_unsaved) Save(); }
+
+    internal static void SaveFailed(string what, Exception ex)
+    {
+        var r = Explain.File(ex);
+        Log.Write($"saving {what} failed: {ex.Message}");
+        Problems.Going("own-save", $"Could not save {what}: {r.Short}", 2, r.Why, r.Fix.Append(Guide.Find("own-save")!.Fix[^1]).ToArray(), tell: true, same: what);
     }
 }
 
@@ -298,7 +343,12 @@ sealed class Acc
 }
 
 /// <param name="Quiet">Goes on the session's timeline but does not pop up: the same thing was shown recently.</param>
-public sealed record Alert(string Key, string Title, string Detail, Color Color, bool Quiet = false);
+/// <param name="Key">Its entry in the <see cref="Guide"/>, where why it happens and the fix are.</param>
+public sealed record Alert(string Key, string Title, string Detail, Color Color, bool Quiet = false)
+{
+    /// <summary>The reason this time, when more is known than the guide says.</summary>
+    public string Why { get; init; } = "";
+}
 
 /// <summary>
 /// The "smart" part: watches the live numbers, works out what is holding the
@@ -330,7 +380,6 @@ sealed class Advisor
     string _pendingTag = "";
     bool _baselineAlerted;
     readonly Dictionary<string, (long at, int count)> _lastFired = new();
-    readonly Dictionary<string, int> _causes = new();
     int _heatRising;
     readonly float[] _cpuTrend = new float[64], _vramTrend = new float[64];
 
@@ -349,20 +398,15 @@ sealed class Advisor
         _freezeSeq = _hz = -1;
         _baselineAlerted = false;
         _lastFired.Clear();
-        _causes.Clear();
+        _detective = new();
+        _loading = false;
     }
 
-    /// <summary>The condition most stutters coincided with this session, or "".</summary>
-    public string TopCause
-    {
-        get
-        {
-            if (_causes.Count == 0) return "";
-            var top = _causes.MaxBy(kv => kv.Value);
-            int total = _causes.Values.Sum();
-            return top.Key != "" && top.Value * 2 >= total ? top.Key : "";
-        }
-    }
+    Detective _detective = new();
+    bool _loading;
+
+    /// <summary>What stutters go together with this session.</summary>
+    public Clue Clue(bool final = false) => _detective.Find(final);
 
     public static int ScoreOf(float avg, float low1, float stuttersPerMin)
     {
@@ -422,22 +466,14 @@ sealed class Advisor
             else { _pendingTag = verdict; _pendingCount = 1; if (Tag.Length == 0) Tag = verdict; }
         }
 
-        // Tie each new stutter to what was going on when it happened.
+        // Note what was going on in every second, with a stutter or without.
         if (session != null)
         {
             int fresh = session.Stutters - _lastStutters;
             _lastStutters = session.Stutters;
-            if (fresh > 0 && fresh <= 14)
-            {
-                string cause = st.SpikePeriodMs > 0 ? "background polling (stutters on a timer)"
-                    : m.CpuThrottle.Length > 0 || m.GpuThrottle.Length > 0 ? "throttling"
-                    : vramPct >= 92 ? "full video memory"
-                    : m.HogPct >= 8 ? "background apps"
-                    : m.RamPct >= 90 ? "low system memory"
-                    : cpuT >= 90 ? "CPU heat"
-                    : "";
-                _causes[cause] = _causes.GetValueOrDefault(cause) + fresh;
-            }
+            if (_loading && !scene) _detective.Loaded();
+            _loading = st.Phase == "loading";
+            if (!scene && st.FramesLastSec > 0) _detective.Add(Math.Max(0, fresh), st.SpikePeriodMs > 0, m);
         }
 
         _vramHigh = vramPct >= 95 ? _vramHigh + 1 : 0;
@@ -490,13 +526,10 @@ sealed class Advisor
         else if (st.FreezeSeq != _freezeSeq)
         {
             _freezeSeq = st.FreezeSeq;
-            string why = vramPct >= 92 ? " · video memory is full"
-                : m.RamPct >= 90 ? " · system memory is nearly full"
-                : m.HogPct >= 8 ? $" · {m.HogName} was busy"
-                : "";
+            var (why, reason) = Likely(m, 92);
             // Every freeze goes on the timeline; short ones that keep coming stop popping up each time.
             bool show = Ready("freeze", 60) || st.LastFreezeMs >= 2000;
-            return new Alert("freeze", "Game froze", $"{st.LastFreezeMs / 1000:0.0} s without a new frame{why}", Theme.Hot, Quiet: !show);
+            return new Alert("freeze", "Game froze", $"{st.LastFreezeMs / 1000:0.0} s without a new frame{why}", Theme.Hot, Quiet: !show) { Why = reason };
         }
 
         if (sessionAgeMs < 20_000) return null; // let the game finish loading first
@@ -505,7 +538,7 @@ sealed class Advisor
         if (scene)
         {
             if (_cpuHot >= 5 && Ready("cputemp", 180))
-                return new Alert("cputemp", "CPU running hot", $"{cpuT:0}° · the limit is {m.CpuLimit:0}°", Theme.Hot);
+                return new Alert("cputemp", "CPU running hot", $"{cpuT:0}° · the limit is {m.CpuLimit:0}° · check the cooler", Theme.Hot);
             if (_gpuHot >= 5 && Ready("gputemp", 180))
                 return new Alert("gputemp", "GPU running hot", $"{gpuT:0}° · check fans and airflow", Theme.Hot);
             return null;
@@ -516,47 +549,65 @@ sealed class Advisor
                 $"locked at {half:0} on a {_hz} Hz display · use FreeSync or a frame cap instead", Theme.Warn);
         if (st.SpikePeriodMs > 0 && st.Stutters10s >= 2 && Ready("periodic", 600))
             return new Alert("periodic", "Stutter on a timer",
-                $"a hitch every {st.SpikePeriodMs / 1000:0.0} s · usually monitoring or RGB software polling", Theme.Warn);
+                $"a hitch every {st.SpikePeriodMs / 1000:0.0} s · close monitoring or RGB software one by one", Theme.Warn);
 
         if (_vramHigh >= 5 && Ready("vram", 300))
             return new Alert("vram", "Video memory full",
                 $"{m.VramUsedMB / 1024:0.0} / {m.VramTotalMB / 1024:0.0} GB · lower texture quality", Theme.Hot);
         if (_cpuHot >= 5 && Ready("cputemp", 180))
-            return new Alert("cputemp", "CPU running hot", $"{cpuT:0}° · the limit is {m.CpuLimit:0}°", Theme.Hot);
+            return new Alert("cputemp", "CPU running hot", $"{cpuT:0}° · the limit is {m.CpuLimit:0}° · check the cooler", Theme.Hot);
         if (_gpuHot >= 5 && Ready("gputemp", 180))
             return new Alert("gputemp", "GPU running hot", $"{gpuT:0}° · check fans and airflow", Theme.Hot);
         if (heatEta < 120 && Ready("heatsoon", 300))
-            return Forecast(Learner.Heat, 300, new Alert("heatsoon", "CPU heating up", $"{cpuT:0}° now · {cpuHotAt:0}° in about {Math.Max(1, heatEta / 60):0} min", Theme.Warn));
+            return Forecast(Learner.Heat, 300, new Alert("heatsoon", "CPU heating up", $"{cpuT:0}° now · {cpuHotAt:0}° in about {Math.Max(1, heatEta / 60):0} min · check the cooler", Theme.Warn));
         if (vramEta < 90 && Ready("vramsoon", 300))
-            return Forecast(Learner.Vram, 180, new Alert("vramsoon", "Video memory filling up", $"full in about {Math.Max(10, vramEta):0} s at this rate", Theme.Warn));
+            return Forecast(Learner.Vram, 180, new Alert("vramsoon", "Video memory filling up", $"full in about {Math.Max(10, vramEta):0} s · lower texture quality", Theme.Warn));
         // As many as this game always has go on the timeline without popping up.
         bool unusual = st.Stutters10s >= Know.StutterAlarm;
         if (st.Stutters10s >= 3 && st.Stutters10s <= 14 && Ready(unusual ? "stutter" : "stutter as usual", 90))
         {
             // Name the most likely cause when there is one.
-            string why = vramPct >= 90 ? " · video memory is nearly full"
-                : m.HogPct >= 8 ? $" · {m.HogName} is busy in the background"
-                : m.RamPct >= 90 ? " · system memory is nearly full"
-                : "";
-            return new Alert("stutter", "Stutter", $"{st.Stutters10s} frame spikes in 10 s{why}", Theme.Warn, Quiet: !unusual);
+            var (why, reason) = Likely(m, 95);
+            return new Alert("stutter", "Stutter", $"{st.Stutters10s} frame spikes in 10 s{why}", Theme.Warn, Quiet: !unusual) { Why = reason };
         }
         if (_drop >= 3 && Ready("drop", 120))
-            return new Alert("drop", "FPS drop", $"{st.Current:0} now · {st.Average:0} average", Theme.Warn);
+        {
+            var (why, reason) = Likely(m, 95);
+            if (why.Length == 0 && _gpuEma >= 93) (why, reason) = (" · a heavier scene for the graphics card", "Nothing else stood out and the graphics card was fully busy, so the scene itself needs more than before. Lower shadows, effects or resolution scale if it happens often.");
+            return new Alert("drop", "FPS drop", $"{st.Current:0} now · {st.Average:0} average{why}", Theme.Warn) { Why = reason };
+        }
         // Below the range this game normally stays in; without one, 12% under the usual.
         bool low = Base is { Lo: > 0 } ? session != null && session.AvgFps < Base.Lo : vsUsual <= -12;
         if (low && !float.IsNaN(vsUsual) && !_baselineAlerted && session!.Seconds >= (Base!.Lo > 0 ? 300 : 180))
         {
             _baselineAlerted = true;
-            string why = Base!.MaxGpu > 0 && gpuT > Base.MaxGpu + 4 ? $" · GPU is {gpuT - Base.MaxGpu:0}° hotter than normal"
-                : m.HogPct >= 5 ? $" · {m.HogName} is running in the background"
-                : "";
-            return new Alert("usual", $"{-vsUsual:0}% below {Base.Word}", Base.Lo > 0 ? $"{session.AvgFps:0} FPS · {Base.Lo:0} to {Base.Hi:0} is normal here{why}" : $"{session.AvgFps:0} vs {Base.Avg:0} FPS{why}", Theme.Warn);
+            var (why, reason) = Base!.MaxGpu > 0 && gpuT > Base.MaxGpu + 4
+                ? ($" · GPU is {gpuT - Base.MaxGpu:0}° hotter than normal", $"The graphics card is {gpuT - Base.MaxGpu:0}° hotter than it normally gets in this game, so it may be slowing down. Dust or a slow fan is the usual reason.")
+                : m.HogPct >= 5 ? ($" · {m.HogName} is running in the background", $"{m.HogName} is using {m.HogPct:0}% of the processor while you play. Close it and compare.")
+                : Likely(m, 95);
+            return new Alert("usual", $"{-vsUsual:0}% below {Base.Word}", Base.Lo > 0 ? $"{session.AvgFps:0} FPS · {Base.Lo:0} to {Base.Hi:0} is normal here{why}" : $"{session.AvgFps:0} vs {Base.Avg:0} FPS{why}", Theme.Warn) { Why = reason };
         }
         if (_hog >= 10 && Ready("hog", 300))
-            return new Alert("hog", "Background load", $"{m.HogName} is using {m.HogPct:0}% of the CPU", Theme.Warn);
+            return new Alert("hog", "Background load", $"{m.HogName} is using {m.HogPct:0}% of the CPU · close it while you play", Theme.Warn);
         if (_ramHigh >= 5 && Ready("ram", 300))
-            return new Alert("ram", "Memory nearly full", $"{m.RamUsedGB:0.0} / {m.RamTotalGB:0.0} GB in use", Theme.Warn);
+            return new Alert("ram", "Memory nearly full", $"{m.RamUsedGB:0.0} / {m.RamTotalGB:0.0} GB in use · close other programs", Theme.Warn);
         return null;
+    }
+
+    /// <summary>
+    /// What is most likely behind a stutter, freeze or drop right now: a few words for the pop-up and
+    /// the whole reason with the fix. Both empty when nothing stands out.
+    /// </summary>
+    internal static (string Short, string Why) Likely(Sensors m, float vramFull)
+    {
+        if (m.CpuThrottle == "thermal") return (" · the processor is overheating", $"The processor had reached its temperature limit ({m.CpuTemp:0}°) and slowed itself down. Clean its cooler and check that the fan is running.");
+        if (m.GpuThrottle == "thermal") return (" · the graphics card is overheating", $"The graphics card had reached its temperature limit ({m.GpuTemp:0}°) and slowed itself down. Clean its fans and give the case more air.");
+        if (m.VramPct >= vramFull) return (" · video memory is full", $"Video memory was full ({m.VramUsedMB / 1024:0.0} of {m.VramTotalMB / 1024:0.0} GB), so the game had to fetch textures from slower memory. Lower texture quality.");
+        if (m.RamPct >= 90) return (" · memory is nearly full", $"The PC's memory was nearly full ({m.RamUsedGB:0.0} of {m.RamTotalGB:0.0} GB), so Windows was moving parts to the disk. Close browsers and other large programs.");
+        if (m.HogPct >= 8 && m.HogName.Length > 0) return ($" · {m.HogName} is busy", $"{m.HogName} was using {m.HogPct:0}% of the processor in the background. Close it while you play.");
+        if (m.DiskReadMBs >= 8) return (" · loading from the disk", $"The game was reading from the disk ({m.DiskReadMBs:0} MB a second), which is normal when a new area loads. If it happens a lot, move the game to a faster drive.");
+        if (m.CpuMaxThread >= 97) return (" · one CPU core is at its limit", "One processor core was fully busy and the game had to wait for it. Lower view distance, crowds or physics, or cap the FPS.");
+        return ("", "");
     }
 
     /// <summary>
@@ -607,20 +658,20 @@ sealed class Advisor
         if (m.CpuThrottle == "thermal")
             Insights.Add($"CPU is throttling from heat ({m.CpuTemp:0}°, {m.CpuClockMHz / 1000:0.0} GHz). A better cooler or airflow gives FPS back.");
         else if (m.CpuThrottle == "power")
-            Insights.Add($"CPU clocks are dropping under load ({m.CpuClockMHz / 1000:0.0} GHz) without heat. Look at the power limits.");
+            Insights.Add($"CPU clocks are dropping under load ({m.CpuClockMHz / 1000:0.0} GHz) without heat. Plug in the charger on a laptop, or look at the power limits in the BIOS.");
         if (m.GpuThrottle == "thermal")
             Insights.Add($"GPU is throttling from heat ({m.GpuTemp:0}°, {m.GpuClockMHz:0} MHz). Check its fans and case airflow.");
         else if (m.GpuThrottle == "power")
-            Insights.Add($"GPU clocks fell to {m.GpuClockMHz:0} MHz at full load. A power or driver limit is holding it back.");
+            Insights.Add($"GPU clocks fell to {m.GpuClockMHz:0} MHz at full load. A power or driver limit is holding it back, which is normal for many cards.");
 
         if (m.VramPct >= 92)
             Insights.Add($"Video memory is full ({m.VramUsedMB / 1024:0.0}/{m.VramTotalMB / 1024:0.0} GB). Lower texture quality to stop hitching.");
         else if (vramEta < 180)
-            Insights.Add($"Video memory is filling up and will be full in about {Math.Max(10, vramEta):0} s at this rate.");
+            Insights.Add($"Video memory is filling up and will be full in about {Math.Max(10, vramEta):0} s. Lower texture quality before it does.");
         if (m.CpuTemp >= m.CpuHotAt - 2)
             Insights.Add($"CPU at {m.CpuTemp:0}° is close to its {m.CpuLimit:0}° limit. Check the cooler and case airflow.");
         else if (heatEta < 180)
-            Insights.Add($"CPU is heating up: about {Math.Max(1, heatEta / 60):0} min to {m.CpuHotAt:0}° at this rate.");
+            Insights.Add($"CPU is heating up: about {Math.Max(1, heatEta / 60):0} min to {m.CpuHotAt:0}° at this rate. Check that its fan speeds up.");
         if (m.GpuTemp >= m.GpuHotAt - 1)
             Insights.Add($"GPU at {m.GpuTemp:0}° is running hot. Check its fans and case airflow.");
 
@@ -639,9 +690,11 @@ sealed class Advisor
 
         if (session != null && session.Stutters >= 5)
         {
-            string cause = TopCause;
-            Insights.Add(cause.Length > 0
-                ? $"{session.Stutters} stutters this session, mostly during {cause}."
+            var clue = Clue();
+            Insights.Add(clue.Cause.Length > 0 && clue.Lift > 0
+                ? $"Stutters come {clue.Lift:0.#} times as often {Detective.When(clue.Cause)}. {Detective.Advice(clue.Cause)}"
+                : clue.Cause.Length > 0 ? $"{session.Stutters} stutters this session, mostly {clue.Cause}. {Detective.Advice(clue.Cause)}".TrimEnd()
+                : clue.Unsure.Length > 0 ? $"{session.Stutters} stutters this session with no clear cause. They may come from {clue.Unsure}, which was there nearly all the time. {Detective.Advice(clue.Unsure)}".TrimEnd()
                 : $"{session.Stutters} stutters this session with no clear outside cause, so likely the game itself.");
         }
         if (Tag != Capped && st.Low1 > 0 && st.Average > 0 && st.Low1 < st.Average * 0.55f && st.P5Fps >= 35)
@@ -650,7 +703,7 @@ sealed class Advisor
             Insights.Add($"Uneven pacing: 1% low is {st.Low1 / st.Average * 100:0}% of average. A {cap} FPS cap would feel smoother.");
         }
         if (m.HogPct >= 5 && m.HogName.Length > 0)
-            Insights.Add($"{m.HogName} is using {m.HogPct:0}% of the CPU in the background.");
+            Insights.Add($"{m.HogName} is using {m.HogPct:0}% of the CPU in the background. Close it if you do not need it.");
 
         if (Insights.Count == 0) Insights.Add("Running clean. No issues detected.");
         if (Insights.Count > 4) Insights.RemoveRange(4, Insights.Count - 4);
@@ -668,7 +721,7 @@ sealed class Advisor
         }
         if (r.Stutters > 0)
             text += $", {r.Stutters} stutter{(r.Stutters == 1 ? "" : "s")}" +
-                    (r.StutterCause.Length > 0 ? $" mostly during {r.StutterCause}" : "");
+                    (r.StutterCause.Length == 0 ? "" : r.StutterLift > 0 ? $" ({r.StutterLift:0.#} times as often {Detective.When(r.StutterCause)})" : $" mostly during {r.StutterCause}");
         if (r.Limit == "GPU") text += ". Limited by the graphics card";
         else if (r.Limit == "CPU") text += ". Limited by the CPU or the game engine";
         if (r.ThrottleSeconds >= 10)
@@ -685,7 +738,8 @@ sealed class Advisor
     }
 }
 
-public sealed record Check(bool Ok, string Text);
+/// <param name="Id">Its entry in the <see cref="Guide"/> when it is not all right.</param>
+public sealed record Check(bool Ok, string Text, string Id = "");
 
 /// <summary>
 /// Explains a finished session in plain language: what went well, what went
@@ -698,7 +752,7 @@ static class SessionReport
         var why = new List<(string, int)>();
 
         if (r.CutShort)
-            why.Add(("This session was cut short: the PC or NotchHUD stopped while the game was running. The numbers cover it up to the last minute before that.", 2));
+            why.Add(($"This session was cut short: the PC or NotchHUD stopped while the game was running. The numbers cover it up to the last minute before that.{(r.CutReason.Length > 0 ? $" Reason: {r.CutReason}." : "")}{(r.CutFix.Length > 0 ? " " + r.CutFix : "")}", 2));
 
         why.AddRange(Learner.Compare(r)); // with earlier sessions of the same game
 
@@ -711,18 +765,20 @@ static class SessionReport
             why.Add(($"Hardware throttled for {len} ({r.ThrottleWhat}), lowering clocks and FPS. {fix}", 2));
         }
 
-        if (r.MaxCpuTemp >= 90) why.Add(($"CPU peaked at {r.MaxCpuTemp:0}°, at its limit.", 2));
+        if (r.MaxCpuTemp >= 90) why.Add(($"CPU peaked at {r.MaxCpuTemp:0}°, at its limit. Clean its cooler and check that it is seated firmly.", 2));
         else if (r.MaxCpuTemp >= 82) why.Add(($"CPU peaked at {r.MaxCpuTemp:0}°, warm but within limits.", 1));
-        if (r.MaxGpuTemp >= 85) why.Add(($"GPU peaked at {r.MaxGpuTemp:0}°, hot enough to slow down.", 2));
+        if (r.MaxGpuTemp >= 85) why.Add(($"GPU peaked at {r.MaxGpuTemp:0}°, hot enough to slow down. Clean its fans and give the case more air, or cap the FPS.", 2));
         else if (r.MaxGpuTemp >= 78) why.Add(($"GPU peaked at {r.MaxGpuTemp:0}°, warm but within limits.", 1));
 
         if (r.Stutters > 0)
         {
             float perMin = r.Seconds > 0 ? r.Stutters / (r.Seconds / 60f) : 0;
             int lvl = perMin >= 1 ? 2 : perMin >= 0.2f ? 1 : 0;
-            why.Add((r.StutterCause.Length > 0
-                ? $"{r.Stutters} stutters, mostly during {r.StutterCause}."
-                : $"{r.Stutters} stutters with no outside cause found, so most likely the game itself (shader compiling or streaming).", lvl));
+            why.Add((r.StutterCause.Length > 0 && r.StutterLift > 0
+                ? $"{r.Stutters} stutters. They come {r.StutterLift:0.#} times as often {Detective.When(r.StutterCause)}, which accounts for about {r.StutterShare}% of them. {Detective.Advice(r.StutterCause)}".TrimEnd()
+                : r.StutterCause.Length > 0 ? $"{r.Stutters} stutters, mostly during {r.StutterCause}. {Detective.Advice(r.StutterCause)}".TrimEnd()
+                : r.StutterUnsure.Length > 0 ? $"{r.Stutters} stutters. No clear cause stood out. They may come from {r.StutterUnsure}, which was there nearly the whole session. {Detective.Advice(r.StutterUnsure)}".TrimEnd()
+                : $"{r.Stutters} stutters with no outside cause found, so most likely the game itself: preparing shaders or loading areas. That gets better when you play the same places again.", lvl));
         }
         else why.Add(("No stutters.", 0));
 
@@ -730,7 +786,7 @@ static class SessionReport
         {
             float ratio = r.Low1 / r.Avg;
             why.Add(ratio < 0.5f
-                ? ($"Uneven frame pacing: the 1% low ({r.Low1:0}) is only {ratio * 100:0}% of the average. A frame cap near {Math.Max(30, (int)(r.Low1 * 1.2f / 5) * 5)} would feel smoother.", 1)
+                ? ($"Uneven frame pacing: the 1% low ({r.Low1:0}) is only {ratio * 100:0}% of the average. A frame cap near {Math.Max(30, (int)((r.Held95 > 0 ? r.Held95 : r.Low1 * 1.2f) / 5) * 5)} would feel smoother.", 1)
                 : ($"Even frame pacing: the 1% low is {ratio * 100:0}% of the average.", 0));
         }
 
@@ -741,11 +797,11 @@ static class SessionReport
         if (r.AvgPing > 0)
         {
             int lvl = r.PingLoss >= 2 || r.AvgPing >= 100 ? 2 : r.AvgPing >= 60 || r.MaxPing >= 200 ? 1 : 0;
-            why.Add(($"Connection: {r.AvgPing:0} ms average, {r.MaxPing:0} ms worst, {r.PingLoss:0.#}% of pings lost.", lvl));
+            why.Add(($"Connection: {r.AvgPing:0} ms average, {r.MaxPing:0} ms worst, {r.PingLoss:0.#}% of pings lost.{(lvl == 0 ? "" : " Use a network cable and pause downloads; the timeline says whether the router or the internet was at fault.")}", lvl));
         }
 
         if (r.Freezes > 0)
-            why.Add(($"The game froze {r.Freezes} time{(r.Freezes == 1 ? "" : "s")} (over a second without a frame). See the timeline for what was going on.", 2));
+            why.Add(($"The game froze {r.Freezes} time{(r.Freezes == 1 ? "" : "s")} (over a second without a frame). {FreezeCause(r)}", 2));
         if (r.Events.Any(e => e.Contains("V-Sync is halving")))
             why.Add(("V-Sync halved the frame rate at times. FreeSync or a frame cap just under the refresh rate avoids that.", 1));
         if (r.Events.Any(e => e.Contains("Stutter on a timer")))
@@ -761,14 +817,37 @@ static class SessionReport
         if (r.Loads > 0 && r.LoadingSeconds / r.Loads >= 40)
             why.Add(($"Loading screens averaged {r.LoadingSeconds / r.Loads} s. Installing the game on the NVMe drive shortens them.", 1));
 
-        int winSerious = r.Events.Count(e => e.Contains("Windows:") && (e.Contains("Hardware error") || e.Contains("Blue screen")
+        int winSerious = r.Events.Count(e => e.Contains("Windows:") && (e.Contains("Hardware error (") || e.Contains("Graphics card stopped answering") || e.Contains("Blue screen")
                                               || e.Contains("Disk error") || e.Contains("Graphics driver crashed")));
-        if (winSerious > 0) why.Add(($"Windows logged {winSerious} serious error{(winSerious == 1 ? "" : "s")} during the session; see the timeline.", 2));
+        if (winSerious > 0)
+        {
+            string id = r.Events.Any(e => e.Contains("Windows: Graphics driver crashed") || e.Contains("Windows: Graphics card stopped answering")) ? "win-gpu-crash" : r.Events.Any(e => e.Contains("Windows: Disk error")) ? "win-disk"
+                : r.Events.Any(e => e.Contains("Windows: Hardware error")) ? "win-whea" : "win-bsod";
+            why.Add(($"Windows logged {winSerious} serious error{(winSerious == 1 ? "" : "s")} during the session; see the timeline. {Guide.First(id)}", 2));
+        }
         if (r.Events.Any(e => e.Contains("Windows:") && e.Contains(r.Game + " crashed", StringComparison.OrdinalIgnoreCase)
                               || e.Contains("Windows:") && e.Contains(r.Exe + " crashed", StringComparison.OrdinalIgnoreCase)))
-            why.Add(("The game crashed at the end of this session.", 2));
+        {
+            // The timeline line ends with the reason: "Windows: Game crashed · in the AMD graphics driver".
+            string line = r.Events.Last(e => e.Contains("Windows:") && e.Contains(" crashed", StringComparison.OrdinalIgnoreCase));
+            int dot = line.IndexOf(" · ", StringComparison.Ordinal);
+            string reason = dot > 0 && !line.Contains("faulting module") ? $": {line[(dot + 3)..]}" : "";
+            why.Add(($"The game crashed at the end of this session{reason}. {Guide.First("game-crash")} Update the graphics driver if it happens again.", 2));
+        }
 
         return why.OrderByDescending(x => x.Item2).ToList();
+    }
+
+    /// <summary>What the timeline says was going on when the game froze.</summary>
+    static string FreezeCause(SessionRecord r)
+    {
+        var reasons = r.Events.Where(e => e.Contains("  Game froze · ")).Select(e => e.Split(" · ")).Where(p => p.Length > 2).Select(p => p[2].Trim()).ToList();
+        if (reasons.Count == 0) return "Nothing on the PC stood out at those moments. " + "If it goes on, move the game to an SSD and let the launcher verify its files.";
+        var top = reasons.GroupBy(x => x).MaxBy(g => g.Count())!;
+        string fix = top.Key.Contains("video memory") ? "Lower texture quality." : top.Key.Contains("memory") ? "Close other programs."
+            : top.Key.Contains("disk") ? "A faster drive helps." : top.Key.Contains("overheating") ? "Check coolers and airflow."
+            : top.Key.Contains("busy") ? "Close it while you play." : top.Key.Contains("core") ? "Lower view distance or cap the FPS." : "";
+        return $"What was going on{(top.Count() > 1 ? ", most often" : "")}: {top.Key}. {fix}".TrimEnd();
     }
 }
 
@@ -815,7 +894,7 @@ static class Preflight
             var (hz, maxHz) = DisplayRefresh();
             if (hz > 0)
                 list.Add(maxHz > hz + 1
-                    ? new Check(false, $"Display is running at {hz} Hz but supports {maxHz} Hz")
+                    ? new Check(false, $"Display is running at {hz} Hz but supports {maxHz} Hz. Change it in Windows display settings", "pre-hz")
                     : new Check(true, $"Display at {hz} Hz"));
         }
         catch { }
@@ -823,12 +902,12 @@ static class Preflight
         float free = m.RamTotalGB - m.RamUsedGB;
         if (m.RamTotalGB > 0)
             list.Add(free / m.RamTotalGB < 0.25f
-                ? new Check(false, $"Only {free:0.0} GB of system memory is free")
+                ? new Check(false, $"Only {free:0.0} GB of system memory is free. Close other programs", "pre-ram")
                 : new Check(true, $"{free:0} GB of system memory free"));
 
         if (!float.IsNaN(idleVramMB) && m.VramTotalMB > 0)
             list.Add(idleVramMB / m.VramTotalMB >= 0.25f
-                ? new Check(false, $"Other apps already hold {idleVramMB / 1024:0.0} GB of video memory")
+                ? new Check(false, $"Other apps already hold {idleVramMB / 1024:0.0} GB of video memory. Close browsers and other games", "pre-vram")
                 : new Check(true, "Video memory is clear"));
 
         // Heaviest background program by memory, all of its processes together.
@@ -843,7 +922,7 @@ static class Preflight
                 var top = byName.MaxBy(kv => kv.Value);
                 double gb = top.Value / 1073741824.0;
                 list.Add(gb >= 2
-                    ? new Check(false, $"{top.Key} is holding {gb:0.0} GB of memory in the background")
+                    ? new Check(false, $"{top.Key} is holding {gb:0.0} GB of memory in the background. Close it if you do not need it", "pre-apps")
                     : new Check(true, "Background apps are light"));
             }
         }
@@ -852,7 +931,7 @@ static class Preflight
         float cpu = m.CpuTemp, gpu = m.GpuTemp;
         if (!float.IsNaN(cpu))
             list.Add(cpu >= m.CpuHotAt - 10
-                ? new Check(false, $"CPU is already at {cpu:0}° before the game has warmed up")
+                ? new Check(false, $"CPU is already at {cpu:0}° before the game has warmed up. Check the cooler", "pre-heat")
                 : new Check(true, float.IsNaN(gpu) ? $"Temperatures normal (CPU {cpu:0}°)" : $"Temperatures normal (CPU {cpu:0}°, GPU {gpu:0}°)"));
 
         list.AddRange(Learner.Preflight(key, game));
@@ -905,7 +984,7 @@ static class Voice
             if (_voice == null)
             {
                 Type? t = Type.GetTypeFromProgID("SAPI.SpVoice");
-                if (t == null) { _failed = true; return; }
+                if (t == null) throw new InvalidOperationException("Windows has no speech engine");
                 _voice = Activator.CreateInstance(t);
             }
             _voice!.Speak(text.Replace("·", ","), 1 | 2); // asynchronous, cancel anything still speaking
@@ -913,7 +992,7 @@ static class Voice
         catch (Exception ex)
         {
             _failed = true;
-            Log.Write("Voice failed: " + ex.Message);
+            Problems.Going("own-voice", "Alerts are not read out loud: " + ex.Message.TrimEnd('.'), 1, tell: true);
         }
     }
 }

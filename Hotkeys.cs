@@ -41,11 +41,12 @@ sealed class Hotkeys
         for (int i = 0; i < Commands.Length; i++)
         {
             string id = Commands[i].Id;
+            Problems.Over("own-hotkey", id);
             if (!TryParse(For(_config, id), out uint mods, out Keys key)) continue;
             if (!RegisterHotKey(_wnd, i + 1, mods | 0x4000 /* no repeat */, (uint)key))
             {
                 _taken.Add(id);
-                Log.Write($"hotkey {For(_config, id)} ({Commands[i].Name}) is used by another program");
+                Problems.Going("own-hotkey", $"{For(_config, id)} ({Commands[i].Name}) does nothing: another program uses it", 1, same: id);
             }
         }
         _active = true;

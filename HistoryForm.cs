@@ -175,7 +175,7 @@ sealed class HistoryForm : Form
         using var dlg = new SaveFileDialog { Title = "Export history", Filter = "Spreadsheet (*.csv)|*.csv", FileName = "NotchHUD history.csv" };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         try { File.WriteAllText(dlg.FileName, Csv(Filtered()), new UTF8Encoding(true)); }
-        catch (Exception ex) { MessageBox.Show(this, "Could not save: " + ex.Message, "Export history"); }
+        catch (Exception ex) { SettingsForm.FileError(this, "The history could not be saved", ex, "Export history"); }
     }
 
     internal static string Csv(IEnumerable<SessionRecord> records)
