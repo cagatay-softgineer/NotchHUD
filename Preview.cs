@@ -91,6 +91,48 @@ sealed partial class NotchWindow
             bmp.Save(Path.Combine(dir, "settings-" + page + ".png"), ImageFormat.Png);
         }
         form.Close();
+        PreviewHistory(dir);
+    }
+
+    /// <summary>The History window with made-up sessions: playtime, one game's trend, and a comparison.</summary>
+    static void PreviewHistory(string dir)
+    {
+        var rnd = new Random(4);
+        var records = new List<SessionRecord>();
+        string[] games = { "Sample Racer", "Block Builder", "Space Trader", "Arena" };
+        for (int i = 0; i < 42; i++)
+        {
+            int k = i % 7 < 4 ? 0 : i % 7 - 3;
+            bool later = i > 26;
+            float avg = (90 + k * 30) * (later ? 1.45f : 1) + rnd.Next(-8, 8);
+            var r = new SessionRecord
+            {
+                Game = games[k], Exe = games[k], Start = new DateTime(2026, 10, 1, 20, 0, 0).AddDays(i * 1.8), Seconds = 1200 + rnd.Next(7000),
+                Avg = avg, Low1 = avg * (0.5f + (float)rnd.NextDouble() * 0.2f), Low01 = avg * 0.3f, Stutters = rnd.Next(60),
+                MaxCpuTemp = 74 + rnd.Next(12), MaxGpuTemp = 66 + rnd.Next(10), AvgGpuLoad = 95, PeakVramMB = 6100, Limit = "GPU",
+                Cpu = "Sample CPU", Gpu = later ? "New Card" : "Old Card",
+            };
+            r.Smoothness = Advisor.ScoreOf(r.Avg, r.Low1, r.Stutters / (r.Seconds / 60f));
+            r.Note = Advisor.Debrief(r, null);
+            records.Add(r);
+        }
+        void Shot(Form f, string name)
+        {
+            f.StartPosition = FormStartPosition.Manual;
+            f.Location = new Point(-4000, -4000);
+            f.ShowInTaskbar = false;
+            f.Show();
+            Application.DoEvents();
+            using var bmp = new Bitmap(f.Width, f.Height);
+            f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+            bmp.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png);
+        }
+        using var history = new HistoryForm(records);
+        Shot(history, "history-all");
+        history.Select("Sample Racer");
+        Shot(history, "history-game");
+        using var compare = new CompareForm(records[0], records[^7]);
+        Shot(compare, "history-compare");
     }
 
     void PreparePreview()

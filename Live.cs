@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Runtime.InteropServices;
 
 namespace NotchHUD;
 
@@ -67,6 +66,11 @@ sealed class NetProbe : IDisposable
     System.Threading.Timer? _timer;
     int _busy, _ticks;
     IPAddress? _gateway;
+    NetworkInterface? _nic;      // the connection the internet goes through
+    long _prevDown, _prevUp, _prevTick;
+
+    /// <summary>Traffic on that connection in Mbit/s, NaN until measured.</summary>
+    public volatile float DownMbit = float.NaN, UpMbit = float.NaN;
     readonly Dictionary<string, long> _lastFired = new();
     long _startedAt = Environment.TickCount64;
 
@@ -77,7 +81,8 @@ sealed class NetProbe : IDisposable
         if (Interlocked.Exchange(ref _busy, 1) == 1) return;
         try
         {
-            if (_ticks++ % 24 == 0) _gateway = FindGateway();
+            if (_ticks++ % 24 == 0) FindGateway();
+            MeasureTraffic();
             RouterAddress = _gateway?.ToString() ?? "";
             float ms = Send(IPAddress.Parse(Internet));
             LastMs = ms;
@@ -99,7 +104,25 @@ sealed class NetProbe : IDisposable
         catch { return float.NaN; }
     }
 
-    static IPAddress? FindGateway()
+    void MeasureTraffic()
+    {
+        if (_nic == null) { DownMbit = UpMbit = float.NaN; return; }
+        try
+        {
+            var s = _nic.GetIPStatistics();
+            long now = Environment.TickCount64, down = s.BytesReceived, up = s.BytesSent;
+            double sec = (now - _prevTick) / 1000.0;
+            if (_prevTick > 0 && sec > 0.5 && down >= _prevDown && up >= _prevUp)
+            {
+                DownMbit = (float)((down - _prevDown) * 8 / sec / 1e6);
+                UpMbit = (float)((up - _prevUp) * 8 / sec / 1e6);
+            }
+            (_prevDown, _prevUp, _prevTick) = (down, up, now);
+        }
+        catch { _nic = null; }
+    }
+
+    void FindGateway()
     {
         try
         {
@@ -107,11 +130,16 @@ sealed class NetProbe : IDisposable
             {
                 if (nic.OperationalStatus != OperationalStatus.Up || nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
                 foreach (var g in nic.GetIPProperties().GatewayAddresses)
-                    if (g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)) return g.Address;
+                    if (g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any))
+                    {
+                        if (_nic?.Id != nic.Id) _prevTick = 0;
+                        (_gateway, _nic) = (g.Address, nic);
+                        return;
+                    }
             }
         }
         catch { }
-        return null;
+        (_gateway, _nic) = (null, null);
     }
 
     bool Ready(string key, int cooldownSec)
@@ -236,7 +264,6 @@ sealed class LiveForm : Form
     // Per-process state between samples.
     Dictionary<int, (TimeSpan cpu, ulong io)> _prev = new();
     long _prevTick;
-    long _prevNetBytes, _prevNetTick;
     List<Proc> _top = new();
 
     public LiveForm(Sensors sensors, NetProbe net)
@@ -309,44 +336,20 @@ sealed class LiveForm : Form
 
     // ------------------------------------------------ sampling
 
-    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
-    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-    [DllImport("kernel32.dll")] static extern bool GetProcessIoCounters(IntPtr h, out IoCounters c);
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct IoCounters { public ulong ReadOps, WriteOps, OtherOps, ReadBytes, WriteBytes, OtherBytes; }
-
-    static ulong IoBytes(int pid)
-    {
-        IntPtr h = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
-        if (h == IntPtr.Zero) return 0;
-        try { return GetProcessIoCounters(h, out var c) ? c.ReadBytes + c.WriteBytes : 0; }
-        finally { CloseHandle(h); }
-    }
-
     void Sample()
     {
         long now = Environment.TickCount64;
         double sec = (now - _prevTick) / 1000.0;
         var cur = new Dictionary<int, (TimeSpan, ulong)>();
         var list = new List<Proc>();
-        foreach (var p in Process.GetProcesses())
+        foreach (var p in Processes.All())
         {
-            try
-            {
-                if (p.Id == 0 || p.Id == 4) continue;
-                var cpu = p.TotalProcessorTime;
-                ulong io = IoBytes(p.Id);
-                cur[p.Id] = (cpu, io);
-                if (_prev.TryGetValue(p.Id, out var before) && sec is > 0.3 and < 10)
-                {
-                    float cpuPct = (float)((cpu - before.cpu).TotalSeconds / (sec * Environment.ProcessorCount) * 100);
-                    float ioMBs = io >= before.io ? (float)((io - before.io) / sec / 1048576.0) : 0;
-                    list.Add(new Proc(p.ProcessName, p.Id, Math.Max(0, cpuPct), p.WorkingSet64 / 1048576f, ioMBs));
-                }
-            }
-            catch { /* protected process */ }
-            finally { p.Dispose(); }
+            if (p.Pid == 4) continue;
+            cur[p.Pid] = (p.Cpu, p.IoBytes);
+            if (!_prev.TryGetValue(p.Pid, out var before) || sec is <= 0.3 or >= 10) continue;
+            float cpuPct = (float)((p.Cpu - before.cpu).TotalSeconds / (sec * Environment.ProcessorCount) * 100);
+            float ioMBs = p.IoBytes >= before.io ? (float)((p.IoBytes - before.io) / sec / 1048576.0) : 0;
+            list.Add(new Proc(p.Name, p.Pid, Math.Max(0, cpuPct), p.WorkingSet / 1048576f, ioMBs));
         }
         _prev = cur;
         _prevTick = now;
@@ -392,7 +395,7 @@ sealed class LiveForm : Form
             var (rAvg, rJit, rLoss) = _net.Router.Get();
             rows.Add(("Router " + _net.RouterAddress, Latency(rAvg, rJit, rLoss), LatencyColor(rAvg * 3, rJit * 3, rLoss)));
         }
-        rows.Add(("Network traffic", NetSpeed(), Dark.Text));
+        rows.Add(("Network traffic", float.IsNaN(_net.DownMbit) ? "measuring…" : $"{_net.DownMbit:0.0} Mbit/s down · {_net.UpMbit:0.0} Mbit/s up", Dark.Text));
 
         if (_diskTime != null && _diskBytes != null)
         {
@@ -429,26 +432,6 @@ sealed class LiveForm : Form
             ? $"{busiest.Name} is the busiest program, using {busiest.Cpu:0}% of the CPU"
             : "Nothing is hogging the PC right now";
         _headline.ForeColor = busiest != null && busiest.Cpu >= 25 ? Theme.Warn : Theme.Good;
-    }
-
-    string NetSpeed()
-    {
-        long total = 0;
-        try
-        {
-            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
-                if (nic.OperationalStatus == OperationalStatus.Up && nic.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
-                {
-                    var s = nic.GetIPv4Statistics();
-                    total += s.BytesReceived + s.BytesSent;
-                }
-        }
-        catch { return "unavailable"; }
-        long now = Environment.TickCount64;
-        double mbit = _prevNetTick > 0 && now > _prevNetTick ? (total - _prevNetBytes) * 8.0 / ((now - _prevNetTick) / 1000.0) / 1e6 : 0;
-        _prevNetBytes = total;
-        _prevNetTick = now;
-        return $"{Math.Max(0, mbit):0.0} Mbit/s total (down + up)";
     }
 
     static string Latency(float avg, float jitter, float loss) =>

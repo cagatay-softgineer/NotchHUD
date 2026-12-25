@@ -12,7 +12,8 @@ public sealed record HealthItem(string Key, string Group, string Name, string Va
 /// </summary>
 sealed class ThrottleDetector
 {
-    readonly float _hotTemp, _limitTemp, _dropRatio;
+    readonly float _dropRatio;
+    float _hotTemp, _limitTemp;
     readonly bool _detectPower;
     float _peak;
     int _on, _off;
@@ -34,6 +35,9 @@ sealed class ThrottleDetector
         _dropRatio = dropRatio;
         _detectPower = detectPower;
     }
+
+    /// <summary>Sets the temperatures once the part, and so its real limit, is known.</summary>
+    public void SetLimits(float hotTemp, float limitTemp) { _hotTemp = hotTemp; _limitTemp = limitTemp; }
 
     public void Reset()
     {

@@ -69,6 +69,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     readonly WinEvents _events = new();
     readonly NetProbe _net = new();
     readonly Updater _updater = new();
+    string _recoveredNote = ""; // a session saved from a crash, shown once the notch is up
     string _updatedNote = "";   // "Updated to vX" after an update restart, shown once the notch is up
     LiveForm? _liveForm;
     HealthForm? _healthForm;
@@ -83,6 +84,12 @@ sealed partial class NotchWindow : Form, ISettingsHost
     readonly System.Windows.Forms.Timer _dataTimer = new() { Interval = 250 };
     readonly System.Windows.Forms.Timer _animTimer = new() { Interval = 15 };
     readonly NotifyIcon _tray = new();
+    readonly Canvas _canvas = new();
+    Hotkeys? _hotkeys;
+    int _drawn;                 // fingerprint of the picture on screen, 0 = draw whatever happens
+    long _narrowerSince;        // when the content first needed less width than the notch has
+    bool _hardwareChecked;
+    long _savedAt;              // when the running session was last kept on disk
     readonly Bitmap _measureBmp = new(1, 1, PixelFormat.Format32bppPArgb);
     readonly Graphics _measure;
     readonly StringFormat _fmt;
@@ -186,11 +193,14 @@ sealed partial class NotchWindow : Form, ISettingsHost
         _sensors.Start();
         _events.Start();
         _net.Start();
-        RegisterHotKey(Handle, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.F9);
-        RegisterHotKey(Handle, 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.F10);
-        RegisterHotKey(Handle, 3, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.F11);
-        RegisterHotKey(Handle, 4, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.F8);
-        RegisterHotKey(Handle, 5, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.F7);
+        _hotkeys = new Hotkeys(Handle, _config);
+        _hotkeys.Register();
+        if (History.RecoverUnfinished() is { } lost)
+        {
+            Log.Write($"recovered the session of {lost.Game} from {lost.Start:g} ({lost.Seconds} s)");
+            _lastRecord = lost;
+            _recoveredNote = $"{lost.Game}, {Duration(lost.Seconds)}, {Num(lost.Avg)} FPS average";
+        }
         _bootStart = Environment.TickCount64;
         Tick();
         _dataTimer.Start();
@@ -201,13 +211,13 @@ sealed partial class NotchWindow : Form, ISettingsHost
         const int WM_HOTKEY = 0x0312;
         if (m.Msg == WM_HOTKEY)
         {
-            switch ((int)m.WParam)
+            switch (Hotkeys.FromMessage((int)m.WParam))
             {
-                case 1: ToggleShown(); break;
-                case 2: ToggleBenchmark(); break;
-                case 3: TogglePanel(); break;
-                case 4: ToggleWide(); break;
-                case 5: NextProfile(); break;
+                case "show": ToggleShown(); break;
+                case "bench": ToggleBenchmark(); break;
+                case "panel": TogglePanel(); break;
+                case "wide": ToggleWide(); break;
+                case "profile": NextProfile(); break;
             }
             return;
         }
@@ -235,8 +245,11 @@ sealed partial class NotchWindow : Form, ISettingsHost
         {
             try
             {
-                string[] lines = File.ReadAllLines(NotifyFile);
-                File.Delete(NotifyFile);
+                // Take the file away first, so a line added while it is being read is not deleted unseen.
+                string taken = NotifyFile + ".read";
+                File.Move(NotifyFile, taken, overwrite: true);
+                string[] lines = File.ReadAllLines(taken);
+                File.Delete(taken);
                 string? last = lines.LastOrDefault(l => l.Contains('|'));
                 if (last != null)
                 {
@@ -254,14 +267,17 @@ sealed partial class NotchWindow : Form, ISettingsHost
                     if (title.Length > 0) ShowAlert(new Alert("ext", title, detail, c), 2600);
                 }
             }
+            catch (IOException) { /* still being written: next time round */ }
             catch (Exception ex) { Log.Write("notify failed: " + ex.Message); }
         }
 
         // A one-word command file lets scripts drive the notch: quit, panel, bench, hide.
         if (second && File.Exists(QuitFlag))
         {
-            string cmd = "quit";
-            try { cmd = File.ReadAllText(QuitFlag).Trim().ToLowerInvariant(); File.Delete(QuitFlag); } catch { }
+            string cmd = "";
+            try { cmd = File.ReadAllText(QuitFlag).Trim().ToLowerInvariant(); File.Delete(QuitFlag); }
+            catch { /* still being written: next time round */ }
+            if (cmd == "quit" || cmd == "exit") { Close(); return; }
             if (cmd == "panel") TogglePanel();
             else if (cmd == "bench") ToggleBenchmark();
             else if (cmd == "hide") ToggleShown();
@@ -272,7 +288,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             else if (cmd == "history") { if (_history is { IsDisposed: false }) _history.Close(); else OpenHistory(); }
             else if (cmd == "nextprofile") NextProfile();
             else if (cmd.StartsWith("profile ")) UseProfile(cmd[8..].Trim(), announce: true);
-            else { Close(); return; }
+            else if (cmd.Length > 0) Log.Write("unknown command in command.txt: " + Clip(cmd, 60));
         }
 
         if (_tick % 40 == 0 && _tick <= 1200)
@@ -291,8 +307,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (_session is { Casual: true } && fg != _session.Pid && fg != Environment.ProcessId) EndSession();
 
         // The notch must stay above whatever just came to the front (borderless and fullscreen games too).
-if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) FixExclusiveFullscreen(fgWnd);
-
+        if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) FixExclusiveFullscreen(fgWnd);
         if (fgWnd != _lastFgWnd)
         {
             _lastFgWnd = fgWnd;
@@ -370,6 +385,8 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
                 }
                 // The FPS number counts to its new value instead of jumping.
                 if (!_config.Animate || !_shown) _fpsShown = _fpsTo = _stats.Current;
+                // Small wobbles are just shown: animating them would redraw the notch without a break.
+                else if (Math.Abs(_stats.Current - _fpsShown) < Math.Max(3f, _stats.Current * 0.04f)) _fpsShown = _fpsFrom = _fpsTo = _stats.Current;
                 else if (Math.Abs(_stats.Current - _fpsTo) >= 0.5f)
                 {
                     _fpsFrom = _fpsShown;
@@ -390,6 +407,8 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
         }
         _sensors.GamePid = _inGame ? _session!.Pid : 0;
         _frames.GpuLoadHint = _sensors.GpuLoad;
+        _frames.Live = _session != null;
+        if (second) Housekeeping(now);
         _sensors.WatchMusic = _config.NowPlaying;
 
         if (second)
@@ -465,7 +484,7 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
             }
 
             if (alert != null) Note(alert.Title, alert.Detail);
-            if (alert != null && _config.Alerts)
+            if (alert is { Quiet: false } && _config.Alerts)
             {
                 if (!_panel) ShowAlert(alert, 4500);
                 if (_config.Voice) Voice.Say($"{alert.Title}. {alert.Detail}");
@@ -519,6 +538,7 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
 
         if (!_shown) return;
         UpdateLayout(now);
+        if (_tick % 240 == 0) _drawn = 0; // once a minute regardless, should anything have disturbed the window
         Render();
         if (second) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
@@ -528,6 +548,47 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
         GetWindowThreadProcessId(GetForegroundWindow(), out uint pid);
         return (int)pid;
     }
+
+    /// <summary>Things that happen once a second whatever is on screen.</summary>
+    void Housekeeping(long now)
+    {
+        _config.Flush();
+        if (_config.CheckUpdates && _tick >= 120) _updater.RefreshHardwareList();
+        if (_updater.TakeHardwareList()) _sensors.HardwareListChanged();
+
+        // Recognised parts: remember them, and say so when one is new.
+        if (!_hardwareChecked && _tick > 40 && _sensors.Cpu is { } cpu && _alert == null)
+        {
+            _hardwareChecked = true;
+            string gpu = _sensors.Gpu?.Name ?? "";
+            string? changed = Hardware.NoticeChange(_config, cpu.Name, gpu);
+            (History.CpuNow, History.GpuNow) = (cpu.Name, gpu);
+            if (changed != null)
+            {
+                Log.Write("new hardware: " + changed);
+                ShowAlert(new Alert("hardware", "New hardware", Clip(changed, 60) + " · limits set, your usual FPS starts afresh", Theme.Good), 7000);
+            }
+        }
+        if (_recoveredNote.Length > 0 && _tick > 16 && _alert == null && !_panel)
+        {
+            ShowAlert(new Alert("recovered", "Session recovered", _recoveredNote, Theme.Good), 6000);
+            _recoveredNote = "";
+        }
+
+        // The running session goes to disk every minute; a crash then costs a minute, not the evening.
+        if (_session is { Casual: false, LastHist: { Seconds: >= 60 } hist } s && now - _savedAt >= 60_000)
+        {
+            _savedAt = now;
+            var rec = MakeRecord("session", s, hist, s.Acc, s.Start, _advisor.TopCause);
+            rec.Events = SessionEvents(s);
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                lock (_saveGate) if (_session == s) History.SaveUnfinished(rec);
+            });
+        }
+    }
+
+    readonly object _saveGate = new();
 
     static bool Alive(int pid)
     {
@@ -787,7 +848,7 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
         string cause = _advisor.TopCause;
         _frames.EndSession(s.Pid);
         _optimizer.GameEnded();
-        _session = null;
+        lock (_saveGate) _session = null; // a background save still under way finishes first
         _lastThrottle = _lastPhase = "";
         _inGame = false;
         _stats = default;
@@ -796,17 +857,19 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
         s.Icon?.Dispose();
         if (_profileByGame) UseProfile(_config.ActiveProfile);
 
-        if (h == null || h.Seconds < 60 || s.Casual) return; // always-on apps are not games: keep them out of history
+        if (s.Casual) return; // always-on apps are not games: keep them out of history
+        if (h == null || h.Seconds < 60) { History.ClearUnfinished(); return; }
         var rec = MakeRecord("session", s, h, s.Acc, s.Start, cause);
         rec.Events = SessionEvents(s);
         SessionRecord? prev = s.Previous;
         History.Add(rec);
+        History.ClearUnfinished();
         _lastRecord = rec;
         Log.Write($"session end: {rec.Game} {rec.Seconds}s avg={rec.Avg:0} 1%={rec.Low1:0} 0.1%={rec.Low01:0} | {rec.Note}");
         if (_config.Summary) ShowCard(rec, prev, 12_000);
     }
 
-    static SessionRecord MakeRecord(string kind, GameSession s, Hist h, Acc acc, DateTime start, string cause)
+    SessionRecord MakeRecord(string kind, GameSession s, Hist h, Acc acc, DateTime start, string cause)
     {
         var r = new SessionRecord
         {
@@ -838,6 +901,8 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
             Loads = h.Loads,
             Cutscenes = h.Cutscenes,
             Freezes = h.Freezes,
+            Cpu = _sensors.Cpu?.Name ?? "",
+            Gpu = _sensors.Gpu?.Name ?? "",
         };
         r.Note = Advisor.Debrief(r, s.Usual);
         return r;
@@ -859,7 +924,7 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
         s.BenchStart = DateTime.Now;
         s.BenchAcc = new Acc();
         _stats = default;
-        ShowAlert(new Alert("bench", "Benchmark recording", "Ctrl+Alt+F10 to stop", Theme.Hot), 2500);
+        ShowAlert(new Alert("bench", "Benchmark recording", Hotkeys.For(_config, "bench") is { Length: > 0 } k ? k + " to stop" : "stop it from the tray menu", Theme.Hot), 2500);
     }
 
     void FinishBenchmark(GameSession s, bool showCard)
@@ -957,11 +1022,11 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
     const float Ear = 7;
     int AmbientMs => 1000 / Math.Clamp(_config.MotionFps, 5, 60);
 
-    /// <summary>The theme moves on its own (aurora, shimmer, scanlines) and motion is allowed.</summary>
     /// <summary>The screen chosen in Settings, or the primary one.</summary>
     Screen TargetScreen =>
         Screen.AllScreens.FirstOrDefault(x => x.DeviceName == _config.Monitor) ?? Screen.PrimaryScreen ?? Screen.AllScreens[0];
 
+    /// <summary>The theme moves on its own (aurora, shimmer, scanlines) and motion is allowed.</summary>
     bool Ambient => _shown && _config.Motion && _config.Animate && Theme.Current.Animated;
 
     float Dpi => DeviceDpi / 96f * (float)Math.Clamp(_config.Scale, 0.7, 1.8);
@@ -972,6 +1037,7 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
         Theme.Use(_config.Accent);
         if (_fLabel != null && _fontScale == Dpi && _fontTheme == Theme.Current.Name) return;
         foreach (var f in new[] { _fLabel, _fValue, _fBig, _fTitle, _fText, _fChip, _fTiny, _fRing, _fHuge }) f?.Dispose();
+        _metrics.Clear();
         _fontScale = Dpi;
         var t = Theme.Current;
         _fontTheme = t.Name;
@@ -1044,6 +1110,8 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
             tw = (float)Math.Ceiling(content + 2 * S(18) + 2 * S(Ear));
         }
 
+        if (v is View.Idle or View.Compact or View.Wide) tw = SteadyWidth(v, tw, now);
+
         bool first = _w <= 0;
         if (v != _view) { _view = v; if (!first) _fade = 0; }
         _tw = tw;
@@ -1059,6 +1127,23 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
             _animTimer.Interval = AmbientMs;
             _animTimer.Start();
         }
+    }
+
+    /// <summary>
+    /// Readings change by a few pixels every second. Following each one would keep
+    /// the notch breathing and redrawing, so it grows in steps and only gives
+    /// space back after not needing it for a few seconds.
+    /// </summary>
+    float SteadyWidth(View v, float need, long now)
+    {
+        float step = S(12), w = (float)Math.Ceiling(need / step) * step;
+        if (v == View.Wide) w = Math.Min(w, TargetScreen.Bounds.Width);
+        bool little = v == _view && w < _tw && _tw - w <= S(60);
+        if (!little) { _narrowerSince = 0; return w; }
+        if (_narrowerSince == 0) _narrowerSince = now;
+        if (now - _narrowerSince < 4000) return _tw;
+        _narrowerSince = 0;
+        return w;
     }
 
     void BuildRow(View v)
@@ -1270,6 +1355,36 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
                     row.Add(new Item { Kind = K.Pair, A = "PING", B = float.IsNaN(ping) ? "LOST" : Math.Round(ping).ToString("0"), Color = PingColor(ping) });
                 }
                 break;
+            case "power":
+            {
+                float watts = (float.IsNaN(m.CpuPowerW) ? 0 : m.CpuPowerW) + (float.IsNaN(m.GpuPowerW) ? 0 : m.GpuPowerW);
+                if (watts > 0) row.Add(new Item { Kind = K.Pair, A = "POWER", B = $"{watts:0} W", Color = Theme.Ink });
+                break;
+            }
+            case "hotspot":
+                if (!float.IsNaN(m.GpuHotSpot)) // hot spots run 10 to 20 degrees over the card's own temperature by design
+                    row.Add(new Item { Kind = K.Pair, A = "HOT SPOT", B = Temp(m.GpuHotSpot), Color = TempColor(m.GpuHotSpot, _config.GpuWarn + 15, _config.GpuHot + 15) });
+                break;
+            case "gpufan":
+                if (!float.IsNaN(m.GpuFanRpm))
+                    row.Add(new Item { Kind = K.Pair, A = "FAN", B = m.GpuFanRpm < 50 ? "OFF" : $"{m.GpuFanRpm:0}", Color = Theme.Ink });
+                break;
+            case "net":
+                if (!float.IsNaN(_net.DownMbit))
+                {
+                    row.Add(new Item { Kind = K.Pair, A = "DOWN", B = Mbit(_net.DownMbit), Color = Theme.Ink });
+                    row.Add(new Item { Kind = K.Pair, A = "UP", B = Mbit(_net.UpMbit), Color = Theme.Ink });
+                }
+                break;
+            case "battery":
+            {
+                var power = SystemInformation.PowerStatus;
+                if ((power.BatteryChargeStatus & BatteryChargeStatus.NoSystemBattery) != 0 || power.BatteryLifePercent > 1) break;
+                float pct = power.BatteryLifePercent * 100;
+                bool plugged = power.PowerLineStatus == PowerLineStatus.Online;
+                row.Add(new Item { Kind = K.Pair, A = plugged ? "AC" : "BAT", B = $"{pct:0}%", Color = plugged || pct > 30 ? Theme.Good : pct > 12 ? Theme.Warn : Theme.Hot });
+                break;
+            }
             case "throttle":
                 if (throttling)
                     row.Add(new Item { Kind = K.Chip, A = m.CpuThrottle.Length > 0 ? "CPU THROTTLING" : "GPU THROTTLING", Color = Theme.Hot });
@@ -1374,6 +1489,8 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
     static string Clip(string s, int max) => s.Length <= max ? s : s[..(max - 1)].TrimEnd() + "…";
 
     static string Num(float v) => v > 0 && !float.IsInfinity(v) && !float.IsNaN(v) ? Math.Round(v).ToString("0") : "–";
+    /// <summary>Megabits per second with a unit letter: "840K", "12.3M".</summary>
+    static string Mbit(float v) => v < 0.05f ? "0" : v < 1 ? $"{v * 1000:0}K" : v < 100 ? $"{v:0.0}M" : $"{v:0}M";
     static string Temp(float v) => float.IsNaN(v) ? "–" : Math.Round(v).ToString("0") + "°";
     static Color TempColor(float v, float warn, float hot) =>
         float.IsNaN(v) ? Theme.Label : v >= hot ? Theme.Hot : v >= warn ? Theme.Warn : Theme.Good;
@@ -1413,6 +1530,7 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
                 if (Ambient) _animTimer.Interval = AmbientMs;
                 else _animTimer.Stop();
             }
+            else _animTimer.Interval = 30; // only a number or the stutter flash is changing
         }
         else _animTimer.Interval = 15;
         Render();
@@ -1420,10 +1538,32 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
 
     // ============================================================= drawing
 
-    float W(string s, Font f) => s.Length == 0 ? 0 : _measure.MeasureString(s, f, PointF.Empty, _fmt).Width;
+    /// <summary>Text widths and the ascent of one font. The same few strings are measured many times per frame.</summary>
+    sealed class Metrics
+    {
+        public readonly Dictionary<string, float> Widths = new();
+        public float Ascent;
+    }
+    readonly Dictionary<Font, Metrics> _metrics = new(ReferenceEqualityComparer.Instance);
 
-    static float Ascent(Font f) =>
-        f.Size * f.FontFamily.GetCellAscent(f.Style) / f.FontFamily.GetEmHeight(f.Style);
+    Metrics MetricsOf(Font f)
+    {
+        if (_metrics.TryGetValue(f, out var m)) return m;
+        using var family = f.FontFamily;
+        m = new Metrics { Ascent = f.Size * family.GetCellAscent(f.Style) / family.GetEmHeight(f.Style) };
+        return _metrics[f] = m;
+    }
+
+    float W(string s, Font f)
+    {
+        if (s.Length == 0) return 0;
+        var widths = MetricsOf(f).Widths;
+        if (widths.TryGetValue(s, out float w)) return w;
+        if (widths.Count > 1500) widths.Clear();
+        return widths[s] = _measure.MeasureString(s, f, PointF.Empty, _fmt).Width;
+    }
+
+    float Ascent(Font f) => MetricsOf(f).Ascent;
 
     Color Fade(Color c) => _fade >= 1 ? c : Color.FromArgb((int)(c.A * _fade), c);
 
@@ -2095,7 +2235,8 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
         y += S(6);
         if (g != null)
         {
-            const string hint = "Ctrl+Alt+F11 close   ·   F10 benchmark   ·   F9 hide";
+            string hint = string.Join("   ·   ", new[] { ("panel", "close"), ("bench", "benchmark"), ("show", "hide") }
+                .Select(x => (Hotkeys.For(_config, x.Item1), x.Item2)).Where(x => x.Item1.Length > 0).Select(x => $"{x.Item1} {x.Item2}"));
             Draw(g, hint, _fTiny!, Theme.Faint, x0 + (cw - W(hint, _fTiny!)) / 2, y + S(11));
         }
         return y + S(24);
@@ -2491,6 +2632,35 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
         g.Restore(st);
     }
 
+    /// <summary>
+    /// Fingerprint of everything the small views draw, or 0 when the picture moves
+    /// by itself. Equal to the last one means the screen already shows this frame.
+    /// </summary>
+    int Fingerprint(int w, int h, Rectangle screen)
+    {
+        if (_view is View.Panel or View.Intro or View.Boot || _fade < 1 || Ambient || Environment.TickCount64 < _pulseUntil) return 0;
+        var f = new HashCode();
+        f.Add(_view); f.Add(w); f.Add(h); f.Add(screen); f.Add(Dpi);
+        f.Add(Theme.Current.Name); f.Add(_config.Opacity); f.Add(_config.Position); f.Add(_config.OffsetX);
+        f.Add(_session is { Benching: true } && _inGame);
+        f.Add(_alert); f.Add(_cardNote);
+        void Row(List<Item> row)
+        {
+            f.Add(row.Count);
+            foreach (var it in row)
+            {
+                f.Add(it.Kind); f.Add(it.A); f.Add(it.B); f.Add(it.Color.ToArgb()); f.Add(it.V); f.Add(it.Img);
+                if (it.Kind != K.Spark) continue;
+                f.Add(_recentN); // a new frame moves the graph
+                for (int i = Math.Max(0, _recentN - 8); i < _recentN; i++) f.Add(_recent[i]);
+            }
+        }
+        Row(_row);
+        if (_view == View.Wide) { Row(_mid); Row(_right); }
+        int print = f.ToHashCode();
+        return print == 0 ? 1 : print;
+    }
+
     void Render()
     {
         if (!_shown || _fLabel == null) return;
@@ -2502,13 +2672,21 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
         // A floating capsule hangs a few pixels below the screen edge.
         int drop = theme.Shape == Shape.Pill ? (int)Math.Ceiling(S(6)) : 0;
         Color accent = theme.Accent;
+        Rectangle screen = TargetScreen.Bounds;
 
-        using var bmp = new Bitmap(w + 2 * margin, h + margin + drop, PixelFormat.Format32bppPArgb);
+        int print = _capture != null ? 0 : Fingerprint(w, h, screen);
+        if (print != 0 && print == _drawn) return;
+        _drawn = print;
+
+        var frame = new Rectangle(0, 0, w + 2 * margin, h + margin + drop);
+        var bmp = _canvas.Ensure(frame.Width, frame.Height);
         using (var g = Graphics.FromImage(bmp))
         {
+            g.SetClip(frame); // the canvas can be larger than this frame
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAlias;
             g.Clear(Color.Transparent);
+            g.ResetClip();
             g.TranslateTransform(margin, drop);
 
             using var path = BodyPath(theme.Shape, w, h, ear, r);
@@ -2650,7 +2828,6 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
             else DrawRow(g, _row, (w - rowW) / 2f, 0, h);
         }
 
-        Rectangle screen = TargetScreen.Bounds;
         int nudge = _view == View.Wide ? 0 : (int)S(_config.OffsetX);
         int px = nudge + (_view == View.Wide ? screen.Left + (screen.Width - w) / 2 : _config.Position switch
         {
@@ -2658,31 +2835,22 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
             "Right" => screen.Right - w - (int)S(40),
             _ => screen.Left + (screen.Width - w) / 2,
         });
-        if (_capture != null) _capture(bmp);
-        else Push(bmp, px - margin, screen.Top);
+        if (_capture != null)
+        {
+            using var copy = bmp.Clone(frame, bmp.PixelFormat);
+            _capture(copy);
+        }
+        else Push(frame.Size, px - margin, screen.Top);
     }
 
-    void Push(Bitmap bmp, int x, int y)
+    /// <summary>Hands the drawn frame to the desktop.</summary>
+    void Push(Size frame, int x, int y)
     {
-        IntPtr screenDc = GetDC(IntPtr.Zero);
-        IntPtr memDc = CreateCompatibleDC(screenDc);
-        IntPtr hBmp = bmp.GetHbitmap(Color.FromArgb(0));
-        IntPtr old = SelectObject(memDc, hBmp);
-        try
-        {
-            var size = new SIZE { cx = bmp.Width, cy = bmp.Height };
-            var src = new POINT();
-            var dst = new POINT { x = x, y = y };
-            var blend = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
-            UpdateLayeredWindow(Handle, screenDc, ref dst, ref size, memDc, ref src, 0, ref blend, 2);
-        }
-        finally
-        {
-            SelectObject(memDc, old);
-            DeleteObject(hBmp);
-            DeleteDC(memDc);
-            ReleaseDC(IntPtr.Zero, screenDc);
-        }
+        var size = new SIZE { cx = frame.Width, cy = frame.Height };
+        var src = new POINT();
+        var dst = new POINT { x = x, y = y };
+        var blend = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
+        if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref dst, ref size, _canvas.Dc, ref src, 0, ref blend, 2)) _drawn = 0; // try again next time
     }
 
     // ================================================================ tray
@@ -2690,15 +2858,15 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
     void BuildTray()
     {
         var menu = new ContextMenuStrip();
-        var show = new ToolStripMenuItem("Show notch  (Ctrl+Alt+F9)");
+        var show = new ToolStripMenuItem("Show notch");
         show.Click += (_, _) => ToggleShown();
-        var panel = new ToolStripMenuItem("Details panel  (Ctrl+Alt+F11)");
+        var panel = new ToolStripMenuItem("Details panel");
         panel.Click += (_, _) => TogglePanel();
         var always = new ToolStripMenuItem("Always on: FPS for any app");
         always.Click += (_, _) => ToggleAlwaysOn();
-        var wide = new ToolStripMenuItem("Wide detail bar  (Ctrl+Alt+F8)");
+        var wide = new ToolStripMenuItem("Wide detail bar");
         wide.Click += (_, _) => ToggleWide();
-        var bench = new ToolStripMenuItem("Start / stop benchmark  (Ctrl+Alt+F10)");
+        var bench = new ToolStripMenuItem("Start / stop benchmark");
         bench.Click += (_, _) => ToggleBenchmark();
         var themes = new ToolStripMenuItem("Theme");
         foreach (string name in Theme.AccentNames)
@@ -2753,9 +2921,13 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
                 profiles.DropDownItems.Add(item);
             }
             profiles.DropDownItems.Add(new ToolStripSeparator());
-            var next = new ToolStripMenuItem("Next profile  (Ctrl+Alt+F7)");
+            var next = new ToolStripMenuItem("Next profile" + Hotkeys.Hint(_config, "profile"));
             next.Click += (_, _) => NextProfile();
             profiles.DropDownItems.Add(next);
+            show.Text = "Show notch" + Hotkeys.Hint(_config, "show");
+            panel.Text = "Details panel" + Hotkeys.Hint(_config, "panel");
+            wide.Text = "Wide detail bar" + Hotkeys.Hint(_config, "wide");
+            bench.Text = "Start / stop benchmark" + Hotkeys.Hint(_config, "bench");
             show.Checked = _shown; panel.Checked = _panel; wide.Checked = _config.Wide; always.Checked = _config.AlwaysOn;
             update.Enabled = !_updater.Busy;
             update.Text = _updater.State == "downloading" ? "Downloading update…"
@@ -2819,6 +2991,7 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
     void ApplyConfig()
     {
         Persist();
+        _drawn = 0;
         if (!_shown) return;
         UpdateLayout(Environment.TickCount64);
         Render();
@@ -2832,6 +3005,18 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
     public (string Key, string Name)? CurrentGame => _session is { Casual: false } s ? (s.Key, s.Name) : null;
 
     public void Changed() => ApplyConfig();
+
+    /// <summary>Lets go of the shortcuts while new keys are being pressed in Settings, so they reach it.</summary>
+    public void PauseHotkeys() => _hotkeys?.Release();
+
+    /// <summary>Applies the shortcuts in the config. Returns the commands whose keys another program holds.</summary>
+    public HashSet<string> ApplyHotkeys()
+    {
+        _hotkeys?.Register();
+        return Hotkeys.Commands.Where(c => _hotkeys?.Taken(c.Id) == true).Select(c => c.Id).ToHashSet();
+    }
+
+    public bool HotkeyTaken(string id) => _hotkeys?.Taken(id) == true;
 
     /// <summary>
     /// Switches to a profile. A choice by the user also makes it the default;
@@ -2942,6 +3127,7 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
     void ToggleShown()
     {
         _shown = !_shown;
+        _drawn = 0;
         if (_shown) { Show(); Tick(); }
         else { _animTimer.Stop(); Hide(); }
     }
@@ -2975,23 +3161,20 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
         _dataTimer.Stop();
         _animTimer.Stop();
         try { if (_session != null) EndSession(); } catch { }
-        UnregisterHotKey(Handle, 1);
-        UnregisterHotKey(Handle, 2);
-        UnregisterHotKey(Handle, 3);
-        UnregisterHotKey(Handle, 4);
-        UnregisterHotKey(Handle, 5);
+        _config.Flush();
+        _hotkeys?.Release();
         _tray.Visible = false;
         _tray.Dispose();
         _frames.Dispose();
         _sensors.Dispose();
         _events.Dispose();
         _net.Dispose();
+        _canvas.Dispose();
         base.OnFormClosed(e);
     }
 
     // ============================================================== native
 
-    const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
     const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
     static readonly IntPtr HWND_TOPMOST = new(-1);
 
@@ -3003,8 +3186,6 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
 
     [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst,
         ref SIZE psize, IntPtr hdcSrc, ref POINT pptSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
-    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hWnd);
-    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int index);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
@@ -3014,10 +3195,4 @@ if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) F
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
-    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
-    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr hdc);
-    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hdc);
-    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
-    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
 }

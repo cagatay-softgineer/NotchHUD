@@ -19,6 +19,9 @@ interface ISettingsHost
     bool RenameProfile(string from, string to);
     bool DeleteProfile(string name);
     void SetGameProfile(string key, string game, string? profile);
+    void PauseHotkeys();
+    HashSet<string> ApplyHotkeys();
+    bool HotkeyTaken(string id);
 }
 
 /// <summary>
@@ -53,6 +56,7 @@ sealed class SettingsForm : Form
         Controls.Add(_nav);
         BuildNav();
         ShowPage(_page);
+        FormClosed += (_, _) => _host.ApplyHotkeys(); // in case it was closed while picking keys
     }
 
     /// <summary>Called when the profile in use changes from outside (tray, hotkey, a game starting).</summary>
@@ -181,7 +185,7 @@ sealed class SettingsForm : Form
             int i = names.IndexOf(v);
             C.Monitor = i <= 0 ? "" : screens[i - 1].DeviceName;
         }, note: "for every profile");
-        Check("Wide detail bar instead of the notch  (Ctrl+Alt+F8)", C.Wide, v => C.Wide = v);
+        Check("Wide detail bar instead of the notch" + Hotkeys.Hint(C, "wide"), C.Wide, v => C.Wide = v);
 
         Header("SIZE AND GLASS");
         Slider("Size", 70, 180, (int)Math.Round(C.Scale * 100), v => C.Scale = v / 100.0, v => $"{v}%");
@@ -265,13 +269,14 @@ sealed class SettingsForm : Form
         {
             Surface.Game => "Shows while a game is in front.",
             Surface.Idle => "Shows on the desktop when no game is in front.",
-            _ => "Shows in the wide detail bar (Ctrl+Alt+F8). The middle keeps the clock and alerts.",
+            _ => "Shows in the wide detail bar. The middle keeps the clock and alerts.",
         });
     }
 
     void ProfilesPage()
     {
-        Note("A profile keeps a theme, placement, size and a full layout. Switch with the tray menu or Ctrl+Alt+F7. " +
+        Note("A profile keeps a theme, placement, size and a full layout. Switch with the tray menu" +
+             (Hotkeys.For(C, "profile") is { Length: > 0 } k ? " or " + k : "") + ". " +
              "Give a game its own profile and NotchHUD switches to it while that game runs.");
         Header("PROFILES");
 
@@ -447,16 +452,43 @@ sealed class SettingsForm : Form
         _y += 32;
 
         Header("HOTKEYS");
-        foreach (var (keys, what) in new[]
-                 {
-                     ("Ctrl+Alt+F7", "Next profile"), ("Ctrl+Alt+F8", "Wide detail bar"), ("Ctrl+Alt+F9", "Show / hide the notch"),
-                     ("Ctrl+Alt+F10", "Start / stop a benchmark"), ("Ctrl+Alt+F11", "Details panel"),
-                 })
+        Note("Click a box and press the new keys. Esc keeps the old ones, Backspace removes the shortcut.");
+        var warnings = new Dictionary<string, Label>();
+        void ShowTaken()
         {
-            _content.Controls.Add(new Label { Text = keys, Left = 28, Top = _y, Width = 120, ForeColor = Dark.Text, Font = new Font("Segoe UI Semibold", 9.5f) });
-            _content.Controls.Add(new Label { Text = what, Left = 150, Top = _y, Width = 360, ForeColor = Dark.Dim });
-            _y += 24;
+            foreach (var (id, label) in warnings) label.Text = _host.HotkeyTaken(id) ? "used by another program" : "";
         }
+        foreach (var command in Hotkeys.Commands)
+        {
+            _content.Controls.Add(new Label { Text = command.Name, Left = 28, Top = _y + 4, Width = 170 });
+            var box = new HotkeyBox(Hotkeys.For(C, command.Id)) { Left = 210, Top = _y, Width = 180 };
+            var warning = new Label { Left = 400, Top = _y + 4, Width = 170, ForeColor = Theme.Get("Ice").Warn, Font = new Font("Segoe UI", 8.5f) };
+            warnings[command.Id] = warning;
+            box.Enter += (_, _) => _host.PauseHotkeys();
+            box.Leave += (_, _) => { _host.ApplyHotkeys(); if (!IsDisposed) ShowTaken(); };
+            box.Picked += keys =>
+            {
+                // The same keys cannot do two things: the other command loses them.
+                foreach (var other in Hotkeys.Commands)
+                    if (keys.Length > 0 && other.Id != command.Id && Hotkeys.For(C, other.Id) == keys) C.Hotkeys[other.Id] = "";
+                if (keys == command.Default) C.Hotkeys.Remove(command.Id); else C.Hotkeys[command.Id] = keys;
+                C.Save();
+                _host.ApplyHotkeys();
+                BeginInvoke(() => ShowPage("Advanced"));
+            };
+            _content.Controls.Add(box);
+            _content.Controls.Add(warning);
+            _y += 32;
+        }
+        ShowTaken();
+        Btn("Default shortcuts", 28, _y + 4, 160, () =>
+        {
+            C.Hotkeys.Clear();
+            C.Save();
+            _host.ApplyHotkeys();
+            ShowPage("Advanced");
+        });
+        _y += 48;
 
         Header("DATA");
         Btn("Open data folder", 28, _y, 160, () =>
@@ -623,7 +655,7 @@ sealed class SettingsForm : Form
     }
 
     /// <summary>Draws a drop-down list in the dark palette (Windows paints it white otherwise).</summary>
-    static void DarkCombo(ComboBox box)
+    internal static void DarkCombo(ComboBox box)
     {
         box.DrawMode = DrawMode.OwnerDrawFixed;
         box.ItemHeight = 20;
@@ -702,6 +734,42 @@ sealed class SettingsForm : Form
         p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
         p.CloseFigure();
         return p;
+    }
+}
+
+/// <summary>Shows a shortcut and takes the next key combination pressed in it.</summary>
+sealed class HotkeyBox : TextBox
+{
+    readonly string _keys;
+
+    /// <summary>New keys, or "" to remove the shortcut.</summary>
+    public event Action<string>? Picked;
+
+    public HotkeyBox(string keys)
+    {
+        _keys = keys;
+        ReadOnly = true;
+        BackColor = Dark.Field;
+        ForeColor = Dark.Text;
+        BorderStyle = BorderStyle.FixedSingle;
+        TextAlign = HorizontalAlignment.Center;
+        TabStop = false; // opening the page must not start listening for keys
+        Cursor = Cursors.Hand;
+        ShowKeys();
+    }
+
+    void ShowKeys() => Text = _keys.Length > 0 ? _keys : "none";
+
+    protected override void OnEnter(EventArgs e) { base.OnEnter(e); Text = "press keys…"; }
+    protected override void OnLeave(EventArgs e) { ShowKeys(); base.OnLeave(e); }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == Keys.Escape) { ShowKeys(); Parent?.Focus(); return true; }
+        if (keyData is Keys.Back or Keys.Delete) { Picked?.Invoke(""); return true; }
+        if (Hotkeys.Describe(keyData) is { } keys) Picked?.Invoke(keys);
+        else if ((keyData & Keys.Modifiers) == 0) Text = "add Ctrl or Alt";
+        return true;
     }
 }
 

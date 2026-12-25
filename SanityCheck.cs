@@ -262,9 +262,10 @@ static class SanityCheck
             }
         }
         foreach (var cpu in Wmi("SELECT Name, NumberOfCores, NumberOfLogicalProcessors FROM Win32_Processor"))
-            r.System.Add(("Processor", $"{S(cpu, "Name")} ({S(cpu, "NumberOfCores")} cores / {S(cpu, "NumberOfLogicalProcessors")} threads)"));
+            r.System.Add(("Processor", $"{S(cpu, "Name")} ({S(cpu, "NumberOfCores")} cores / {S(cpu, "NumberOfLogicalProcessors")} threads) · {Hardware.Cpu(S(cpu, "Name"), float.NaN).Describe()}"));
         foreach (var gpu in Wmi("SELECT Name, DriverVersion FROM Win32_VideoController"))
-            r.System.Add(("Graphics", $"{S(gpu, "Name")} (driver {S(gpu, "DriverVersion")})"));
+            r.System.Add(("Graphics", $"{S(gpu, "Name")} (driver {S(gpu, "DriverVersion")})" +
+                (Hardware.IsIntegrated(S(gpu, "Name")) ? " · integrated" : " · " + Hardware.Gpu(S(gpu, "Name"), float.NaN).Describe())));
         foreach (var b in Wmi("SELECT Manufacturer, Product FROM Win32_BaseBoard"))
             r.System.Add(("Motherboard", $"{S(b, "Manufacturer")} {S(b, "Product")}"));
         foreach (var cs in Wmi("SELECT Manufacturer, Model FROM Win32_ComputerSystem"))
@@ -386,8 +387,13 @@ static class SanityCheck
             string ver = S(g, "DriverVersion");
             string detail = $"Driver {ver}{(date is DateTime dd ? $", {dd:yyyy-MM-dd} ({Age(dd)})" : "")}.";
             double days = date is DateTime d2 ? (DateTime.Now - d2).TotalDays : 0;
-            bool laptopIgpu = Vendor(name) == "intel" || name.Contains("Radeon(TM) Graphics", StringComparison.OrdinalIgnoreCase);
-            if (days > (laptopIgpu ? 730 : 270))
+            var part = Hardware.Gpu(name, float.NaN);
+            bool legacy = part.Known is { LegacyDriver: true };
+            bool laptopIgpu = Hardware.IsIntegrated(name);
+            if (legacy && days <= 730)
+                r.Findings.Add(new Finding("Graphics", $"{name}: driver is fine for this card", detail +
+                    $" {part.Known!.Family} cards only get occasional fixes now, no tuning for new games, so an older date is normal.", 0, "", link, site));
+            else if (days > (laptopIgpu ? 730 : 270))
                 r.Findings.Add(new Finding("Graphics", $"{name}: driver is {Age(date!.Value)}", detail +
                     " New games are tuned for recent drivers, and old ones miss bug and crash fixes.", 1,
                     "Download the newest driver from the maker; for a laptop, the PC maker's page may carry the tested one.", link, site));
@@ -837,7 +843,7 @@ static class SanityCheck
 
     static void SensorHealth(SanityReport r, Sensors sensors)
     {
-        foreach (var h in sensors.Health)
+        foreach (var h in sensors.Health.Where(h => h.Group != "This PC")) // the parts are in the summary already
             r.Findings.Add(new Finding("Sensors", $"{h.Group} · {h.Name}", $"{h.Value}{(h.Advice.Length > 0 ? " · " + h.Advice : "")}", h.Level));
     }
 }

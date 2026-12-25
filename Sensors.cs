@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 using LibreHardwareMonitor.Hardware;
 
 namespace NotchHUD;
@@ -20,6 +19,7 @@ public sealed class Sensors : IDisposable
     List<ISensor> _cpuThreads = new();
     System.Threading.Timer? _timer;
     int _busy, _gpuTries, _polls;
+    double _costFast, _costSlow, _costDrives; // milliseconds spent reading, for the log
 
     public volatile float CpuTemp = float.NaN;
     public volatile float GpuTemp = float.NaN;
@@ -42,15 +42,34 @@ public sealed class Sensors : IDisposable
     public int CpuThrottleSeconds => _cpuThr.Seconds;
     public int GpuThrottleSeconds => _gpuThr.Seconds;
 
+    public volatile float GpuHotSpot = float.NaN;
+    public volatile float GpuFanRpm = float.NaN;
+
+    /// <summary>What the processor and the graphics card are, and their temperature limits. Null until recognised.</summary>
+    internal volatile Part? Cpu, Gpu;
+
+    /// <summary>The processor is close enough to its own limit to be called hot.</summary>
+    public float CpuHotAt => (Cpu is { Limit: > 0 } p ? p.Limit : 95) - 5;
+    /// <summary>The graphics card is close enough to its own limit to be called hot.</summary>
+    public float GpuHotAt => Gpu is { Limit: > 0 } p ? Math.Clamp(p.Limit - 5, 75, 95) : 85;
+    public float CpuLimit => CpuHotAt + 5;
+
+    /// <summary>Set while the health window is open, so drives are read often enough to watch.</summary>
+    public volatile bool Watching;
+
     /// <summary>Everything the health window shows. Replaced as a whole every few seconds.</summary>
     public volatile IReadOnlyList<HealthItem> Health = Array.Empty<HealthItem>();
 
-    // Ryzen parts hold 95° by design, so 93° under load is the limit; most graphics cards start backing off in the low 80s.
+    // Starting values; Recognise() sets them from the real limits of the parts in this PC.
     readonly ThrottleDetector _cpuThr = new(hotTemp: 85, limitTemp: 93, dropRatio: 0.88f, detectPower: false);
     readonly ThrottleDetector _gpuThr = new(hotTemp: 80, limitTemp: 95, dropRatio: 0.85f, detectPower: true);
     ISensor? _cpuPower, _gpuClock, _gpuPower, _gpuFan, _gpuHotSpot;
     List<ISensor> _cpuClocks = new();
-    readonly List<IHardware> _slowHw = new();   // drives, motherboard, battery: updated every few seconds
+    readonly List<IHardware> _slowHw = new();   // motherboard and battery: updated every few seconds
+    readonly List<IHardware> _drives = new();   // every half minute: a SMART query costs the drive time and can keep a hard disk awake
+    List<HealthItem> _board = new();            // motherboard and memory, read once
+    List<ISensor> _tjDistance = new(), _coreTemps = new();
+    float _gpuReportedLimit = float.NaN;
     readonly List<ISensor> _fans = new();
     readonly HashSet<string> _fanSeen = new();
 
@@ -90,10 +109,10 @@ public sealed class Sensors : IDisposable
                 Log.Write("Sensor init failed: " + ex);
             }
             _timer = new System.Threading.Timer(_ => Poll(), null, 0, PollMs);
+            try { _board = Hardware.Board(); }
+            catch (Exception ex) { Log.Write("Motherboard query failed: " + ex.Message); }
         });
     }
-
-    static readonly Regex Integrated = new(@"Radeon(\(TM\))? Graphics$|UHD|Iris|HD Graphics", RegexOptions.IgnoreCase);
 
     void Pick()
     {
@@ -118,23 +137,55 @@ public sealed class Sensors : IDisposable
                     .Where(x => x.Name.StartsWith("Core #", StringComparison.OrdinalIgnoreCase)
                                 && !x.Name.Contains("Effective", StringComparison.OrdinalIgnoreCase)).ToList();
                 _cpuPower = First(Of(hw, SensorType.Power), "Package");
+                // Intel processors report how far each core is from its limit.
+                _tjDistance = temps.Where(x => x.Name.Contains("Distance to TjMax", StringComparison.OrdinalIgnoreCase)).ToList();
+                _coreTemps = temps.Except(_tjDistance).ToList();
+                if (_cpu != null && _tjDistance.Contains(_cpu)) _cpu = _coreTemps.FirstOrDefault();
             }
-            else if (hw.HardwareType is HardwareType.Storage or HardwareType.Motherboard or HardwareType.Battery)
+            else if (hw.HardwareType == HardwareType.Storage) _drives.Add(hw);
+            else if (hw.HardwareType is HardwareType.Motherboard or HardwareType.Battery)
             {
                 _slowHw.Add(hw);
                 CollectFans(hw);
             }
             else if (hw.HardwareType is HardwareType.GpuAmd or HardwareType.GpuNvidia or HardwareType.GpuIntel)
             {
-                if (Integrated.IsMatch(hw.Name)) gpuFallback ??= hw;
+                if (Hardware.IsIntegrated(hw.Name)) gpuFallback ??= hw;
                 else _gpuHw ??= hw;
             }
         }
 
         _gpuHw ??= gpuFallback;
         PickGpuSensors();
+        Recognise();
         Log.Write($"using cpu='{_cpuHw?.Name}'/{_cpu?.Name} gpu='{_gpuHw?.Name}'/{_gpu?.Name}");
     }
+
+    /// <summary>Looks the parts up and sets every temperature threshold from their real limits.</summary>
+    void Recognise()
+    {
+        if (_cpuHw != null) Cpu = Hardware.Cpu(_cpuHw.Name.Trim(), CpuReportedLimit());
+        if (_gpuHw != null) Gpu = Hardware.Gpu(_gpuHw.Name.Trim(), _gpuReportedLimit);
+        _cpuThr.SetLimits(CpuLimit - 10, CpuLimit - 2);
+        _gpuThr.SetLimits(GpuHotAt - 5, GpuHotAt + 5 + (Gpu is { Limit: > 0 } ? 0 : 5));
+        if (Cpu != null) Log.Write($"cpu '{Cpu.Name}': {Cpu.Describe()}, hot at {CpuHotAt:0}°");
+        if (Gpu != null) Log.Write($"gpu '{Gpu.Name}': {Gpu.Describe()}, hot at {GpuHotAt:0}°");
+    }
+
+    /// <summary>Core temperature plus its distance to the limit is the limit. Only Intel processors report it.</summary>
+    float CpuReportedLimit()
+    {
+        foreach (var d in _tjDistance)
+        {
+            string core = d.Name.Replace(" Distance to TjMax", "", StringComparison.OrdinalIgnoreCase);
+            var t = _coreTemps.FirstOrDefault(x => x.Name.Equals(core, StringComparison.OrdinalIgnoreCase));
+            if (d.Value is float dist && t?.Value is float temp && temp > 0) return MathF.Round(temp + dist);
+        }
+        return float.NaN;
+    }
+
+    /// <summary>The same parts looked up again, after a newer hardware list arrived.</summary>
+    public void HardwareListChanged() => Recognise();
 
     // Some GPU drivers only expose their sensors after a few updates.
     void PickGpuSensors()
@@ -147,7 +198,7 @@ public sealed class Sensors : IDisposable
         var loads = Of(_gpuHw, SensorType.Load);
         _gpuLoad = loads.FirstOrDefault(x => x.Name == "GPU Core") ?? loads.FirstOrDefault(x => x.Name == "D3D 3D")
                    ?? First(loads, "3D");
-        var data = Of(_gpuHw, SensorType.SmallData);
+        var data = _gpuHw.Sensors.Where(x => x.SensorType is SensorType.Data || x.SensorType.ToString() == "SmallData").ToList();
         _vramUsed = data.FirstOrDefault(x => x.Name == "D3D Dedicated Memory Used") ?? First(data, "GPU Memory Used");
         _vramTotal = data.FirstOrDefault(x => x.Name == "D3D Dedicated Memory Total") ?? First(data, "GPU Memory Total");
         var clocks = Of(_gpuHw, SensorType.Clock);
@@ -187,14 +238,19 @@ public sealed class Sensors : IDisposable
 
     static float Val(ISensor? s) => s?.Value is float v ? v : float.NaN;
 
+    /// <summary>Megabytes. Older versions of the sensor library report video memory in MB, newer ones in bytes.</summary>
+    static float Megabytes(ISensor? s) => Val(s) is var v && v > 4_000_000 ? v / 1048576f : v;
+
     void Poll()
     {
         if (Interlocked.Exchange(ref _busy, 1) == 1) return;
         try
         {
             _polls++;
+            long t0 = Stopwatch.GetTimestamp();
             _cpuHw?.Update();
             _gpuHw?.Update();
+            _costFast += Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
             if (_gpuHw != null && _gpuTries < 6 && (_gpu == null || _gpuLoad == null || _vramUsed == null))
                 PickGpuSensors();
 
@@ -203,8 +259,8 @@ public sealed class Sensors : IDisposable
                 : _gpu == null && _gpuTries >= 3 ? KmtGpu.Read()
                 : float.NaN;
             GpuLoad = Val(_gpuLoad);
-            VramUsedMB = Val(_vramUsed);
-            VramTotalMB = Val(_vramTotal);
+            VramUsedMB = Megabytes(_vramUsed);
+            VramTotalMB = Megabytes(_vramTotal);
             CpuLoad = Val(_cpuTotal);
 
             // Throttling: clocks, power, and a verdict from the detectors.
@@ -215,6 +271,13 @@ public sealed class Sensors : IDisposable
             GpuClockMHz = Val(_gpuClock);
             CpuPowerW = Val(_cpuPower);
             GpuPowerW = Val(_gpuPower);
+            GpuHotSpot = Val(_gpuHotSpot) is var spot && spot > 0 ? spot : float.NaN;
+            GpuFanRpm = Val(_gpuFan);
+            if (_polls == 3) // the readings behind the limits have settled
+            {
+                if (_gpuHw != null) _gpuReportedLimit = KmtGpu.Limit(_gpuHw.Name);
+                Recognise();
+            }
             _cpuThr.Update(CpuLoad, CpuClockMHz, CpuTemp);
             _gpuThr.Update(GpuLoad, GpuClockMHz, GpuTemp);
             CpuThrottle = _cpuThr.Kind;
@@ -222,9 +285,19 @@ public sealed class Sensors : IDisposable
 
             if (_polls % 5 == 0)
             {
+                t0 = Stopwatch.GetTimestamp();
                 foreach (var hw in _slowHw) UpdateAll(hw);
+                _costSlow += Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                if (_polls == 5 || _polls % 30 == 0 || Watching)
+                {
+                    t0 = Stopwatch.GetTimestamp();
+                    foreach (var hw in _drives) UpdateAll(hw);
+                    _costDrives += Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                }
                 Health = BuildHealth();
             }
+            if (_polls == 60)
+                Log.Write($"sensor cost in the first minute: cpu and gpu {_costFast:0} ms, board {_costSlow:0} ms, drives {_costDrives:0} ms");
 
             float max = float.NaN;
             var loads = new float[_cpuThreads.Count];
@@ -269,7 +342,7 @@ public sealed class Sensors : IDisposable
         {
             string t = CpuTemp.ToString("0") + "°C";
             string state = CpuThrottle == "thermal" ? " · throttling" : "";
-            int lvl = CpuThrottle == "thermal" ? 2 : Level(CpuTemp, 80, 90);
+            int lvl = CpuThrottle == "thermal" ? 2 : Level(CpuTemp, CpuHotAt - 10, CpuHotAt);
             list.Add(new HealthItem("cpu-temp", "Processor", "CPU temperature", t + state, lvl, "check the cooler and case airflow"));
         }
         if (!float.IsNaN(CpuClockMHz))
@@ -282,10 +355,10 @@ public sealed class Sensors : IDisposable
         if (!float.IsNaN(GpuTemp))
         {
             string t = GpuTemp.ToString("0") + "°C";
-            if (_gpuHotSpot?.Value is float hs && hs > 0) t += $" · hot spot {hs:0}°C";
+            if (!float.IsNaN(GpuHotSpot)) t += $" · hot spot {GpuHotSpot:0}°C";
             if (GpuThrottle.Length > 0) t += " · throttling";
             list.Add(new HealthItem("gpu-temp", "Graphics", "GPU temperature", t,
-                GpuThrottle == "thermal" ? 2 : Level(GpuTemp, 75, 85), "check the fans and case airflow"));
+                GpuThrottle == "thermal" ? 2 : Level(GpuTemp, GpuHotAt - 10, GpuHotAt), "check the fans and case airflow"));
         }
         if (!float.IsNaN(GpuClockMHz))
             list.Add(new HealthItem("gpu-clock", "Graphics", "GPU clock",
@@ -311,7 +384,7 @@ public sealed class Sensors : IDisposable
                 stopped ? 2 : rpm < 50 ? 1 : 0, "the fan stopped while the system is warm"));
         }
 
-        foreach (var root in _slowHw)
+        foreach (var root in _slowHw.Concat(_drives))
         foreach (var hw in Tree(root))
         {
             if (hw.HardwareType == HardwareType.Storage)
@@ -338,10 +411,12 @@ public sealed class Sensors : IDisposable
                     // "Available Spare Threshold" is the drive's fixed minimum, not a reading.
                     if (s.Name.Contains("Threshold", StringComparison.OrdinalIgnoreCase)
                         || s.Name.Contains("Warning", StringComparison.OrdinalIgnoreCase)) continue;
-                    bool life = s.Name.Contains("Remaining", StringComparison.OrdinalIgnoreCase)
+                    bool used = s.Name.Equals("Percentage Used", StringComparison.OrdinalIgnoreCase); // newer library versions count up
+                    bool life = used || s.Name.Contains("Remaining", StringComparison.OrdinalIgnoreCase)
                                 || s.Name.Contains("Life", StringComparison.OrdinalIgnoreCase);
                     bool spare = s.Name.Contains("Spare", StringComparison.OrdinalIgnoreCase);
                     if (!life && !spare) continue;
+                    if (used) v = Math.Max(0, 100 - v);
                     int lvl = v <= 10 ? 2 : v <= 25 ? 1 : 0;
                     list.Add(new HealthItem($"drive-{(life ? "life" : "spare")}:{hw.Name}", "Storage",
                         $"{hw.Name} {(life ? "life left" : "spare capacity")}", $"{v:0}%", lvl,
@@ -360,9 +435,16 @@ public sealed class Sensors : IDisposable
             }
         }
 
+        // What this PC is made of. Left out of the log line below: it never changes.
+        var parts = new List<HealthItem>();
+        if (Cpu != null) parts.Add(new HealthItem("hw-cpu", "This PC", "Processor", $"{Cpu.Name} · {Cpu.Describe()}", 0, ""));
+        if (Gpu != null) parts.Add(new HealthItem("hw-gpu", "This PC", "Graphics card", $"{Gpu.Name} · {Gpu.Describe()}", 0, ""));
+        parts.AddRange(_board);
+
         if (list.Count > 0 && _polls % 60 == 0)
             Log.Write("health: " + string.Join(" | ", list.Select(i => $"{i.Name}={i.Value}")));
-        return list;
+        parts.AddRange(list);
+        return parts;
     }
 
     // Spotify puts the current track in its window title while it plays.
@@ -427,21 +509,15 @@ public sealed class Sensors : IDisposable
         double bestPct = 0;
         int bestPid = 0;
 
-        foreach (var p in Process.GetProcesses())
+        foreach (var p in Processes.All())
         {
-            try
+            if (p.Pid == game || p.Pid == Environment.ProcessId || IgnoredHogs.Contains(p.Name)) continue;
+            cur[p.Pid] = p.Cpu;
+            if (_prevCpu.TryGetValue(p.Pid, out var before) && elapsedMs > 500 && elapsedMs < 20_000)
             {
-                if (p.Id == game || p.Id == Environment.ProcessId || IgnoredHogs.Contains(p.ProcessName)) continue;
-                TimeSpan t = p.TotalProcessorTime;
-                cur[p.Id] = t;
-                if (_prevCpu.TryGetValue(p.Id, out var before) && elapsedMs > 500 && elapsedMs < 20_000)
-                {
-                    double pct = (t - before).TotalMilliseconds / (elapsedMs * Environment.ProcessorCount) * 100;
-                    if (pct > bestPct) { bestPct = pct; best = p.ProcessName; bestPid = p.Id; }
-                }
+                double pct = (p.Cpu - before).TotalMilliseconds / (elapsedMs * Environment.ProcessorCount) * 100;
+                if (pct > bestPct) { bestPct = pct; best = p.Name; bestPid = p.Pid; }
             }
-            catch { /* protected process */ }
-            finally { p.Dispose(); }
         }
 
         _prevCpu = cur;

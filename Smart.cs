@@ -38,6 +38,10 @@ public sealed class SessionRecord
     public int Loads { get; set; }
     public int Cutscenes { get; set; }
     public int Freezes { get; set; }
+
+    public bool CutShort { get; set; }            // the PC or NotchHUD stopped before the game did
+    public string Cpu { get; set; } = "";         // parts it ran on; "" in records from before 1.7
+    public string Gpu { get; set; } = "";
 }
 
 /// <summary>What is normal for one game on this PC, learned from earlier sessions.</summary>
@@ -49,28 +53,91 @@ public sealed record Baseline(int Sessions, float Avg, float Low1, float MaxCpu,
 static class History
 {
     static string FilePath => Path.Combine(Log.Folder, "history.json");
+    static string UnfinishedPath => Path.Combine(Log.Folder, "session.json");
     static List<SessionRecord>? _cache;
 
     public static List<SessionRecord> All()
     {
         if (_cache != null) return _cache;
-        try
+        _cache = SafeFile.Read<List<SessionRecord>>(FilePath) ?? new List<SessionRecord>();
+        _cache.RemoveAll(r => r == null);
+        // The smoothness formula changed in 1.7. Everything it needs is stored, so older
+        // sessions are scored again and stay comparable with new ones.
+        foreach (var r in _cache) Rescore(r);
+        return _cache;
+    }
+
+    static void Rescore(SessionRecord r)
+    {
+        int score = Math.Max(0, Advisor.ScoreOf(r.Avg, r.Low1, r.Seconds > 0 ? r.Stutters / (r.Seconds / 60f) : 0));
+        if (score == r.Smoothness) return;
+        string before = Advisor.Quality(r.Smoothness), after = Advisor.Quality(score);
+        r.Smoothness = score;
+        if (r.Note.StartsWith(before + " ", StringComparison.Ordinal)) r.Note = after + r.Note[before.Length..];
+    }
+
+    // ------------------------------------------------ parts of the PC
+
+    /// <summary>The parts sessions are recorded on now. Set once the sensors have recognised them.</summary>
+    public static volatile string CpuNow = "", GpuNow = "";
+
+    /// <summary>Ran on the parts in the PC now, as far as is known, so its frame rates can be compared.</summary>
+    static bool SamePc(SessionRecord r) =>
+        (r.Gpu.Length == 0 || GpuNow.Length == 0 || r.Gpu == GpuNow) && (r.Cpu.Length == 0 || CpuNow.Length == 0 || r.Cpu == CpuNow);
+
+    /// <summary>Marks sessions that do not say what they ran on with the parts that were in the PC until now.</summary>
+    public static void StampHardware(string cpu, string gpu)
+    {
+        foreach (var r in All())
         {
-            if (File.Exists(FilePath))
-                _cache = JsonSerializer.Deserialize<List<SessionRecord>>(File.ReadAllText(FilePath));
+            if (r.Cpu.Length == 0) r.Cpu = cpu;
+            if (r.Gpu.Length == 0) r.Gpu = gpu;
         }
-        catch (Exception ex) { Log.Write("History load failed: " + ex.Message); }
-        return _cache ??= new List<SessionRecord>();
+        Save();
+    }
+
+    // ------------------------------------------------ a session that never ended
+
+    /// <summary>Keeps the running session on disk, so a crash or power cut does not lose it.</summary>
+    public static void SaveUnfinished(SessionRecord r)
+    {
+        try { SafeFile.Write(UnfinishedPath, JsonSerializer.Serialize(r)); }
+        catch (Exception ex) { Log.Write("Session save failed: " + ex.Message); }
+    }
+
+    public static void ClearUnfinished()
+    {
+        try { File.Delete(UnfinishedPath); File.Delete(UnfinishedPath + ".bak"); } catch { }
+    }
+
+    /// <summary>Moves a session left over from a crash into the history. Returns it, or null.</summary>
+    public static SessionRecord? RecoverUnfinished()
+    {
+        if (!File.Exists(UnfinishedPath) && !File.Exists(UnfinishedPath + ".bak")) return null;
+        var r = SafeFile.Read<SessionRecord>(UnfinishedPath);
+        if (r == null || r.Seconds < 60 || All().Any(x => x.Start == r.Start && x.Exe == r.Exe)) { ClearUnfinished(); return null; }
+        r.CutShort = true;
+        r.Note = r.Note.TrimEnd('.') + ". Cut short: the PC or NotchHUD stopped while the game was running.";
+        Add(r);
+        ClearUnfinished();
+        return r;
+    }
+
+    public static void Remove(IEnumerable<SessionRecord> records)
+    {
+        var gone = records.ToHashSet();
+        All().RemoveAll(gone.Contains);
+        Save();
     }
 
     /// <summary>The most recent earlier record for the same game and kind.</summary>
     public static SessionRecord? LastFor(string exe, string kind) =>
-        All().LastOrDefault(r => r.Kind == kind && string.Equals(r.Exe, exe, StringComparison.OrdinalIgnoreCase));
+        All().LastOrDefault(r => r.Kind == kind && SamePc(r) && string.Equals(r.Exe, exe, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Median of the last few real sessions of a game.</summary>
     public static Baseline? BaselineFor(string exe)
     {
-        var list = All().Where(r => r.Kind == "session" && r.Seconds >= 120 && r.Avg > 0
+        var list = All().Where(r => r.Kind == "session" && r.Seconds >= 120 && r.Avg > 0 && SamePc(r)
                                     && string.Equals(r.Exe, exe, StringComparison.OrdinalIgnoreCase))
                         .TakeLast(8).ToList();
         if (list.Count == 0) return null;
@@ -84,7 +151,7 @@ static class History
     /// </summary>
     public static Check? Drift(string exe)
     {
-        var list = All().Where(r => r.Kind == "session" && r.Seconds >= 120 && r.Avg > 0
+        var list = All().Where(r => r.Kind == "session" && r.Seconds >= 120 && r.Avg > 0 && SamePc(r)
                                     && string.Equals(r.Exe, exe, StringComparison.OrdinalIgnoreCase)).ToList();
         if (list.Count < 6) return null;
         var recent = list.TakeLast(3).ToList();
@@ -114,11 +181,13 @@ static class History
         var all = All();
         all.Add(r);
         if (all.Count > 1000) all.RemoveRange(0, all.Count - 1000);
-        try
-        {
-            Directory.CreateDirectory(Log.Folder);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
-        }
+        Save();
+    }
+
+    static void Save()
+    {
+        if (Config.ReadOnly) return;
+        try { SafeFile.Write(FilePath, JsonSerializer.Serialize(All(), new JsonSerializerOptions { WriteIndented = true })); }
         catch (Exception ex) { Log.Write("History save failed: " + ex.Message); }
     }
 }
@@ -186,7 +255,8 @@ sealed class Acc
     }
 }
 
-public sealed record Alert(string Key, string Title, string Detail, Color Color);
+/// <param name="Quiet">Goes on the session's timeline but does not pop up: the same thing was shown recently.</param>
+public sealed record Alert(string Key, string Title, string Detail, Color Color, bool Quiet = false);
 
 /// <summary>
 /// The "smart" part: watches the live numbers, works out what is holding the
@@ -210,8 +280,9 @@ sealed class Advisor
     int _freezeSeq = -1, _halved, _hz = -1;
     string _pendingTag = "";
     bool _baselineAlerted;
-    readonly Dictionary<string, long> _lastFired = new();
+    readonly Dictionary<string, (long at, int count)> _lastFired = new();
     readonly Dictionary<string, int> _causes = new();
+    int _heatRising;
     readonly float[] _cpuTrend = new float[64], _vramTrend = new float[64];
 
     public void Reset()
@@ -222,7 +293,7 @@ sealed class Advisor
         Base = null;
         Score = -1;
         _gpuEma = _jitterEma = -1;
-        _vramHigh = _cpuHot = _gpuHot = _drop = _hog = _ramHigh = _lastStutters = _samples = _halved = 0;
+        _vramHigh = _cpuHot = _gpuHot = _drop = _hog = _ramHigh = _lastStutters = _samples = _halved = _heatRising = 0;
         _freezeSeq = _hz = -1;
         _baselineAlerted = false;
         _lastFired.Clear();
@@ -244,19 +315,26 @@ sealed class Advisor
     public static int ScoreOf(float avg, float low1, float stuttersPerMin)
     {
         if (avg <= 0 || low1 <= 0) return -1;
-        float pacing = Math.Clamp((low1 / avg - 0.3f) / 0.55f, 0f, 1f) * 100f;
-        return (int)Math.Clamp(pacing - Math.Min(30f, 5f * stuttersPerMin), 0f, 100f);
+        // Half is how even the pacing is (1% low against the average), half how low the lows
+        // really go: dipping to 90 FPS is far less visible than dipping to 30. Stutters then
+        // take off up to 30 points, the first few per minute counting the most.
+        float even = Math.Clamp((low1 / avg - 0.15f) / 0.65f, 0f, 1f);
+        float floor = Math.Clamp((low1 - 20f) / 70f, 0f, 1f);
+        float penalty = 30f * (1f - MathF.Exp(-Math.Max(0, stuttersPerMin) / 8f));
+        return (int)Math.Clamp(even * 50f + floor * 50f - penalty, 0f, 100f);
     }
+
+    public static string Quality(int score) => score >= 80 ? "Smooth" : score >= 55 ? "Mostly smooth" : "Rough";
 
     public static int ScoreOf(Hist h) =>
         ScoreOf(h.AvgFps, h.LowFps(0.01), h.Seconds > 0 ? (float)(h.Stutters / (h.Seconds / 60.0)) : 0);
 
     /// <summary>Change per second over the last half minute.</summary>
-    float Slope(float[] ring)
+    float Slope(float[] ring, int seconds = 30)
     {
         if (_samples < 31) return 0;
-        float now = ring[(_samples - 1) & 63], then = ring[(_samples - 31) & 63];
-        return float.IsNaN(now) || float.IsNaN(then) ? 0 : (now - then) / 30f;
+        float now = ring[(_samples - 1) & 63], then = ring[(_samples - 1 - seconds) & 63];
+        return float.IsNaN(now) || float.IsNaN(then) ? 0 : (now - then) / seconds;
     }
 
     /// <summary>Call once a second while the game is in the foreground.</summary>
@@ -311,8 +389,9 @@ sealed class Advisor
         }
 
         _vramHigh = vramPct >= 95 ? _vramHigh + 1 : 0;
-        _cpuHot = cpuT >= 90 ? _cpuHot + 1 : 0;
-        _gpuHot = gpuT >= 85 ? _gpuHot + 1 : 0;
+        float cpuHotAt = m.CpuHotAt, gpuHotAt = m.GpuHotAt; // from the limits of the parts in this PC
+        _cpuHot = cpuT >= cpuHotAt ? _cpuHot + 1 : 0;
+        _gpuHot = gpuT >= gpuHotAt ? _gpuHot + 1 : 0;
         _ramHigh = m.RamPct >= 93 ? _ramHigh + 1 : 0;
         // A steady low frame rate with an idle GPU is a menu or a frame cap, not a drop.
         bool deliberate = scene || steady && _gpuEma < 88;
@@ -321,7 +400,11 @@ sealed class Advisor
 
         // Predictions from the last half minute.
         float cpuSlope = Slope(_cpuTrend), vramSlope = Slope(_vramTrend);
-        float heatEta = cpuSlope > 0.05f && cpuT >= 76 && cpuT < 90 ? (90 - cpuT) / cpuSlope : float.NaN;
+        // A chip under a new load heats up fast, then levels off. Only a climb that is still
+        // going at the same rate, and has been for a while, is heading for the limit.
+        bool climbing = cpuSlope > 0.05f && Slope(_cpuTrend, 10) >= cpuSlope * 0.8f && cpuT >= cpuHotAt - 10 && cpuT < cpuHotAt;
+        _heatRising = climbing ? _heatRising + 1 : 0;
+        float heatEta = _heatRising >= 10 ? (cpuHotAt - cpuT) / cpuSlope : float.NaN;
         float vramEta = vramSlope > 2f && vramPct >= 80 && vramPct < 95
             ? (m.VramTotalMB * 0.97f - m.VramUsedMB) / vramSlope : float.NaN;
 
@@ -347,7 +430,9 @@ sealed class Advisor
                 : m.RamPct >= 90 ? " · system memory is nearly full"
                 : m.HogPct >= 8 ? $" · {m.HogName} was busy"
                 : "";
-            return new Alert("freeze", "Game froze", $"{st.LastFreezeMs / 1000:0.0} s without a new frame{why}", Theme.Hot);
+            // Every freeze goes on the timeline; short ones that keep coming stop popping up each time.
+            bool show = Ready("freeze", 60) || st.LastFreezeMs >= 2000;
+            return new Alert("freeze", "Game froze", $"{st.LastFreezeMs / 1000:0.0} s without a new frame{why}", Theme.Hot, Quiet: !show);
         }
 
         if (sessionAgeMs < 20_000) return null; // let the game finish loading first
@@ -356,7 +441,7 @@ sealed class Advisor
         if (scene)
         {
             if (_cpuHot >= 5 && Ready("cputemp", 180))
-                return new Alert("cputemp", "CPU running hot", $"{cpuT:0}° · the limit is 95°", Theme.Hot);
+                return new Alert("cputemp", "CPU running hot", $"{cpuT:0}° · the limit is {m.CpuLimit:0}°", Theme.Hot);
             if (_gpuHot >= 5 && Ready("gputemp", 180))
                 return new Alert("gputemp", "GPU running hot", $"{gpuT:0}° · check fans and airflow", Theme.Hot);
             return null;
@@ -373,11 +458,11 @@ sealed class Advisor
             return new Alert("vram", "Video memory full",
                 $"{m.VramUsedMB / 1024:0.0} / {m.VramTotalMB / 1024:0.0} GB · lower texture quality", Theme.Hot);
         if (_cpuHot >= 5 && Ready("cputemp", 180))
-            return new Alert("cputemp", "CPU running hot", $"{cpuT:0}° · the limit is 95°", Theme.Hot);
+            return new Alert("cputemp", "CPU running hot", $"{cpuT:0}° · the limit is {m.CpuLimit:0}°", Theme.Hot);
         if (_gpuHot >= 5 && Ready("gputemp", 180))
             return new Alert("gputemp", "GPU running hot", $"{gpuT:0}° · check fans and airflow", Theme.Hot);
         if (heatEta < 120 && Ready("heatsoon", 300))
-            return new Alert("heatsoon", "CPU heating up", $"{cpuT:0}° now · 90° in about {Math.Max(1, heatEta / 60):0} min", Theme.Warn);
+            return new Alert("heatsoon", "CPU heating up", $"{cpuT:0}° now · {cpuHotAt:0}° in about {Math.Max(1, heatEta / 60):0} min", Theme.Warn);
         if (vramEta < 90 && Ready("vramsoon", 300))
             return new Alert("vramsoon", "Video memory filling up", $"full in about {Math.Max(10, vramEta):0} s at this rate", Theme.Warn);
         if (st.Stutters10s >= 3 && st.Stutters10s <= 14 && Ready("stutter", 90))
@@ -409,8 +494,10 @@ sealed class Advisor
     bool Ready(string key, int cooldownSec)
     {
         long now = Environment.TickCount64;
-        if (_lastFired.TryGetValue(key, out long last) && now - last < cooldownSec * 1000L) return false;
-        _lastFired[key] = now;
+        // Each repeat in a session waits twice as long as the one before, up to half an hour.
+        var (last, count) = _lastFired.GetValueOrDefault(key);
+        if (count > 0 && now - last < Math.Min(Math.Max(1800L, cooldownSec), (long)cooldownSec << Math.Min(count - 1, 10)) * 1000L) return false;
+        _lastFired[key] = (now, count + 1);
         return true;
     }
 
@@ -450,11 +537,11 @@ sealed class Advisor
             Insights.Add($"Video memory is full ({m.VramUsedMB / 1024:0.0}/{m.VramTotalMB / 1024:0.0} GB). Lower texture quality to stop hitching.");
         else if (vramEta < 180)
             Insights.Add($"Video memory is filling up and will be full in about {Math.Max(10, vramEta):0} s at this rate.");
-        if (m.CpuTemp >= 88)
-            Insights.Add($"CPU at {m.CpuTemp:0}° is close to its 95° limit. Check the cooler and case airflow.");
+        if (m.CpuTemp >= m.CpuHotAt - 2)
+            Insights.Add($"CPU at {m.CpuTemp:0}° is close to its {m.CpuLimit:0}° limit. Check the cooler and case airflow.");
         else if (heatEta < 180)
-            Insights.Add($"CPU is heating up: about {Math.Max(1, heatEta / 60):0} min to 90° at this rate.");
-        if (m.GpuTemp >= 84)
+            Insights.Add($"CPU is heating up: about {Math.Max(1, heatEta / 60):0} min to {m.CpuHotAt:0}° at this rate.");
+        if (m.GpuTemp >= m.GpuHotAt - 1)
             Insights.Add($"GPU at {m.GpuTemp:0}° is running hot. Check its fans and case airflow.");
 
         if (!float.IsNaN(vsUsual) && Math.Abs(vsUsual) >= 8 && Base != null)
@@ -489,7 +576,7 @@ sealed class Advisor
     /// <summary>One sentence that sums a finished session up.</summary>
     public static string Debrief(SessionRecord r, Baseline? usual)
     {
-        string quality = r.Smoothness >= 80 ? "Smooth" : r.Smoothness >= 55 ? "Mostly smooth" : "Rough";
+        string quality = Quality(r.Smoothness);
         string text = $"{quality} {(r.Kind == "benchmark" ? "run" : "session")} at {r.Avg:0} FPS";
         if (usual != null && usual.Avg > 0 && r.Kind == "session")
         {
@@ -526,6 +613,9 @@ static class SessionReport
     public static List<(string text, int level)> Explain(SessionRecord r)
     {
         var why = new List<(string, int)>();
+
+        if (r.CutShort)
+            why.Add(("This session was cut short: the PC or NotchHUD stopped while the game was running. The numbers cover it up to the last minute before that.", 2));
 
         // Compared with earlier sessions of the same game.
         var before = History.All().Where(x => x.Kind == "session" && x.Seconds >= 120 && x.Avg > 0 && x.Start < r.Start
@@ -672,16 +762,9 @@ static class Preflight
         try
         {
             var byName = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-            foreach (var p in Process.GetProcesses())
-            {
-                try
-                {
-                    if (p.Id != gamePid && !Ignored.Contains(p.ProcessName))
-                        byName[p.ProcessName] = byName.GetValueOrDefault(p.ProcessName) + p.WorkingSet64;
-                }
-                catch { }
-                finally { p.Dispose(); }
-            }
+            foreach (var p in Processes.All())
+                if (p.Pid != gamePid && !Ignored.Contains(p.Name))
+                    byName[p.Name] = byName.GetValueOrDefault(p.Name) + p.WorkingSet;
             if (byName.Count > 0)
             {
                 var top = byName.MaxBy(kv => kv.Value);
@@ -695,7 +778,7 @@ static class Preflight
 
         float cpu = m.CpuTemp, gpu = m.GpuTemp;
         if (!float.IsNaN(cpu))
-            list.Add(cpu >= 80
+            list.Add(cpu >= m.CpuHotAt - 10
                 ? new Check(false, $"CPU is already at {cpu:0}° before the game has warmed up")
                 : new Check(true, float.IsNaN(gpu) ? $"Temperatures normal (CPU {cpu:0}°)" : $"Temperatures normal (CPU {cpu:0}°, GPU {gpu:0}°)"));
 

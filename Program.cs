@@ -59,6 +59,7 @@ static class Log
         try
         {
             Directory.CreateDirectory(Dir);
+            KeepOld(); // what led to a crash or restart is in the previous run's log
             System.IO.File.WriteAllText(File, $"{DateTime.Now:u} NotchHUD started{Environment.NewLine}");
         }
         catch { }
@@ -68,9 +69,59 @@ static class Log
     {
         try
         {
-            lock (Gate) System.IO.File.AppendAllText(File, $"{DateTime.Now:HH:mm:ss} {line}{Environment.NewLine}");
+            lock (Gate)
+            {
+                string text = $"{DateTime.Now:HH:mm:ss} {line}{Environment.NewLine}";
+                System.IO.File.AppendAllText(File, text);
+                if ((_written += text.Length) > MaxChars) { _written = 0; KeepOld(); }
+            }
         }
         catch { }
+    }
+
+    const long MaxChars = 2_000_000;
+    static long _written;
+
+    static void KeepOld()
+    {
+        if (System.IO.File.Exists(File)) System.IO.File.Move(File, Path.Combine(Dir, "log.old.txt"), overwrite: true);
+    }
+}
+
+/// <summary>Saves and loads files so that a crash or power cut half-way through a save never loses them.</summary>
+static class SafeFile
+{
+    /// <summary>Writes a new file next to the old one, then swaps them. The old one stays as ".bak".</summary>
+    public static void Write(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string tmp = path + ".tmp";
+        using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write))
+        {
+            f.Write(System.Text.Encoding.UTF8.GetBytes(text));
+            f.Flush(flushToDisk: true);
+        }
+        if (File.Exists(path)) File.Replace(tmp, path, path + ".bak", ignoreMetadataErrors: true);
+        else File.Move(tmp, path);
+    }
+
+    /// <summary>Reads JSON; if the file is damaged, keeps it as ".damaged" and falls back to the ".bak" copy.</summary>
+    public static T? Read<T>(string path) where T : class
+    {
+        foreach (string p in new[] { path, path + ".bak" })
+        {
+            if (!File.Exists(p)) continue;
+            string text;
+            try { text = File.ReadAllText(p); }
+            catch (Exception ex) { Log.Write($"cannot read {Path.GetFileName(p)}: {ex.Message}"); continue; }
+            try { if (JsonSerializer.Deserialize<T>(text) is { } value) return value; }
+            catch (JsonException ex)
+            {
+                Log.Write($"{Path.GetFileName(p)} is damaged: {ex.Message}");
+                if (!Config.ReadOnly) try { File.Copy(p, path + ".damaged", overwrite: true); } catch { }
+            }
+        }
+        return null;
     }
 }
 
@@ -117,17 +168,17 @@ sealed class Config
 
     public int AlertTime { get; set; } = 100;        // how long alerts stay up, percent of normal
     public int MotionFps { get; set; } = 20;         // redraw rate of living themes once the notch has settled
+    public Dictionary<string, string> Hotkeys { get; set; } = new(); // command id -> keys, only the ones changed; "" = none
+
+    // Parts seen at the last start, to notice a new processor or graphics card.
+    public string LastCpu { get; set; } = "";
+    public string LastGpu { get; set; } = "";
 
     static string FilePath => Path.Combine(Log.Folder, "config.json");
 
     public static Config Load()
     {
-        Config c;
-        try
-        {
-            c = File.Exists(FilePath) ? JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config() : new Config();
-        }
-        catch { c = new Config(); }
+        var c = SafeFile.Read<Config>(FilePath) ?? new Config();
         c.Upgrade();
         return c;
     }
@@ -144,6 +195,7 @@ sealed class Config
                 foreach (var slot in Layout.Idle.Where(x => x.Id == "music")) slot.On = false;
         }
         Layout = Layout.Normalized();
+        Hotkeys ??= new();
         Profiles.RemoveAll(p => p == null || string.IsNullOrWhiteSpace(p.Name));
         foreach (var p in Profiles) p.Layout = (p.Layout ?? new LayoutSet()).Normalized();
         if (Profiles.Count == 0) Profiles.Add(Profile.From(this, "Default"));
@@ -159,15 +211,20 @@ sealed class Config
     /// <summary>Set by the preview tool so it never writes the real config.</summary>
     public static bool ReadOnly;
 
-    public void Save()
+    bool _unsaved;
+
+    /// <summary>
+    /// Marks the settings as changed. <see cref="Flush"/> writes them within a
+    /// second, so dragging a slider saves once instead of at every step.
+    /// </summary>
+    public void Save() => _unsaved = true;
+
+    public void Flush()
     {
-        if (ReadOnly) return;
-        try
-        {
-            Directory.CreateDirectory(Log.Folder);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this));
-        }
-        catch { }
+        if (!_unsaved || ReadOnly) return;
+        _unsaved = false;
+        try { SafeFile.Write(FilePath, JsonSerializer.Serialize(this)); }
+        catch (Exception ex) { Log.Write("Settings save failed: " + ex.Message); }
     }
 }
 

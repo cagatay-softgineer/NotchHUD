@@ -42,7 +42,7 @@ It works with any game and doesn't inject anything into game processes. Frame ti
 ### FPS and frame pacing
 - Live FPS with average, **1% low** and **0.1% low** over a rolling window.
 - Frame-time graph: each spike is a stutter you felt.
-- **Smoothness score** (0–100), based on how even the frame pacing is rather than how high the FPS is.
+- **Smoothness score** (0–100): half how even the frame pacing is, half how far the 1% low really drops, minus up to 30 points for stutters. The average FPS alone does not raise it.
 - **Bottleneck verdict**: GPU-bound, CPU-bound or capped. It is worked out from GPU load, per-thread CPU load and frame times.
 - **Periodic stutter detection** finds hitches that repeat on a timer, a sign of background polling, and reports the interval.
 - **V-Sync halving detection** warns when FPS is locked at exactly half the refresh rate.
@@ -64,6 +64,12 @@ Cutscenes, loading screens and menus are not counted as FPS drops:
 | **Freeze** | A short full stop followed straight away by normal gameplay |
 
 Time spent in each scene is listed separately in the session report.
+
+### Knows your hardware
+- Recognises the processor and graphics card, from Ryzen 1000 and Core 6th gen to Ryzen 9000, Ryzen AI, Core Ultra, GeForce RTX 50, Radeon RX 9000 and Arc B, and shows generation, year and temperature limit in *Hardware health* and the sanity check.
+- **Heat warnings use the real limit of your part**: a Ryzen 7 7800X3D (89°) is called hot earlier than a Ryzen 7 9800X3D (95°). The limit comes from the processor or graphics driver when it reports one, then from the list in `hardware.json`, then from a safe default.
+- **New parts without a new version**: `hardware.json` is refreshed from this repository once a day (off together with the update check).
+- **Notices an upgrade**: after a new processor or graphics card, "your usual FPS" starts afresh, and the History chart marks the change.
 
 ### Hardware health
 - **Thermal and power throttling** for CPU and GPU. It is detected when clocks drop under load at a high temperature or at the power limit.
@@ -115,6 +121,8 @@ A live window that lists the busiest programs by **CPU, GPU, memory and disk**. 
 - Every session longer than a minute is saved. Each record includes average FPS, lows, stutters, throttling, ping, time spent in each scene, and a timeline.
 - **Session report**: the numbers, a ranked "what happened and why", and a timeline of events (throttling, freezes, alerts, Windows errors).
 - Compare a session against your usual performance in the same game.
+- **History window**: hours played per game, or one game's average and 1% low session by session. Pick two rows to compare them side by side. Export to CSV, or delete records.
+- **Nothing lost in a crash**: the running session is saved every minute and recovered at the next start, marked as cut short.
 
 ### Auto-optimizer
 While a game is in front, NotchHUD raises its CPU priority. It also puts browsers, launchers and similar background programs into Windows **efficiency mode**. Nothing is closed or suspended, and everything is put back when the game loses focus or closes.
@@ -169,6 +177,8 @@ Alerts drop out of the notch with a coloured glow and go away on their own. They
 | **Ctrl+Alt+F10** | Start / stop a benchmark |
 | **Ctrl+Alt+F11** | Details panel |
 
+Change or remove any of them under **Settings → Advanced**: click a box and press the new keys. It also tells you when another program already holds a shortcut.
+
 From the tray icon menu you can also open:
 - *What is happening now*
 - *Hardware health*
@@ -197,10 +207,10 @@ Pick a place and tick the readings you want, then use the arrows to put them in 
 
 | Place | Readings you can show |
 |---|---|
-| **Game notch** | Game icon, frame-time graph, FPS, average, 1% and 0.1% lows, frame time, smoothness ring, stutters, CPU and GPU temperature, CPU, GPU, VRAM and RAM meters, ping, clock, session time, status chip |
-| **Desktop notch** | Clock, date, CPU and GPU temperature, CPU, GPU and RAM meters, ping, throttling chip, Spotify track |
+| **Game notch** | Game icon, frame-time graph, FPS, average, 1% and 0.1% lows, frame time, smoothness ring, stutters, CPU and GPU temperature, CPU, GPU, VRAM and RAM meters, ping, clock, session time, status chip, total power, GPU hot spot, GPU fan, network traffic, battery |
+| **Desktop notch** | Clock, date, CPU and GPU temperature, CPU, GPU and RAM meters, ping, throttling chip, Spotify track, network traffic, battery |
 | **Wide bar: game side** | Game icon and name, FPS, average, lows, frame time, graph, smoothness ring, stutters, status chip |
-| **Wide bar: system side** | Throttling chip, CPU and GPU load with temperature, their clocks and power, VRAM, RAM, ping |
+| **Wide bar: system side** | Throttling chip, CPU and GPU load with temperature, their clocks and power, VRAM, RAM, ping, GPU hot spot, GPU fan, network traffic, battery |
 
 ### Profiles
 
@@ -216,7 +226,7 @@ Settings from earlier versions become a profile called *Default*.
 
 Scripts and other programs can control NotchHUD through files in `%LOCALAPPDATA%\NotchHUD`.
 
-**`command.txt`** holds one word. NotchHUD reads it and deletes it within a second.
+**`command.txt`** holds one word. NotchHUD reads it and deletes it within a second. A word it does not know is written to the log and ignored.
 
 | Command | Effect |
 |---|---|
@@ -246,7 +256,7 @@ Add-Content "$env:LOCALAPPDATA\NotchHUD\notify.txt" "ok|Render finished|scene.bl
 
 NotchHUD checks this repository's [latest release](../../releases/latest) 30 seconds after it starts and then every 6 hours. When a newer version is out, it tells you on the notch, but not while you are in a game.
 
-To install the update, choose **Install update** in the tray menu. NotchHUD closes, puts the new version in place and starts again. It downloads the same kind of package you installed: an installed copy runs the new setup silently, the portable exe replaces itself, and the zip version copies the new files over its folder. Settings and history are kept. You can also check at any time with **Check for updates**, or turn automatic checks off in Settings.
+To install the update, choose **Install update** in the tray menu. NotchHUD closes, puts the new version in place and starts again. The download is checked against the SHA-256 checksum GitHub publishes for it before anything runs. It downloads the same kind of package you installed: an installed copy runs the new setup silently, the portable exe replaces itself, and the zip version copies the new files over its folder. Settings and history are kept. You can also check at any time with **Check for updates**, or turn automatic checks off in Settings.
 
 ## Install
 
@@ -297,8 +307,14 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 | `Optimizer.cs` | Efficiency mode for background programs |
 | `Settings.cs` | The Settings window |
 | `Layout.cs` | Layout modules, profiles and game profiles |
-| `Dialogs.cs` | History, Hardware health and Report windows |
-| `Program.cs` | Entry point, config |
+| `Dialogs.cs` | Hardware health and Report windows |
+| `HistoryForm.cs` | History window, its charts, comparison and CSV export |
+| `Hardware.cs`, `hardware.json` | Recognises processors and graphics cards; the list of generations and temperature limits. Raise `updated` when you add a part |
+| `KmtGpu.cs` | Graphics readings and limits straight from Windows |
+| `Hotkeys.cs` | Global shortcuts |
+| `Canvas.cs` | The memory the overlay is drawn into |
+| `Processes.cs` | Fast list of running programs |
+| `Program.cs` | Entry point, config, safe file writing |
 | `Themes.cs` | Theme definitions: palette, shape, edge, texture, fonts and part styles |
 | `Preview.cs` | `NotchHUD.exe --preview <folder>` renders every theme to PNG (developer aid) |
 | `Update.cs` | Update check and installer for all three install kinds |
@@ -308,7 +324,7 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 
 ## Data and privacy
 
-Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json` and `log.txt`). The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, and the update check, which reads this repository's latest release from the GitHub API (it can be turned off in Settings).
+Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `hardware.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, and the update check, which reads this repository's latest release and `hardware.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent.
 
 ## Troubleshooting
 
@@ -316,7 +332,7 @@ Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPD
 - **No CPU temperature** (shows "–" or 0): the PawnIO driver is missing. Run the installer again and keep *Install the PawnIO sensor driver* ticked, or run `winget install namazso.PawnIO`, then restart NotchHUD.
 - **Missing temperatures**: some motherboards and laptops don't expose their sensors. NotchHUD shows "–" for those.
 - **Wrong drive temperature**: NotchHUD uses the drive's *Composite* reading, the same one Samsung Magician and CrystalDiskInfo show. If it still differs, open an issue with your drive model.
-- **Hotkeys do nothing**: another program may already be using them.
+- **Hotkeys do nothing**: another program may already be using them. **Settings → Advanced** shows which; pick other keys there.
 
 ## License
 

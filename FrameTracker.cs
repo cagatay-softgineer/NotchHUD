@@ -103,11 +103,14 @@ public sealed class FrameTracker : IDisposable
     const int DxgKrnlPresent = 184;
     const ulong DxgKrnlPresentKeyword = 0x8000000;
 
-    const int Cap = 1 << 15;                // frames kept per process
+    // Frames kept per process: a few seconds for anything that happens to draw,
+    // the whole statistics window once a session measures it.
+    const int SmallCap = 1 << 11, FullCap = 1 << 15;
     public const double WindowMs = 120_000; // rolling stats window
 
     sealed class Proc
     {
+        public int Cap = SmallCap;
         public double[]? Ts;
         public float[]? Ft;
         public long Count;
@@ -135,9 +138,29 @@ public sealed class FrameTracker : IDisposable
         public int RawStreak, Grace, FreezeSeq;
         public double PhaseStartTs, PhaseFps, BaseFps, GapMs, GapStartTs;
         public float LastFreezeMs;
+
+        /// <summary>Makes room for the full window, keeping the frames already there in place.</summary>
+        public void Grow()
+        {
+            if (Cap == FullCap) return;
+            if (Ts != null)
+            {
+                var ts = new double[FullCap];
+                var ft = new float[FullCap];
+                var ph = new byte[FullCap];
+                for (long k = Math.Max(0, Count - Cap); k < Count; k++)
+                {
+                    int from = (int)(k & (Cap - 1)), to = (int)(k & (FullCap - 1));
+                    ts[to] = Ts[from]; ft[to] = Ft![from]; ph[to] = Ph![from];
+                }
+                (Ts, Ft, Ph) = (ts, ft, ph);
+            }
+            Cap = FullCap;
+        }
     }
 
-    public readonly record struct Frame(float Ft, int Stutters, int Idx, double Ts);
+    /// <param name="Idx">Running number of the frame in its process (its ring slot is Idx modulo the ring size).</param>
+    public readonly record struct Frame(float Ft, int Stutters, long Idx, double Ts);
 
     /// <summary>Latest GPU load, fed in from the sensors; helps tell a cutscene or menu from a heavy scene.</summary>
     public volatile float GpuLoadHint = float.NaN;
@@ -173,9 +196,9 @@ public sealed class FrameTracker : IDisposable
             { IsBackground = true, Name = "etw", Priority = ThreadPriority.BelowNormal };
             _thread.Start();
 
-            // Windows delivers real-time events about once a second; flushing
-            // four times a second keeps the readout live.
-            _flush = new System.Threading.Timer(_ => FlushSession(), null, 1000, 250);
+            // Windows holds real-time events back until a buffer fills; flushing
+            // keeps the readout live. See Live for how often.
+            _flush = new System.Threading.Timer(_ => FlushSession(), null, 1000, 1000);
         }
         catch (Exception ex)
         {
@@ -244,10 +267,10 @@ public sealed class FrameTracker : IDisposable
             if (hadLast && delta > 0 && delta <= 1000 && tick >= p.MuteUntil)
             {
                 float ft = (float)delta;
-                p.Ts ??= new double[Cap];
-                p.Ft ??= new float[Cap];
-                p.Ph ??= new byte[Cap];
-                int i = (int)(p.Count & (Cap - 1));
+                p.Ts ??= new double[p.Cap];
+                p.Ft ??= new float[p.Cap];
+                p.Ph ??= new byte[p.Cap];
+                int i = (int)(p.Count & (p.Cap - 1));
                 p.Ts[i] = ts;
                 p.Ft[i] = ft;
                 p.Ph[i] = 0;
@@ -273,7 +296,7 @@ public sealed class FrameTracker : IDisposable
                 }
 
                 // Frames reach the statistics through the classification windows.
-                p.Cur.Add(new Frame(ft, stutters, i, ts));
+                p.Cur.Add(new Frame(ft, stutters, p.Count - 1, ts));
                 if (p.WinStartTs <= 0) p.WinStartTs = ts;
                 if (ts - p.WinStartTs >= 500) Classify(p, ts);
             }
@@ -421,7 +444,7 @@ public sealed class FrameTracker : IDisposable
 
     static void Drop(Proc p, List<Frame> frames, byte code)
     {
-        if (p.Ph != null) foreach (var f in frames) p.Ph[f.Idx] = code;
+        if (p.Ph != null) foreach (var f in frames) p.Ph[(int)(f.Idx & (p.Cap - 1))] = code;
         frames.Clear();
     }
 
@@ -450,6 +473,7 @@ public sealed class FrameTracker : IDisposable
         lock (_gate)
         {
             if (!_procs.TryGetValue(pid, out var p)) { p = new Proc(); _procs[pid] = p; }
+            p.Grow();
             p.Session = new Hist();
             p.Bench = null;
             p.Pinned = true;
@@ -525,10 +549,10 @@ public sealed class FrameTracker : IDisposable
 
             double last = p.LastTs;
             double from = full ? Math.Max(last - WindowMs, p.ResetTs) : Math.Max(last - 1000, p.ResetTs);
-            long avail = Math.Min(p.Count, Cap);
+            long avail = Math.Min(p.Count, p.Cap);
             for (long k = 0; k < avail && n < scratch.Length; k++)
             {
-                int i = (int)((p.Count - 1 - k) & (Cap - 1));
+                int i = (int)((p.Count - 1 - k) & (p.Cap - 1));
                 double ts = p.Ts[i];
                 if (ts <= from) break;
                 float ft = p.Ft[i];
@@ -589,9 +613,9 @@ public sealed class FrameTracker : IDisposable
         lock (_gate)
         {
             if (!_procs.TryGetValue(pid, out var p) || p.Ft == null) return 0;
-            int n = (int)Math.Min(Math.Min(p.Count, Cap), Math.Min(max, dst.Length));
+            int n = (int)Math.Min(Math.Min(p.Count, p.Cap), Math.Min(max, dst.Length));
             for (int k = 0; k < n; k++)
-                dst[k] = p.Ft[(int)((p.Count - n + k) & (Cap - 1))];
+                dst[k] = p.Ft[(int)((p.Count - n + k) & (p.Cap - 1))];
             return n;
         }
     }
@@ -605,6 +629,22 @@ public sealed class FrameTracker : IDisposable
     }
 
     // ---------------------------------------------------------------- flush
+
+    bool _live;
+
+    /// <summary>
+    /// Ask Windows for new frames four times a second while something is being
+    /// measured, once a second while only waiting for a game to start.
+    /// </summary>
+    public bool Live
+    {
+        set
+        {
+            if (_live == value) return;
+            _live = value;
+            try { _flush?.Change(value ? 250 : 1000, value ? 250 : 1000); } catch (ObjectDisposedException) { }
+        }
+    }
 
     const int PropsSize = 120, NameBytes = 1024;
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]

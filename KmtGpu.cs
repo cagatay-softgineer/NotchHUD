@@ -11,6 +11,8 @@ static class KmtGpu
 {
     const int KMTQAITYPE_GETSEGMENTSIZE = 3;
     const int KMTQAITYPE_ADAPTERPERFDATA = 62;
+    const int KMTQAITYPE_ADAPTERPERFDATACAPS = 63;
+    const int KMTQAITYPE_ADAPTERREGISTRYINFO = 8;
 
     [StructLayout(LayoutKind.Sequential)]
     struct AdapterInfo { public uint hAdapter; public uint LuidLow; public int LuidHigh; public uint NumOfSources; public int Precise; }
@@ -39,6 +41,62 @@ static class KmtGpu
     [DllImport("gdi32.dll")] static extern int D3DKMTEnumAdapters2(ref EnumAdapters2 e);
     [DllImport("gdi32.dll")] static extern int D3DKMTQueryAdapterInfo(ref QueryAdapterInfo q);
     [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref CloseAdapter c);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PerfCaps
+    {
+        public uint PhysicalAdapterIndex;
+        public ulong MaxMemoryBandwidth, MaxPCIEBandwidth;
+        public uint MaxFanRPM, TemperatureMax, TemperatureWarning; // tenths of a degree C, 0 when the driver does not say
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct RegistryInfo
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string AdapterString;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string BiosString;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string DacType;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string ChipType;
+    }
+
+    /// <summary>
+    /// The temperature limit the driver itself reports for a card, or NaN. Any
+    /// vendor can fill it in, so it is right for cards released after this program.
+    /// </summary>
+    public static float Limit(string gpuName)
+    {
+        float limit = float.NaN;
+        try
+        {
+            ForEachAdapter(h =>
+            {
+                if (!Query(h, KMTQAITYPE_ADAPTERREGISTRYINFO, out RegistryInfo info)
+                    || !string.Equals(info.AdapterString?.Trim(), gpuName.Trim(), StringComparison.OrdinalIgnoreCase)) return;
+                if (Query(h, KMTQAITYPE_ADAPTERPERFDATACAPS, out PerfCaps caps) && caps.TemperatureMax > 0) limit = caps.TemperatureMax / 10f;
+            });
+        }
+        catch (Exception ex) { Log.Write("graphics limit query failed: " + ex.Message); }
+        return limit;
+    }
+
+    static void ForEachAdapter(Action<uint> use)
+    {
+        var e = new EnumAdapters2();
+        if (D3DKMTEnumAdapters2(ref e) != 0 || e.NumAdapters == 0) return;
+        int size = Marshal.SizeOf<AdapterInfo>();
+        e.pAdapters = Marshal.AllocHGlobal(size * (int)e.NumAdapters);
+        try
+        {
+            if (D3DKMTEnumAdapters2(ref e) != 0) return;
+            for (int i = 0; i < e.NumAdapters; i++)
+            {
+                uint h = Marshal.PtrToStructure<AdapterInfo>(e.pAdapters + i * size).hAdapter;
+                try { use(h); }
+                finally { var c = new CloseAdapter { hAdapter = h }; D3DKMTCloseAdapter(ref c); }
+            }
+        }
+        finally { Marshal.FreeHGlobal(e.pAdapters); }
+    }
 
     static uint _adapter;
     static bool _initialized;

@@ -97,17 +97,9 @@ sealed class Optimizer
         lock (_gate)
         {
             if (gamePid != _session) return 0; // the game already closed; nothing may be calmed after that
-            foreach (var p in Process.GetProcesses())
-            {
-                try
-                {
-                    if (p.Id != gamePid && Background.Contains(p.ProcessName) && !_calmed.ContainsKey(p.Id)
-                        && Apply(p.Id, trim: ramPct >= 75))
-                        changed++;
-                }
-                catch { }
-                finally { p.Dispose(); }
-            }
+            foreach (var p in Processes.All())
+                if (p.Pid != gamePid && Background.Contains(p.Name) && !_calmed.ContainsKey(p.Pid) && Apply(p.Pid, trim: ramPct >= 75))
+                    changed++;
         }
         if (changed > 0) Log.Write($"optimizer: {changed} background processes moved to efficiency mode");
         return changed;

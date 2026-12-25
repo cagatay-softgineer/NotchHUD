@@ -24,6 +24,7 @@ sealed class Updater
     // Set from a worker thread, read on the UI thread.
     public volatile string? LatestTag;     // e.g. "v1.0.2" when newer than Current
     public volatile string? AssetUrl;
+    volatile string? _assetSha;            // SHA-256 GitHub publishes for that file
     public volatile string? ReleaseUrl;
     public volatile string? Notes;
     public volatile string State = "";     // "", "checking", "downloading", "error: …"
@@ -79,13 +80,14 @@ sealed class Updater
                 var root = doc.RootElement;
                 string tag = root.GetProperty("tag_name").GetString() ?? "";
                 var v = ParseTag(tag);
-                string? asset = null;
+                string? asset = null, sha = null;
                 foreach (var a in root.GetProperty("assets").EnumerateArray())
                 {
                     string name = a.GetProperty("name").GetString() ?? "";
                     if (name.EndsWith(AssetSuffix, StringComparison.OrdinalIgnoreCase))
                     {
                         asset = a.GetProperty("browser_download_url").GetString();
+                        if (a.TryGetProperty("digest", out var d) && d.GetString() is { } digest && digest.StartsWith("sha256:")) sha = digest[7..];
                         break;
                     }
                 }
@@ -93,6 +95,7 @@ sealed class Updater
                 {
                     bool fresh = LatestTag != tag;
                     AssetUrl = asset;
+                    _assetSha = sha;
                     ReleaseUrl = root.TryGetProperty("html_url", out var u) ? u.GetString() : null;
                     Notes = root.TryGetProperty("body", out var b) ? b.GetString() : null;
                     LatestTag = tag;
@@ -114,6 +117,31 @@ sealed class Updater
             }
         });
     }
+
+    long _lastList = long.MinValue / 2;
+    volatile bool _newList;
+
+    /// <summary>Fetches the hardware list once a day, so parts released after this version are recognised.</summary>
+    public void RefreshHardwareList()
+    {
+        long now = Environment.TickCount64;
+        if (now - _lastList < 24 * 3600_000L) return;
+        _lastList = now;
+        Task.Run(async () =>
+        {
+            try
+            {
+                string json = await Http.GetStringAsync($"https://raw.githubusercontent.com/{Repo}/main/hardware.json");
+                if (!HardwareList.Accept(json)) return;
+                Log.Write("hardware list updated to " + HardwareList.Current.Updated);
+                _newList = true;
+            }
+            catch (Exception ex) { Log.Write("hardware list check failed: " + ex.Message); }
+        });
+    }
+
+    /// <summary>True once after a newer hardware list arrived.</summary>
+    public bool TakeHardwareList() { if (!_newList) return false; _newList = false; return true; }
 
     /// <summary>True once per newly found version (or per manual check that found one).</summary>
     public bool TakeAnnouncement() { if (!_announce) return false; _announce = false; return true; }
@@ -141,6 +169,14 @@ sealed class Updater
                 await using (var src = await Http.GetStreamAsync(url))
                 await using (var dst = File.Create(download))
                     await src.CopyToAsync(dst);
+
+                // The file is about to run as administrator: it has to be exactly what was published.
+                if (_assetSha is not { } expected) throw new InvalidDataException("GitHub gives no checksum for this download");
+                string actual;
+                await using (var check = File.OpenRead(download))
+                    actual = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(check));
+                if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("the download is damaged or was changed (checksum mismatch)");
 
                 string target = AppContext.BaseDirectory.TrimEnd('\\');
                 string exe = Environment.ProcessPath ?? Path.Combine(target, "NotchHUD.exe");
