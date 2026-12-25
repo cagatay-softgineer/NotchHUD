@@ -2,6 +2,7 @@ using System.Management;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace NotchHUD;
 
@@ -130,6 +131,39 @@ static class Hardware
         var known = list.FirstOrDefault(e => e.Fits(name));
         if (reported is >= 70 and <= 115) return new Part(name, known, reported, source);
         return known is { Limit: > 0 } ? new Part(name, known, known.Limit, "maker's specification") : new Part(name, known, 0, "");
+    }
+
+    /// <summary>Windows build with its update number, such as 26300.1234.</summary>
+    public static readonly string WindowsBuild = ReadBuild();
+
+    static string ReadBuild()
+    {
+        try { return $"{Environment.OSVersion.Version.Build}.{Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "UBR", 0)}"; }
+        catch { return Environment.OSVersion.Version.Build.ToString(); }
+    }
+
+    static (string gpu, string version, long at) _driver;
+
+    /// <summary>Version of the driver of a graphics card, or "". Looked up again after ten minutes: a new one needs no restart.</summary>
+    public static string DriverOf(string gpu)
+    {
+        if (gpu.Length == 0) return "";
+        if (_driver.gpu == gpu && Environment.TickCount64 - _driver.at < 600_000) return _driver.version;
+        string version = "";
+        try
+        {
+            using var cards = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
+            foreach (string sub in cards?.GetSubKeyNames() ?? Array.Empty<string>())
+            {
+                if (!sub.All(char.IsDigit)) continue;
+                using var card = cards!.OpenSubKey(sub);
+                if (card?.GetValue("DriverDesc") is string name && string.Equals(name, gpu, StringComparison.OrdinalIgnoreCase))
+                    version = card.GetValue("DriverVersion") as string ?? "";
+            }
+        }
+        catch { }
+        _driver = (gpu, version, Environment.TickCount64);
+        return version;
     }
 
     /// <summary>Motherboard, BIOS and memory, for the health window. Slow; call from a worker thread.</summary>

@@ -72,6 +72,16 @@ Time spent in each scene is listed separately in the session report.
 - **New parts without a new version**: `hardware.json` is refreshed from this repository once a day (off together with the update check).
 - **Notices an upgrade**: after a new processor or graphics card, "your usual FPS" starts afresh, and the History chart marks the change.
 
+### Learns from your sessions
+After every session NotchHUD goes through your history again and uses what it finds in the next one:
+- **Your normal FPS range for each game**, and for each Minecraft modpack. Recent and long sessions count most. You are warned when a session falls below that range, not at a fixed percentage. NotchHUD checks its own earlier predictions and widens or narrows the range so that about four in five sessions fit.
+- **Which forecasts to believe.** *CPU heating up* and *Video memory filling up* are scored: did it happen? A forecast that has mostly been wrong in a game stops popping up there. It stays on the timeline, is still scored, and returns once it is right again. Alerts about something already happening, such as heat, full memory or a freeze, are never muted.
+- **How much stutter is normal** in a game, so only more than that raises an alert. A graphics card that runs into its power limit in most sessions is treated the same way.
+- **Lasting changes**: FPS, 1% low or peak temperatures that moved for good, since when, and whether the graphics driver, the game or Windows changed at the same time.
+- **Background programs that go with slower sessions**, and games whose FPS sags after a few hours. These need sessions recorded with this version, so they take a while to appear.
+
+A change or a program is only named when shuffling your sessions shows chance would rarely produce it. **What it has learned** in the tray menu lists everything with what it is based on. It all comes from the history on your PC: delete a session there and what it taught goes too. Turn it off under **Settings → Alerts**.
+
 ### Hardware health
 - **Thermal and power throttling** for CPU and GPU. It is detected when clocks drop under load at a high temperature or at the power limit.
 - Temperatures, clocks, power draw, GPU hot spot and fan speeds.
@@ -185,6 +195,7 @@ From the tray icon menu you can also open:
 - *Hardware health*
 - *Sanity check* (drivers, updates, crashes; exports a report)
 - *Last session report*
+- *What it has learned*
 - *Settings*
 - *History* (double-click a session there to open its report)
 - *Check for updates* (changes to *Install update* when a new version is out)
@@ -304,6 +315,7 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 | `Events.cs` | Windows event log watch |
 | `Live.cs` | Network probe, per-process GPU usage, the *What is happening now* window |
 | `Smart.cs` | Advisor, insights, session records and reports |
+| `Learner.cs`, `LearnedForm.cs` | Learns from the history: normal ranges, forecast scores, lasting changes; and the window that shows it |
 | `SanityCheck.cs` | Whole-PC sanity check, its window and report export |
 | `Optimizer.cs` | Efficiency mode for background programs |
 | `Settings.cs` | The Settings window |

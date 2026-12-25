@@ -429,6 +429,7 @@ sealed class SettingsForm : Form
         Check("Windows errors: crashes, disk, driver, hardware faults", C.EventWatch, v => C.EventWatch = v);
         Check("Network lag alerts (ping and packet loss)", C.NetWatch, v => C.NetWatch = v);
         Check("Read alerts out loud", C.Voice, v => C.Voice = v);
+        Check("Learn from earlier sessions: what is normal, which alerts are right", C.Learn, v => C.Learn = v);
         Slider("How long alerts stay", 50, 300, C.AlertTime, v => C.AlertTime = v, v => v == 100 ? "normal" : $"{v / 100.0:0.##}×");
 
         Header("COLOUR THRESHOLDS");

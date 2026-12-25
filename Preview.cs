@@ -133,6 +133,23 @@ sealed partial class NotchWindow
         Shot(history, "history-game");
         using var compare = new CompareForm(records[0], records[^7]);
         Shot(compare, "history-compare");
+
+        // Some habits for the learner to find: a forecast that is mostly wrong, a hotter card, FPS that sags.
+        for (int i = 0; i < records.Count; i++)
+        {
+            var r = records[i];
+            r.Gpu = r.Cpu = "";
+            r.App = "1.8.0";
+            bool slow = i % 3 == 0;
+            r.Busy = slow ? new() { ["browser"] = 600 } : new();
+            if (slow) { r.Avg *= 0.8f; r.Low1 *= 0.75f; }
+            if (r.Game == games[0] && i > 20) r.MaxGpuTemp += 9;
+            r.Forecasts = new() { ["heatsoon"] = new[] { 3, r.Game == games[0] ? 0 : 2 } };
+            r.CurveSec = 300;
+            r.Curve = Enumerable.Range(0, r.Seconds / 300).Select(x => (int)(r.Avg * (x > 18 ? 0.8f : 1))).ToList();
+        }
+        using var learned = new LearnedForm(true, records);
+        Shot(learned, "learned");
     }
 
     void PreparePreview()

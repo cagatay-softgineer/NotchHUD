@@ -40,6 +40,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
         public Hist? LastHist;
         public SessionRecord? Previous;
         public Baseline? Usual;
+        public Dictionary<string, int[]>? Forecasts; // the advisor's score sheet for this session
+        public string Version = "";   // of the game's exe
         public volatile List<Check>? Checks;   // pre-flight results, filled in from a worker thread
         public long ChecksTick;
         public readonly List<float> Timeline = new(); // average FPS per bucket over the session
@@ -74,6 +76,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     LiveForm? _liveForm;
     HealthForm? _healthForm;
     SanityForm? _sanityForm;
+    LearnedForm? _learnedForm;
     readonly Config _config = Config.Load();
     readonly float[] _scratch = new float[1 << 15];
     readonly float[] _recent = new float[600];
@@ -195,6 +198,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         _net.Start();
         _hotkeys = new Hotkeys(Handle, _config);
         _hotkeys.Register();
+        Learner.Enabled = _config.Learn;
         if (History.RecoverUnfinished() is { } lost)
         {
             Log.Write($"recovered the session of {lost.Game} from {lost.Start:g} ({lost.Seconds} s)");
@@ -492,11 +496,11 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
 
         // Throttling and failing hardware are worth knowing about in a game or out of one.
-        if (second && _config.HealthWatch && _config.Alerts && _alert == null && !_panel && _health.Check(_sensors) is { } healthAlert)
+        if (second && _config.HealthWatch && _config.Alerts && _alert == null && !_panel && _health.Check(_sensors, Learner.PowerLimitIsNormal) is { } healthAlert)
         {
-            ShowAlert(healthAlert, 4500);
             Note(healthAlert.Title, healthAlert.Detail);
-            if (_config.Voice) Voice.Say($"{healthAlert.Title}. {healthAlert.Detail}");
+            if (!healthAlert.Quiet) ShowAlert(healthAlert, 4500);
+            if (_config.Voice && !healthAlert.Quiet) Voice.Say($"{healthAlert.Title}. {healthAlert.Detail}");
         }
 
         // Lag matters most while playing, so the connection is only called out then.
@@ -563,6 +567,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             string gpu = _sensors.Gpu?.Name ?? "";
             string? changed = Hardware.NoticeChange(_config, cpu.Name, gpu);
             (History.CpuNow, History.GpuNow) = (cpu.Name, gpu);
+            Learner.StudySoon();
             if (changed != null)
             {
                 Log.Write("new hardware: " + changed);
@@ -751,6 +756,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             if (path != null)
             {
                 var info = FileVersionInfo.GetVersionInfo(path);
+                s.Version = (info.FileVersion ?? "").Trim();
                 string title = (info.ProductName ?? "").Trim();
                 if (title.Length < 2) title = (info.FileDescription ?? "").Trim();
                 title = title.Replace("®", "").Replace("™", "").Replace("©", "").Replace("  ", " ").Trim();
@@ -784,10 +790,13 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
         s.Casual = casual;
         s.Previous = casual ? null : History.LastFor(s.Key, "session");
-        s.Usual = casual ? null : History.BaselineFor(s.Key);
+        var know = casual ? Knowledge.None : Learner.For(s.Key, s.Name);
+        s.Usual = know.Base;
         _frames.BeginSession(pid);
         _advisor.Reset();
         _advisor.Base = s.Usual;
+        _advisor.Know = know;
+        s.Forecasts = _advisor.Forecasts;
         _fpsShown = _fpsFrom = _fpsTo = 0;
         _stats = default;
         _pace = 0;
@@ -825,7 +834,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                     try { _optimizer.GameStarted(pid); optimized = _optimizer.Engage(pid, ramPct); }
                     catch (Exception ex) { Log.Write("Optimizer failed: " + ex); }
                 List<Check> checks;
-                try { checks = Preflight.Run(_sensors, pid, s.Exe, optimized); }
+                try { checks = Preflight.Run(_sensors, pid, s.Key, s.Name, optimized); }
                 catch (Exception ex) { Log.Write("Pre-flight failed: " + ex); checks = new List<Check>(); }
                 Volatile.Write(ref s.ChecksTick, Environment.TickCount64);
                 s.Checks = checks;
@@ -904,8 +913,28 @@ sealed partial class NotchWindow : Form, ISettingsHost
             Cpu = _sensors.Cpu?.Name ?? "",
             Gpu = _sensors.Gpu?.Name ?? "",
         };
+        r.App = Updater.CurrentText;
+        r.Driver = Hardware.DriverOf(r.Gpu);
+        r.GameVersion = IsJava(Path.GetFileNameWithoutExtension(s.Exe)) ? "" : s.Version; // Java's own version says nothing about the game
+        r.Windows = Hardware.WindowsBuild;
+        r.Busy = new Dictionary<string, int>(acc.Busy);
+        r.LowMemorySeconds = acc.LowMemorySeconds;
+        if (kind == "session")
+        {
+            r.Forecasts = s.Forecasts?.Where(f => f.Value[0] > 0).ToDictionary(f => f.Key, f => (int[])f.Value.Clone()) ?? new();
+            (r.Curve, r.CurveSec) = Shrink(s.Timeline, s.BucketSec, 60);
+        }
         r.Note = Advisor.Debrief(r, s.Usual);
         return r;
+    }
+
+    /// <summary>The FPS curve in at most so many points, for the record.</summary>
+    internal static (List<int> points, int sec) Shrink(List<float> line, int sec, int most)
+    {
+        int by = Math.Max(1, (line.Count + most - 1) / most);
+        var points = new List<int>();
+        for (int i = 0; i < line.Count; i += by) points.Add((int)Math.Round(line.Skip(i).Take(by).Average()));
+        return (points, sec * by);
     }
 
     void ToggleBenchmark()
@@ -2889,6 +2918,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
             if (last != null) new ReportForm(last).Show();
             else ShowAlert(new Alert("report", "No sessions yet", "Play a game for over a minute first", Theme.Label), 2500);
         };
+        var learned = new ToolStripMenuItem("What it has learned…");
+        learned.Click += (_, _) => OpenLearned();
         var hardware = new ToolStripMenuItem("Hardware health…");
         hardware.Click += (_, _) => OpenHealth();
         var sanity = new ToolStripMenuItem("Sanity check (drivers, updates, crashes)…");
@@ -2937,7 +2968,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             update.Font = new Font(update.Font, _updater.Available ? FontStyle.Bold : FontStyle.Regular);
         };
         menu.Items.AddRange(new ToolStripItem[]
-            { show, wide, always, panel, bench, new ToolStripSeparator(), profiles, themes, live, hardware, sanity, report, settings, history, new ToolStripSeparator(), update, exit });
+            { show, wide, always, panel, bench, new ToolStripSeparator(), profiles, themes, live, hardware, sanity, report, learned, settings, history, new ToolStripSeparator(), update, exit });
 
         _tray.Icon = MakeIcon();
         _tray.Text = "NotchHUD";
@@ -2967,6 +2998,13 @@ sealed partial class NotchWindow : Form, ISettingsHost
         _sanityForm.Show();
     }
 
+    void OpenLearned()
+    {
+        if (_learnedForm is { IsDisposed: false }) { _learnedForm.Activate(); return; }
+        _learnedForm = new LearnedForm(_config.Learn);
+        _learnedForm.Show();
+    }
+
     void OpenSettings()
     {
         if (_settings is { IsDisposed: false }) { _settings.Activate(); return; }
@@ -2991,6 +3029,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     void ApplyConfig()
     {
         Persist();
+        Learner.Enabled = _config.Learn;
         _drawn = 0;
         if (!_shown) return;
         UpdateLayout(Environment.TickCount64);

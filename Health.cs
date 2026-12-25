@@ -94,7 +94,8 @@ sealed class HealthWatch
     }
 
     /// <summary>Call once a second. Returns an alert when something deserves one.</summary>
-    public Alert? Check(Sensors m)
+    /// <param name="powerIsNormal">The graphics card runs into its power limit all the time: keep it to the timeline.</param>
+    public Alert? Check(Sensors m, bool powerIsNormal = false)
     {
         // Sensors need a moment after start-up before the readings mean anything.
         if (Environment.TickCount64 - _startedAt < 30_000) return null;
@@ -107,7 +108,7 @@ sealed class HealthWatch
         if (m.GpuThrottle.Length > 0 && Ready("gpu-throttle", 240))
             return m.GpuThrottle == "thermal"
                 ? new Alert("gpu-throttle", "GPU is throttling", $"{m.GpuTemp:0}° · {m.GpuClockMHz:0} MHz · check fans and airflow", Theme.Hot)
-                : new Alert("gpu-throttle", "GPU clocks dropping", $"{m.GpuClockMHz:0} MHz under full load · power or driver limit", Theme.Warn);
+                : new Alert("gpu-throttle", "GPU clocks dropping", $"{m.GpuClockMHz:0} MHz under full load · power or driver limit", Theme.Warn, Quiet: powerIsNormal);
 
         foreach (var item in m.Health)
         {

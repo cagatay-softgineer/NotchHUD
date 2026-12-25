@@ -146,6 +146,7 @@ sealed class Config
     public bool FullscreenFix { get; set; } = true;  // keep the notch visible over OpenGL/Vulkan exclusive fullscreen (Minecraft)
     public bool AlwaysOn { get; set; } = false;      // measure FPS for any app drawing frames, not just games
     public bool CheckUpdates { get; set; } = true;   // look for a newer release on GitHub every few hours
+    public bool Learn { get; set; } = true;          // use earlier sessions: normal FPS range per game, fewer false alarms
     public bool EventWatch { get; set; } = true;    // alert on important Windows errors (WHEA, blue screens, disk, driver, crashes)
 
     // Placement

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NotchHUD;
 
@@ -42,12 +43,29 @@ public sealed class SessionRecord
     public bool CutShort { get; set; }            // the PC or NotchHUD stopped before the game did
     public string Cpu { get; set; } = "";         // parts it ran on; "" in records from before 1.7
     public string Gpu { get; set; } = "";
+
+    // From 1.8 on, for the learner. Null or empty in older records.
+    public string App { get; set; } = "";         // NotchHUD version
+    public string Driver { get; set; } = "";      // graphics driver
+    public string GameVersion { get; set; } = "";
+    public string Windows { get; set; } = "";     // build number
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<int>? Curve { get; set; } // average FPS per CurveSec seconds
+    public int CurveSec { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, int>? Busy { get; set; } // background program -> seconds it was busy
+    public int LowMemorySeconds { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, int[]>? Forecasts { get; set; } // alert key -> made, came true
 }
 
 /// <summary>What is normal for one game on this PC, learned from earlier sessions.</summary>
 public sealed record Baseline(int Sessions, float Avg, float Low1, float MaxCpu, float MaxGpu)
 {
     public string Word => Sessions >= 2 ? "your usual" : "last time";
+
+    /// <summary>Four out of five sessions end up between these. 0 when nothing was learned.</summary>
+    public float Lo { get; init; }
+    public float Hi { get; init; }
+    /// <summary>-1 while there is too little to go by.</summary>
+    public float StuttersPerMin { get; init; } = -1;
 }
 
 static class History
@@ -55,16 +73,26 @@ static class History
     static string FilePath => Path.Combine(Log.Folder, "history.json");
     static string UnfinishedPath => Path.Combine(Log.Folder, "session.json");
     static List<SessionRecord>? _cache;
+    static readonly object Gate = new();
 
+    /// <summary>The live list. Only for the window's own thread; others take a <see cref="Snapshot"/>.</summary>
     public static List<SessionRecord> All()
     {
-        if (_cache != null) return _cache;
-        _cache = SafeFile.Read<List<SessionRecord>>(FilePath) ?? new List<SessionRecord>();
-        _cache.RemoveAll(r => r == null);
-        // The smoothness formula changed in 1.7. Everything it needs is stored, so older
-        // sessions are scored again and stay comparable with new ones.
-        foreach (var r in _cache) Rescore(r);
-        return _cache;
+        lock (Gate)
+        {
+            if (_cache != null) return _cache;
+            var list = SafeFile.Read<List<SessionRecord>>(FilePath) ?? new List<SessionRecord>();
+            list.RemoveAll(r => r == null);
+            // The smoothness formula changed in 1.7. Everything it needs is stored, so older
+            // sessions are scored again and stay comparable with new ones.
+            foreach (var r in list) Rescore(r);
+            return _cache = list;
+        }
+    }
+
+    public static List<SessionRecord> Snapshot()
+    {
+        lock (Gate) return All().ToList();
     }
 
     static void Rescore(SessionRecord r)
@@ -82,8 +110,10 @@ static class History
     public static volatile string CpuNow = "", GpuNow = "";
 
     /// <summary>Ran on the parts in the PC now, as far as is known, so its frame rates can be compared.</summary>
-    static bool SamePc(SessionRecord r) =>
-        (r.Gpu.Length == 0 || GpuNow.Length == 0 || r.Gpu == GpuNow) && (r.Cpu.Length == 0 || CpuNow.Length == 0 || r.Cpu == CpuNow);
+    public static bool SamePc(SessionRecord r) => SameParts(r, CpuNow, GpuNow);
+
+    public static bool SameParts(SessionRecord r, string cpu, string gpu) =>
+        (r.Gpu.Length == 0 || gpu.Length == 0 || r.Gpu == gpu) && (r.Cpu.Length == 0 || cpu.Length == 0 || r.Cpu == cpu);
 
     /// <summary>Marks sessions that do not say what they ran on with the parts that were in the PC until now.</summary>
     public static void StampHardware(string cpu, string gpu)
@@ -126,8 +156,9 @@ static class History
     public static void Remove(IEnumerable<SessionRecord> records)
     {
         var gone = records.ToHashSet();
-        All().RemoveAll(gone.Contains);
+        lock (Gate) All().RemoveAll(gone.Contains);
         Save();
+        Learner.StudySoon();
     }
 
     /// <summary>The most recent earlier record for the same game and kind.</summary>
@@ -151,7 +182,7 @@ static class History
     /// </summary>
     public static Check? Drift(string exe)
     {
-        var list = All().Where(r => r.Kind == "session" && r.Seconds >= 120 && r.Avg > 0 && SamePc(r)
+        var list = Snapshot().Where(r => r.Kind == "session" && r.Seconds >= 120 && r.Avg > 0 && SamePc(r)
                                     && string.Equals(r.Exe, exe, StringComparison.OrdinalIgnoreCase)).ToList();
         if (list.Count < 6) return null;
         var recent = list.TakeLast(3).ToList();
@@ -178,10 +209,14 @@ static class History
 
     public static void Add(SessionRecord r)
     {
-        var all = All();
-        all.Add(r);
-        if (all.Count > 1000) all.RemoveRange(0, all.Count - 1000);
+        lock (Gate)
+        {
+            var all = All();
+            all.Add(r);
+            if (all.Count > 1000) all.RemoveRange(0, all.Count - 1000);
+        }
         Save();
+        Learner.StudySoon();
     }
 
     static void Save()
@@ -200,6 +235,10 @@ sealed class Acc
     int _n, _gpuBound, _cpuBound, _capped, _throttle, _cpuHeat, _gpuHeat, _gpuPower;
 
     public int ThrottleSeconds => _throttle;
+
+    /// <summary>Background programs that were busy, with the seconds they were.</summary>
+    public readonly Dictionary<string, int> Busy = new(StringComparer.OrdinalIgnoreCase);
+    public int LowMemorySeconds;
 
     double _pingSum;
     int _pingN, _pingLost;
@@ -228,6 +267,9 @@ sealed class Acc
 
     public void Add(Sensors m, string tag)
     {
+        if (m.HogPct >= 8 && m.HogName is { Length: > 0 } hog && (Busy.Count < 40 || Busy.ContainsKey(hog)))
+            Busy[hog] = Busy.GetValueOrDefault(hog) + 1;
+        if (m.RamPct >= 90) LowMemorySeconds++;
         if (m.CpuClockMHz > MaxCpuClock) MaxCpuClock = m.CpuClockMHz;
         if (m.CpuThrottle.Length > 0 || m.GpuThrottle.Length > 0) _throttle++;
         if (m.CpuThrottle.Length > 0) _cpuHeat++;
@@ -272,6 +314,13 @@ sealed class Advisor
     public readonly List<string> Insights = new();
     public Baseline? Base;
 
+    /// <summary>What earlier sessions taught about this game.</summary>
+    public Knowledge Know = Knowledge.None;
+
+    /// <summary>Forecasts made this session and how many came true: alert key -> made, came true.</summary>
+    public Dictionary<string, int[]> Forecasts { get; private set; } = new();
+    readonly List<(string key, int until)> _open = new();
+
     /// <summary>Live smoothness, 0-100: how even the frame pacing is.</summary>
     public int Score { get; private set; } = -1;
 
@@ -291,6 +340,9 @@ sealed class Advisor
         _pendingTag = "";
         Insights.Clear();
         Base = null;
+        Know = Knowledge.None;
+        Forecasts = new();
+        _open.Clear();
         Score = -1;
         _gpuEma = _jitterEma = -1;
         _vramHigh = _cpuHot = _gpuHot = _drop = _hog = _ramHigh = _lastStutters = _samples = _halved = _heatRising = 0;
@@ -408,6 +460,18 @@ sealed class Advisor
         float vramEta = vramSlope > 2f && vramPct >= 80 && vramPct < 95
             ? (m.VramTotalMB * 0.97f - m.VramUsedMB) / vramSlope : float.NaN;
 
+        // Did an earlier forecast come true?
+        for (int i = _open.Count - 1; i >= 0; i--)
+        {
+            var (key, until) = _open[i];
+            bool hit = key == Learner.Heat ? cpuT >= cpuHotAt : vramPct >= 95;
+            if (!hit && _samples < until) continue;
+            var score = Forecasts[key];
+            score[0]++;
+            if (hit) score[1]++;
+            _open.RemoveAt(i);
+        }
+
         // How does this session compare with what is normal for this game?
         float vsUsual = float.NaN;
         if (Base != null && Base.Avg > 0 && session != null && session.Seconds >= 120)
@@ -462,33 +526,49 @@ sealed class Advisor
         if (_gpuHot >= 5 && Ready("gputemp", 180))
             return new Alert("gputemp", "GPU running hot", $"{gpuT:0}° · check fans and airflow", Theme.Hot);
         if (heatEta < 120 && Ready("heatsoon", 300))
-            return new Alert("heatsoon", "CPU heating up", $"{cpuT:0}° now · {cpuHotAt:0}° in about {Math.Max(1, heatEta / 60):0} min", Theme.Warn);
+            return Forecast(Learner.Heat, 300, new Alert("heatsoon", "CPU heating up", $"{cpuT:0}° now · {cpuHotAt:0}° in about {Math.Max(1, heatEta / 60):0} min", Theme.Warn));
         if (vramEta < 90 && Ready("vramsoon", 300))
-            return new Alert("vramsoon", "Video memory filling up", $"full in about {Math.Max(10, vramEta):0} s at this rate", Theme.Warn);
-        if (st.Stutters10s >= 3 && st.Stutters10s <= 14 && Ready("stutter", 90))
+            return Forecast(Learner.Vram, 180, new Alert("vramsoon", "Video memory filling up", $"full in about {Math.Max(10, vramEta):0} s at this rate", Theme.Warn));
+        // As many as this game always has go on the timeline without popping up.
+        bool unusual = st.Stutters10s >= Know.StutterAlarm;
+        if (st.Stutters10s >= 3 && st.Stutters10s <= 14 && Ready(unusual ? "stutter" : "stutter as usual", 90))
         {
             // Name the most likely cause when there is one.
             string why = vramPct >= 90 ? " · video memory is nearly full"
                 : m.HogPct >= 8 ? $" · {m.HogName} is busy in the background"
                 : m.RamPct >= 90 ? " · system memory is nearly full"
                 : "";
-            return new Alert("stutter", "Stutter", $"{st.Stutters10s} frame spikes in 10 s{why}", Theme.Warn);
+            return new Alert("stutter", "Stutter", $"{st.Stutters10s} frame spikes in 10 s{why}", Theme.Warn, Quiet: !unusual);
         }
         if (_drop >= 3 && Ready("drop", 120))
             return new Alert("drop", "FPS drop", $"{st.Current:0} now · {st.Average:0} average", Theme.Warn);
-        if (vsUsual <= -12 && !_baselineAlerted && session!.Seconds >= 180)
+        // Below the range this game normally stays in; without one, 12% under the usual.
+        bool low = Base is { Lo: > 0 } ? session != null && session.AvgFps < Base.Lo : vsUsual <= -12;
+        if (low && !float.IsNaN(vsUsual) && !_baselineAlerted && session!.Seconds >= (Base!.Lo > 0 ? 300 : 180))
         {
             _baselineAlerted = true;
             string why = Base!.MaxGpu > 0 && gpuT > Base.MaxGpu + 4 ? $" · GPU is {gpuT - Base.MaxGpu:0}° hotter than normal"
                 : m.HogPct >= 5 ? $" · {m.HogName} is running in the background"
                 : "";
-            return new Alert("usual", $"{-vsUsual:0}% below {Base.Word}", $"{session.AvgFps:0} vs {Base.Avg:0} FPS{why}", Theme.Warn);
+            return new Alert("usual", $"{-vsUsual:0}% below {Base.Word}", Base.Lo > 0 ? $"{session.AvgFps:0} FPS · {Base.Lo:0} to {Base.Hi:0} is normal here{why}" : $"{session.AvgFps:0} vs {Base.Avg:0} FPS{why}", Theme.Warn);
         }
         if (_hog >= 10 && Ready("hog", 300))
             return new Alert("hog", "Background load", $"{m.HogName} is using {m.HogPct:0}% of the CPU", Theme.Warn);
         if (_ramHigh >= 5 && Ready("ram", 300))
             return new Alert("ram", "Memory nearly full", $"{m.RamUsedGB:0.0} / {m.RamTotalGB:0.0} GB in use", Theme.Warn);
         return null;
+    }
+
+    /// <summary>
+    /// Keeps score of a forecast. One that has mostly been wrong in this game only goes on the
+    /// timeline; it is still scored there, so it starts popping up again once it is right.
+    /// </summary>
+    Alert Forecast(string key, int withinSec, Alert alert)
+    {
+        var score = Forecasts.TryGetValue(key, out var f) ? f : Forecasts[key] = new int[2];
+        if (!_open.Any(o => o.key == key)) _open.Add((key, _samples + withinSec));
+        bool muted = Know.Forecasts.TryGetValue(key, out var trust) && trust.Muted(score[0], score[1]);
+        return muted ? alert with { Quiet = true } : alert;
     }
 
     bool Ready(string key, int cooldownSec)
@@ -545,7 +625,10 @@ sealed class Advisor
             Insights.Add($"GPU at {m.GpuTemp:0}° is running hot. Check its fans and case airflow.");
 
         if (!float.IsNaN(vsUsual) && Math.Abs(vsUsual) >= 8 && Base != null)
-            Insights.Add($"Running {Math.Abs(vsUsual):0}% {(vsUsual < 0 ? "below" : "above")} {Base.Word} in this game ({session!.AvgFps:0} vs {Base.Avg:0} FPS).");
+            Insights.Add($"Running {Math.Abs(vsUsual):0}% {(vsUsual < 0 ? "below" : "above")} {Base.Word} in this game ({session!.AvgFps:0} vs {Base.Avg:0} FPS)" +
+                (Base.Lo <= 0 ? "." : session.AvgFps < Base.Lo || session.AvgFps > Base.Hi ? $", outside the normal {Base.Lo:0} to {Base.Hi:0}." : ", which is still normal here."));
+        if (Know.Fade.Min > 0 && session != null && session.Seconds >= Know.Fade.Min * 60)
+            Insights.Add($"FPS usually sags by about {Know.Fade.Loss:0}% after {Learner.Hours(Know.Fade.Min)} in this game. Restarting it may help.");
 
         if (Tag == GpuBound)
             Insights.Add($"The graphics card is the limit ({gpu:0}% load). Resolution scale and shadows win back the most FPS.");
@@ -617,17 +700,7 @@ static class SessionReport
         if (r.CutShort)
             why.Add(("This session was cut short: the PC or NotchHUD stopped while the game was running. The numbers cover it up to the last minute before that.", 2));
 
-        // Compared with earlier sessions of the same game.
-        var before = History.All().Where(x => x.Kind == "session" && x.Seconds >= 120 && x.Avg > 0 && x.Start < r.Start
-                                              && string.Equals(x.Exe, r.Exe, StringComparison.OrdinalIgnoreCase))
-                                  .TakeLast(8).Select(x => x.Avg).OrderBy(x => x).ToList();
-        if (before.Count > 0 && r.Avg > 0)
-        {
-            float usual = before[before.Count / 2], d = (r.Avg - usual) / usual * 100f;
-            if (d <= -8) why.Add(($"FPS was {-d:0}% below your usual {usual:0} in this game.", 2));
-            else if (d >= 8) why.Add(($"FPS was {d:0}% above your usual {usual:0} in this game.", 0));
-            else why.Add(($"FPS was in line with your usual {usual:0} in this game.", 0));
-        }
+        why.AddRange(Learner.Compare(r)); // with earlier sessions of the same game
 
         if (r.ThrottleSeconds >= 10)
         {
@@ -723,7 +796,7 @@ static class Preflight
         return (float)(bytes / 1048576.0);
     }
 
-    public static List<Check> Run(Sensors m, int gamePid, string exe, int optimized = -1)
+    public static List<Check> Run(Sensors m, int gamePid, string key, string game, int optimized = -1)
     {
         var list = new List<Check>();
         if (optimized > 0)
@@ -782,7 +855,7 @@ static class Preflight
                 ? new Check(false, $"CPU is already at {cpu:0}° before the game has warmed up")
                 : new Check(true, float.IsNaN(gpu) ? $"Temperatures normal (CPU {cpu:0}°)" : $"Temperatures normal (CPU {cpu:0}°, GPU {gpu:0}°)"));
 
-        if (History.Drift(exe) is { } drift) list.Add(drift);
+        list.AddRange(Learner.Preflight(key, game));
         return list;
     }
 
