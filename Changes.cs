@@ -9,6 +9,8 @@ public sealed class Change
     public DateTime At { get; set; }
     public bool Told { get; set; }            // its verdict has been announced
     [System.Text.Json.Serialization.JsonIgnore] public bool Found { get; set; } // read from the sessions, not noted by hand
+    [System.Text.Json.Serialization.JsonIgnore] public string Kind { get; set; } = ""; // of a found one: driver, game, windows or settings
+    internal string Mark => $"{Kind}|{Exe}|{Text}|{At:yyyyMMddHHmm}";
 }
 
 /// <param name="State">0 waiting for sessions, 1 no clear difference, 2 clearly better, 3 clearly worse, 4 both.</param>
@@ -36,7 +38,24 @@ static class Changes
 
     public static void Add(Change c) => Edit(all => all.Add(c));
     public static void Remove(Change c) => Edit(all => all.Remove(c));
-    public static void MarkTold(Change c) => Edit(_ => c.Told = true);
+    public static void MarkTold(Change c)
+    {
+        if (!c.Found) { Edit(_ => c.Told = true); return; }
+        lock (Gate)
+        {
+            c.Told = true;
+            if (!Marks.Add(c.Mark) || Config.ReadOnly) return;
+            try { SafeFile.Write(MarksPath, System.Text.Json.JsonSerializer.Serialize(Marks.TakeLast(400))); }
+            catch (Exception ex) { Log.Write("saving told updates: " + ex.Message); }
+        }
+    }
+
+    static string MarksPath => Path.Combine(Log.Folder, "told.json");
+    static HashSet<string>? _marks;
+    static HashSet<string> Marks => _marks ??= new(SafeFile.Read<List<string>>(MarksPath) ?? new());
+
+    /// <summary>An update found by itself whose verdict was announced before.</summary>
+    public static bool WasTold(Change c) { lock (Gate) return c.Told || c.Found && Marks.Contains(c.Mark); }
 
     static void Edit(Action<List<Change>> what)
     {
@@ -65,8 +84,33 @@ static class Changes
         foreach (var r in all.Where(r => r.Driver.Length > 0).OrderBy(r => r.Start))
         {
             if (last != null && last.Driver != r.Driver && last.Gpu == r.Gpu)
-                list.Add(new Change { Text = $"Graphics driver {last.Driver} → {r.Driver}", At = r.Start, Found = true });
+                list.Add(new Change { Text = $"Graphics driver {last.Driver} → {r.Driver}", At = r.Start, Found = true, Kind = "driver" });
             last = r;
+        }
+        // Windows: only a new release, or an update of it. The build is written 26300.1234.
+        last = null;
+        foreach (var r in all.Where(r => r.Windows.Length > 0).OrderBy(r => r.Start))
+        {
+            if (last != null && last.Windows != r.Windows)
+                list.Add(new Change { Text = last.Windows.Split('.')[0] != r.Windows.Split('.')[0] ? $"New Windows version {r.Windows}" : $"Windows update {last.Windows} → {r.Windows}", At = r.Start, Found = true, Kind = "windows" });
+            last = r;
+        }
+        // Updates of a game: Steam's own number for the version where there is one, since many games never change that of their exe.
+        foreach (var game in all.Where(r => r.Build.Length > 0 || r.GameVersion.Length > 0).GroupBy(r => (r.Exe.ToLowerInvariant(), r.Exe == "Minecraft" ? r.Game : "")))
+        {
+            SessionRecord? before = null;
+            foreach (var r in game.OrderBy(r => r.Start))
+            {
+                bool build = before != null && before.Build.Length > 0 && r.Build.Length > 0;
+                if (before != null && (build ? before.Build != r.Build : before.GameVersion.Length > 0 && r.GameVersion.Length > 0 && before.GameVersion != r.GameVersion))
+                {
+                    bool mods = build && r.Build.Contains(" mods, ");
+                    string text = mods ? before.Build.Split(',')[0] == r.Build.Split(',')[0] ? "Mods updated" : $"Mods changed: {before.Build.Split(' ')[0]} → {r.Build.Split(' ')[0]}"
+                        : before.GameVersion != r.GameVersion && r.GameVersion.Length > 0 ? $"Game update to {r.GameVersion}" : "Game update";
+                    list.Add(new Change { Text = text, Exe = r.Exe, Game = r.Game, At = r.Start, Found = true, Kind = "game" });
+                }
+                before = r;
+            }
         }
         // The settings of a game, noted with every session, that are not what they were the session before.
         foreach (var game in all.Where(r => r.Kind == "session" && r.Settings != null).GroupBy(r => (r.Exe.ToLowerInvariant(), r.Exe == "Minecraft" ? r.Game : "")))
@@ -75,7 +119,7 @@ static class Changes
             foreach (var r in game.OrderBy(r => r.Start))
             {
                 if (before != null && GameAdvisor.Changed(ProfileOf(r), before.Settings!, r.Settings!) is { Length: > 0 } what)
-                    list.Add(new Change { Text = what, Exe = r.Exe, Game = r.Game, At = r.Start, Found = true });
+                    list.Add(new Change { Text = what, Exe = r.Exe, Game = r.Game, At = r.Start, Found = true, Kind = "settings" });
                 before = r;
             }
         }

@@ -66,6 +66,9 @@ public sealed class SessionRecord
 
     // From 2.0 on.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, string>? Settings { get; set; } // the game's settings: key -> value
+
+    // From 3.0 on.
+    public string Build { get; set; } = "";       // Steam's number for the version, or the mods of a Minecraft pack
 }
 
 /// <summary>What is normal for one game on this PC, learned from earlier sessions.</summary>
@@ -384,7 +387,8 @@ sealed class Advisor
     bool _baselineAlerted;
     readonly Dictionary<string, (long at, int count)> _lastFired = new();
     int _heatRising;
-    readonly float[] _cpuTrend = new float[64], _vramTrend = new float[64];
+    readonly float[] _cpuTrend = new float[64];
+    VramForecast _filling = new();
 
     public void Reset()
     {
@@ -402,6 +406,7 @@ sealed class Advisor
         _baselineAlerted = false;
         _lastFired.Clear();
         _detective = new();
+        _filling = new();
         _loading = false;
     }
 
@@ -450,7 +455,6 @@ sealed class Advisor
         if (st.FramesLastSec >= 10) _jitterEma = _jitterEma < 0 ? st.Jitter : _jitterEma + (st.Jitter - _jitterEma) * 0.3f;
 
         _cpuTrend[_samples & 63] = cpuT;
-        _vramTrend[_samples & 63] = m.VramUsedMB;
         _samples++;
 
         Score = ScoreOf(st.Average, st.Low1, st.Stutters10s * 6f);
@@ -490,14 +494,13 @@ sealed class Advisor
         _hog = m.HogPct >= 8 ? _hog + 1 : 0;
 
         // Predictions from the last half minute.
-        float cpuSlope = Slope(_cpuTrend), vramSlope = Slope(_vramTrend);
+        float cpuSlope = Slope(_cpuTrend);
         // A chip under a new load heats up fast, then levels off. Only a climb that is still
         // going at the same rate, and has been for a while, is heading for the limit.
         bool climbing = cpuSlope > 0.05f && Slope(_cpuTrend, 10) >= cpuSlope * 0.8f && cpuT >= cpuHotAt - 10 && cpuT < cpuHotAt;
         _heatRising = climbing ? _heatRising + 1 : 0;
         float heatEta = _heatRising >= 10 ? (cpuHotAt - cpuT) / cpuSlope : float.NaN;
-        float vramEta = vramSlope > 2f && vramPct >= 80 && vramPct < 95
-            ? (m.VramTotalMB * 0.97f - m.VramUsedMB) / vramSlope : float.NaN;
+        float vramEta = scene ? float.NaN : _filling.Update(m.VramUsedMB, m.VramTotalMB, Know);
 
         // Did an earlier forecast come true?
         for (int i = _open.Count - 1; i >= 0; i--)
@@ -508,6 +511,7 @@ sealed class Advisor
             var score = Forecasts[key];
             score[0]++;
             if (hit) score[1]++;
+            else if (key == Learner.Vram) _filling.WasWrong();
             _open.RemoveAt(i);
         }
 
@@ -563,7 +567,7 @@ sealed class Advisor
             return new Alert("gputemp", "GPU running hot", $"{gpuT:0}° · check fans and airflow", Theme.Hot);
         if (heatEta < 120 && Ready("heatsoon", 300))
             return Forecast(Learner.Heat, 300, new Alert("heatsoon", "CPU heating up", $"{cpuT:0}° now · {cpuHotAt:0}° in about {Math.Max(1, heatEta / 60):0} min · check the cooler", Theme.Warn));
-        if (vramEta < 90 && Ready("vramsoon", 300))
+        if (vramEta < 120 && Ready("vramsoon", 300))
             return Forecast(Learner.Vram, 180, new Alert("vramsoon", "Video memory filling up", $"full in about {Math.Max(10, vramEta):0} s · lower texture quality", Theme.Warn));
         // As many as this game always has go on the timeline without popping up.
         bool unusual = st.Stutters10s >= Know.StutterAlarm;
@@ -608,6 +612,10 @@ sealed class Advisor
         if (m.VramPct >= vramFull) return (" · video memory is full", $"Video memory was full ({m.VramUsedMB / 1024:0.0} of {m.VramTotalMB / 1024:0.0} GB), so the game had to fetch textures from slower memory. Lower texture quality.");
         if (m.RamPct >= 90) return (" · memory is nearly full", $"The PC's memory was nearly full ({m.RamUsedGB:0.0} of {m.RamTotalGB:0.0} GB), so Windows was moving parts to the disk. Close browsers and other large programs.");
         if (m.HogPct >= 8 && m.HogName.Length > 0) return ($" · {m.HogName} is busy", $"{m.HogName} was using {m.HogPct:0}% of the processor in the background. Close it while you play.");
+        if (m.JavaPauseMs >= 60) return (" · Java was tidying up its memory", $"The game is written in Java, which stopped it for {m.JavaPauseMs} ms to tidy up memory. A little more memory for the game in its launcher makes that rarer; far too much makes each stop longer.");
+        if (m.OtherDiskMBs >= 30) return ($" · {m.OtherDiskName} is using the disk", $"{m.OtherDiskName} was reading or writing {m.OtherDiskMBs:0} MB a second. Let it finish before you play, or pause it.");
+        if (Environment.TickCount64 - m.StartedAt < 4000 && m.StartedName.Length > 0) return ($" · {m.StartedName} just started", $"{m.StartedName} started at that moment. Starting a program reads from the disk and takes processor time.");
+        if (m.DriverPct >= 40) return (" · a driver held a processor core", $"Drivers took {m.DriverPct}% of one processor core, which nothing else can use meanwhile. Update the network, sound and graphics drivers.");
         if (m.DiskReadMBs >= 8) return (" · loading from the disk", $"The game was reading from the disk ({m.DiskReadMBs:0} MB a second), which is normal when a new area loads. If it happens a lot, move the game to a faster drive.");
         if (m.CpuMaxThread >= 97) return (" · one CPU core is at its limit", "One processor core was fully busy and the game had to wait for it. Lower view distance, crowds or physics, or cap the FPS.");
         return ("", "");
@@ -979,7 +987,17 @@ static class Preflight
 static class Voice
 {
     static dynamic? _voice;
-    static bool _failed;
+    static bool _failed, _translate;
+    static string _spokenFor = "";
+
+    /// <summary>Takes a voice that speaks the language. False when Windows has none.</summary>
+    static bool Pick(int language)
+    {
+        dynamic voices = _voice!.GetVoices(language == 0 ? "Language=409" : $"Language={language:X}", "");
+        if (voices.Count == 0) return false;
+        _voice!.Voice = voices.Item(0);
+        return language != 0;
+    }
 
     public static void Say(string text)
     {
@@ -992,7 +1010,9 @@ static class Voice
                 if (t == null) throw new InvalidOperationException("Windows has no speech engine");
                 _voice = Activator.CreateInstance(t);
             }
-            _voice!.Speak(text.Replace("·", ","), 1 | 2); // asynchronous, cancel anything still speaking
+            // In the language of the app when Windows has a voice for it, else in English.
+            if (_spokenFor != L.Code) { _spokenFor = L.Code; _translate = Pick(L.Speech); }
+            _voice!.Speak((_translate ? L.T(text) : text).Replace("·", ","), 1 | 2); // asynchronous, cancel anything still speaking
         }
         catch (Exception ex)
         {

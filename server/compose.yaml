@@ -1,0 +1,18 @@
+# docker compose up -d --build, with a web server in front that adds HTTPS and passes X-Forwarded-For on.
+services:
+  notchhud:
+    build: .
+    restart: unless-stopped
+    environment:
+      BEHIND_PROXY: "1"
+    ports:
+      - "127.0.0.1:8787:8080"
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 128m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  data:

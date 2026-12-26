@@ -9,8 +9,8 @@ sealed partial class CockpitView
 
     void Head(CockpitData d)
     {
-        float edge = Style == Look.Editorial ? U(56) : U(26), h = HeadHeight, mid = h / 2, x = edge, right = CloseBox.X - U(24);
-        string clock = d.Now.ToString("HH:mm"), date = d.Now.ToString("dddd d MMMM", System.Globalization.CultureInfo.InvariantCulture);
+        float edge = Style == Look.Editorial ? U(56) : U(26), h = HeadHeight, mid = h / 2, x = edge, right = EditBox.X - U(24);
+        string clock = d.Now.ToString("HH:mm"), date = d.Now.ToString("dddd d MMMM", L.Dates);
         if (d.Alert is { } alert)
         {
             var r = new RectangleF(x - U(8), U(12), right - x + U(8), h - U(24));
@@ -35,6 +35,7 @@ sealed partial class CockpitView
             float used = Say(end, Body(20), T.Soft, right, mid + U(7), 2);
             if (d.Music.Length > 0) Say("♪ " + d.Music, Body(18), T.Label, right - used - U(30), mid + U(7), 2, right - used - px - U(120));
             Say("×", Strong(26), T.Label, CloseBox.X + CloseBox.Width / 2f, mid + U(9), 1);
+            Tiles(mid);
             return;
         }
 
@@ -56,6 +57,17 @@ sealed partial class CockpitView
         float c = CloseBox.X + CloseBox.Width / 2f, k = U(7);
         Line(T.Label, c - k, mid - k, c + k, mid + k, 2);
         Line(T.Label, c - k, mid + k, c + k, mid - k, 2);
+        Tiles(mid);
+    }
+
+    /// <summary>The sign for arranging the cards: four tiles.</summary>
+    void Tiles(float mid)
+    {
+        float c = EditBox.X + EditBox.Width / 2f, s = U(6.5f), g = U(1.5f);
+        Fill(T.Label, new RectangleF(c - s - g, mid - s - g, s, s * 1.5f));
+        Fill(T.Label, new RectangleF(c + g, mid - s - g, s, s * 0.8f));
+        Fill(T.Label, new RectangleF(c - s - g, mid + s * 0.5f + g, s, s * 0.7f));
+        Fill(T.Label, new RectangleF(c + g, mid - s * 0.2f + g, s, s * 1.4f));
     }
 
     // ------------------------------------------------------------ cards
@@ -84,6 +96,9 @@ sealed partial class CockpitView
             case "events": Events(r, d); break;
             case "settings": if (d.Advice != null) Advice(r, d.Advice); else Games(r, d); break;
             case "recent": Recent(r, d); break;
+            case "media": Media(r, d); break;
+            case "voice": VoiceCard(r, d); break;
+            case "stream": StreamCard(r, d); break;
         }
     }
 
@@ -238,7 +253,7 @@ sealed partial class CockpitView
 
     void Recent(RectangleF r, CockpitData d)
     {
-        float y = r.Y + U(12), row = U(30), low = r.Right, avg = r.Right - U(62), when = r.X;
+        float y = r.Y + U(12), row = U(30), low = r.Right, avg = r.Right - Math.Max(U(62), Wide("1% LOW", Strong(12)) + U(14)), when = r.X;
         if (d.Sessions.Count == 0) { Say("Sessions of over a minute are listed here", Body(17), T.Label, r.X, r.Y + U(18), 0, r.Width); return; }
         Say("FPS", Strong(12), T.Label, avg, y, 2);
         Say("1% LOW", Strong(12), T.Label, low, y, 2);
@@ -248,7 +263,7 @@ sealed partial class CockpitView
         {
             y += row;
             if (y > r.Bottom + U(2)) break;
-            string day = (d.Now.Date - s.Start.Date).Days switch { 0 => "Today", 1 => "Yesterday", var n when n < 7 => s.Start.ToString("dddd", System.Globalization.CultureInfo.InvariantCulture), _ => s.Start.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture) };
+            string day = (d.Now.Date - s.Start.Date).Days switch { 0 => "Today", 1 => "Yesterday", var n when n < 7 => s.Start.ToString("dddd", L.Dates), _ => s.Start.ToString("d MMM", L.Dates) };
             float w = Say(day, Body(16), T.Label, when, y - U(6), 0, U(96));
             float end = avg - U(52) - bar;
             string len = Span(s.Seconds);
@@ -546,13 +561,13 @@ sealed partial class CockpitView
         {
             Say($"FPS  /  {d.Median:0.0} MS", Strong(20), T.Accent, cx, y, 1);
             float tx = cx;
-            string smooth = d.Score >= 0 ? $"{Advisor.Quality(d.Score).ToUpperInvariant()} {d.Score}" : "";
+            string smooth = d.Score >= 0 ? L.Up(L.T($"{Advisor.Quality(d.Score)} {d.Score}")) : "";
             float w1 = d.Limit.Length > 0 ? Wide(d.Limit, Strong(14)) + U(22) : 0, w2 = smooth.Length > 0 ? Wide(smooth, Strong(14)) + U(22) : 0;
             tx -= (w1 + w2 + (w1 > 0 && w2 > 0 ? U(14) : 0)) / 2;
             if (w1 > 0) tx += Tag(d.Limit, T.Accent, tx, y + U(16)) + U(14);
             if (w2 > 0) Tag(smooth, ScoreColor(d.Score), tx, y + U(16));
         }
-        else Say(IdleLine(d).ToUpperInvariant(), Strong(18), T.Label, cx, y, 1, r.Width - U(300));
+        else Say(L.Up(L.T(IdleLine(d))), Strong(18), T.Label, cx, y, 1, r.Width - U(300));
         StatRow(new RectangleF(r.X + U(56), r.Bottom - U(74), r.Width - U(112), U(56)), d, 36, 1);
     }
 
@@ -662,7 +677,7 @@ sealed partial class CockpitView
             Line(hour ? T.Accent : T.Faint, a.X, a.Y, b.X, b.Y, hour ? 4 : 1.5f);
             if (hour) { var q = At(i / 60f, rad * 0.75f); var f = NumThin(30); Say((i == 0 ? 12 : i / 5).ToString(), f, T.Soft, q.X, q.Y + f.Size * 0.36f, 1); }
         }
-        Say(now.ToString("ddd d MMM", System.Globalization.CultureInfo.InvariantCulture).ToUpperInvariant(), Strong(19), T.Label, cx, cy + rad * 0.40f, 1);
+        Say(now.ToString("ddd d MMM", L.Dates).ToUpperInvariant(), Strong(19), T.Label, cx, cy + rad * 0.40f, 1);
         void Hand(float turn, float len, float w, Color c) { var tip = At(turn, rad * len); var back = At(turn + 0.5f, rad * 0.08f); using var p = new Pen(c, U(w)) { StartCap = LineCap.Round, EndCap = LineCap.Round }; _g.DrawLine(p, back, tip); }
         Hand((now.Hour % 12 + now.Minute / 60f) / 12f, 0.48f, 11, T.Ink);
         Hand((now.Minute + now.Second / 60f) / 60f, 0.68f, 7, T.Ink);

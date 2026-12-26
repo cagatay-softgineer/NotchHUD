@@ -80,10 +80,11 @@ sealed partial class NotchWindow
     {
         _config.Accent = "Aurora";
         _config.Layout = new LayoutSet();
+        (_config.PhoneKey, _config.DiscordId, _config.Twitch) = ("", "", "");
         if (_config.Profiles.Count < 2) _config.Profiles.Add(Profile.From(_config, "Competitive"));
         using var form = new SettingsForm(this) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
         form.Show();
-        foreach (string page in new[] { "Appearance", "Layout", "Profiles", "Cockpit", "Behaviour", "Alerts", "Advanced" })
+        foreach (string page in new[] { "Appearance", "Layout", "Profiles", "Cockpit", "Phone", "Connections", "Game mode", "Behaviour", "Alerts", "Advanced" })
         {
             form.Open(page);
             Application.DoEvents();
@@ -195,6 +196,41 @@ sealed partial class NotchWindow
             (new FoundGame { Name = "Space Trader", Key = "trader", Info = new GameInfo { Name = "Space Trader", Rec = new Needs { Gpu = "GeForce RTX 3080" } } }, null),
         }, played);
         Shot(games2, "games");
+
+        // A session of 25 minutes with a sync program, a driver and Java as the reasons for its stutters.
+        var tape = new Recording { Game = "Sample Racer", Exe = "racer", Start = new DateTime(2026, 12, 19, 20, 0, 0) };
+        for (int i = 0; i < 1500; i++)
+        {
+            bool sync = i % 190 is > 90 and < 94, pause = i % 71 == 40, own = i % 263 == 9;
+            var s = new Second { At = i, Fps = (int)(82 + 9 * Math.Sin(i / 60.0) + rnd.Next(5)), Worst = 14 + rnd.Next(5), Cpu = 42 + rnd.Next(12), Core = 78 + rnd.Next(14), Gpu = 93 + rnd.Next(6), Vram = 84 + i / 200, Ram = 61, Disk = rnd.Next(3), Driver = rnd.Next(6), Pause = rnd.Next(8), CpuClock = 5200, GpuTemp = 72 };
+            s.Programs.Add(new("browser", 1.4f + (float)rnd.NextDouble(), 0));
+            s.Programs.Add(new("voicechat", 0.8f, 0));
+            if (sync) s.Programs.Insert(0, new("cloudsync", 11 + rnd.Next(5), 96 + rnd.Next(40)));
+            if (pause) s.Pause = 110 + rnd.Next(60);
+            if (sync || pause || own) (s.Stutters, s.Worst) = (1 + rnd.Next(2), 60 + rnd.Next(120));
+            tape.Add(s);
+        }
+        using var replay = new ReplayForm(new(), null, tape);
+        Shot(replay, "replay");
+
+        foreach (var r in records) (r.Cpu, r.Gpu, r.VramTotalMB) = ("Sample CPU", "NVIDIA GeForce GTX 1060", 6144);
+        foreach (var r in records.Where(r => r.Game == games[2])) (r.PeakVramMB, r.Avg) = (6000, 52);
+        using var upgrade = new UpgradeForm(Upgrades.For(records, new Rig("NVIDIA GeForce GTX 1060", 6144, "Sample CPU", 16, 144, 2560, 1440), _ => "Automatic"));
+        Shot(upgrade, "upgrade");
+        using var week = new WeekForm(records, records[^4].Start, "Aurora");
+        Shot(week, "week");
+        foreach (string theme in new[] { "Synthwave", "Daylight", "Matrix" }) { using var picture = Week.Of(records[^4].Start, records).Draw(theme); picture.Save(Path.Combine(dir, $"week-{theme}.png"), ImageFormat.Png); }
+
+        Spread S(int mid) => new(41, mid * 0.6f, mid * 0.82f, mid, mid * 1.15f, mid * 1.4f);
+        var others = new Others { Count = { ["all"] = 214, ["gpu"] = 41 }, Games = { ["Counter-Strike 2"] = (S(240), S(181)), ["Cyberpunk 2077"] = (S(88), S(54)), ["Minecraft"] = (S(160), null) } };
+        others.Groups["gpu"] = new() { ["graphics"] = S(980), ["single"] = S(720), ["multi"] = S(610), ["memory"] = S(690), ["drive"] = S(840) };
+        BenchResult Run(int days, int g, int one, int allCores) { var b = new BenchResult { At = new DateTime(2026, 12, 20, 19, 30, 0).AddDays(-days), Cpu = "Sample CPU", Gpu = "Sample Card", Graphics = g, Single = one, Multi = allCores, Memory = 760, Drive = 910, CopyGBs = 44, LatencyNs = 92, ReadMBs = 3300, RandomMBs = 66 }; b.Sum(); return b; }
+        using var bench = new BenchForm(new Config(), "Sample CPU", "Sample Card", 32, () => "", (new() { Run(60, 640, 800, 700), Run(1, 1120, 812, 705) }, others));
+        Shot(bench, "benchmark");
+        var ada = Run(3, 1580, 700, 540); (ada.Gpu, ada.Cpu) = ("Another Card", "Another CPU");
+        using var versus = new BenchForm(new Config(), "Sample CPU", "Sample Card", 32, () => "", (new() { Run(1, 1120, 812, 705) }, new Others()), new() { new Friend { Name = "Ada", Result = ada } });
+        versus.ChooseFirst();
+        Shot(versus, "benchmark-friend");
 
         DateTime at = new(2026, 12, 20, 21, 14, 0);
         var crash = Explain.Crash("Arena", "c0000005", "atio6axx.dll");

@@ -274,7 +274,7 @@ sealed class HistoryChart : Control
     void PaintPlaytime(Graphics g, Font title, Font small, Brush ink, Brush dim)
     {
         if (_bars.Count == 0) return;
-        g.DrawString("Hours played", title, ink, Px(14), Px(8));
+        g.DrawString(L.T("Hours played"), title, ink, Px(14), Px(8));
         float top = Px(34), row = (Height - top - Px(8)) / Math.Max(_bars.Count, 5), label = Px(230);
         double max = Math.Max(0.01, _bars.Max(b => b.hours));
         using var fill = new SolidBrush(AvgColor);
@@ -282,7 +282,7 @@ sealed class HistoryChart : Control
         for (int i = 0; i < _bars.Count; i++)
         {
             float y = top + i * row, h = Math.Min(row - Px(4), Px(14)), w = (float)(_bars[i].hours / max) * (Width - label - Px(110));
-            g.DrawString(_bars[i].name, small, ink, new RectangleF(Px(14), y, label - Px(24), row), fmt);
+            g.DrawString(L.T(_bars[i].name), small, ink, new RectangleF(Px(14), y, label - Px(24), row), fmt);
             var bar = new RectangleF(label, y + (row - h) / 2, Math.Max(Px(2), w), h);
             using (var path = RightRounded(bar, Px(4))) g.FillPath(fill, path);
             float hours = (float)_bars[i].hours;
@@ -304,10 +304,10 @@ sealed class HistoryChart : Control
 
     void PaintTrend(Graphics g, Font title, Font small, Brush ink, Brush dim)
     {
-        g.DrawString("Frame rate, session by session (FPS)", title, ink, Px(14), Px(8));
+        g.DrawString(L.T("Frame rate, session by session (FPS)"), title, ink, Px(14), Px(8));
         if (_trend.Count < 2)
         {
-            g.DrawString("A trend appears after the second session.", small, dim, Px(14), Px(40));
+            g.DrawString(L.T("A trend appears after the second session."), small, dim, Px(14), Px(40));
             return;
         }
         var plot = Plot;
@@ -315,13 +315,13 @@ sealed class HistoryChart : Control
         float Y(float v) => plot.Bottom - v / top * plot.Height;
 
         // Legend, right of the title.
-        float lx = Px(14) + g.MeasureString("Frame rate, session by session (FPS)", title).Width + Px(18);
+        float lx = Px(14) + g.MeasureString(L.T("Frame rate, session by session (FPS)"), title).Width + Px(18);
         foreach (var (name, color) in new[] { ("Average", AvgColor), ("1% low", LowColor) })
         {
             using var key = new Pen(color, Px(2));
             g.DrawLine(key, lx, Px(17), lx + Px(14), Px(17));
-            g.DrawString(name, small, dim, lx + Px(18), Px(9));
-            lx += Px(18) + g.MeasureString(name, small).Width + Px(12);
+            g.DrawString(L.T(name), small, dim, lx + Px(18), Px(9));
+            lx += Px(18) + g.MeasureString(L.T(name), small).Width + Px(12);
         }
 
         using (var grid = new Pen(Grid, 1f))
@@ -344,7 +344,7 @@ sealed class HistoryChart : Control
             float cx = (X(i - 1) + X(i)) / 2;
             using var dash = new Pen(Dark.Dim, 1f) { DashStyle = DashStyle.Dash };
             g.DrawLine(dash, cx, plot.Top, cx, plot.Bottom);
-            g.DrawString(part, small, dim, cx + Px(3), plot.Top - Px(2));
+            g.DrawString(L.T(part), small, dim, cx + Px(3), plot.Top - Px(2));
         }
 
         foreach (var (color, pick) in new (Color, Func<SessionRecord, float>)[] { (LowColor, r => r.Low1), (AvgColor, r => r.Avg) })
@@ -359,8 +359,8 @@ sealed class HistoryChart : Control
         // Current values at the line ends, kept apart when the lines meet.
         float ya = Y(_trend[^1].Avg) - small.GetHeight(g) / 2, yl = Y(_trend[^1].Low1) - small.GetHeight(g) / 2;
         if (yl - ya < small.GetHeight(g)) yl = ya + small.GetHeight(g);
-        g.DrawString($"{_trend[^1].Avg:0} avg", small, ink, plot.Right + Px(10), ya);
-        g.DrawString($"{_trend[^1].Low1:0} 1% low", small, ink, plot.Right + Px(10), yl);
+        g.DrawString(L.T($"{_trend[^1].Avg:0} avg"), small, ink, plot.Right + Px(10), ya);
+        g.DrawString(L.T($"{_trend[^1].Low1:0} 1% low"), small, ink, plot.Right + Px(10), yl);
 
         if (_hover < 0 || _hover >= _trend.Count) return;
         var s = _trend[_hover];
@@ -374,12 +374,12 @@ sealed class HistoryChart : Control
             g.FillEllipse(fill, hx - Px(4), Y(v) - Px(4), Px(8), Px(8));
         }
         string tip = $"{s.Start:d MMM yyyy, HH:mm}\n{s.Avg:0} average · {s.Low1:0} 1% low\n{HistoryForm.Clock(s.Seconds)} · {s.Stutters} stutters · smoothness {s.Smoothness}";
-        var size = g.MeasureString(tip, small);
+        var size = g.MeasureString(L.T(tip), small);
         var box = new RectangleF(hx + Px(12), plot.Top, size.Width + Px(14), size.Height + Px(10));
         if (box.Right > Width - Px(4)) box.X = hx - Px(12) - box.Width;
         using (var back = new SolidBrush(Dark.Field)) g.FillRectangle(back, box);
         using (var edge = new Pen(Color.FromArgb(80, 80, 88))) g.DrawRectangle(edge, box.X, box.Y, box.Width, box.Height);
-        g.DrawString(tip, small, ink, box.X + Px(7), box.Y + Px(5));
+        g.DrawString(L.T(tip), small, ink, box.X + Px(7), box.Y + Px(5));
     }
 
     static float NiceStep(float raw)

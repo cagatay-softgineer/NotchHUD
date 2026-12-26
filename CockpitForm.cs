@@ -17,6 +17,16 @@ sealed class CockpitForm : Form
     CockpitData _data = new();
     string _theme = "";
     bool _all = true, _move, _game;
+    CockpitEditor? _editor;
+    Bitmap? _behind;                 // the Cockpit as it was when arranging began
+    string _layoutKey = "", _extra = "";
+
+    /// <summary>The arrangement for a kind of screen, and where a new one goes. Set by the notch.</summary>
+    public Func<string, string?>? Own;
+    public Action<string, string, bool>? Keep;  // kind of screen, arrangement ("" = the standard one), for this game only
+    public string GameName = "";
+    public bool OwnForGame;
+    public bool Editing => _editor != null;
 
     public string ScreenName { get; private set; } = "";
 
@@ -68,14 +78,17 @@ sealed class CockpitForm : Form
     }
 
     /// <summary>New readings. Called four times a second; <paramref name="slow"/> once a second.</summary>
-    public void Feed(CockpitData d, string theme, bool motion, int fps, bool slow)
+    /// <param name="layout">Changes when another arrangement of the cards applies.</param>
+    public void Feed(CockpitData d, string theme, bool motion, int fps, bool slow, string layout = "")
     {
         _data = d;
-        if (theme != _theme || _view.Size != ClientSize || d.InGame != _game)
+        if (_editor != null) return; // arranging the cards: nothing moves underneath
+        string extra = string.Join(" ", d.Extra);
+        if (theme != _theme || _view.Size != ClientSize || d.InGame != _game || layout != _layoutKey || extra != _extra)
         {
-            (_theme, _game) = (theme, d.InGame);
+            (_theme, _game, _layoutKey, _extra) = (theme, d.InGame, layout, extra);
             if (ClientSize.Width < 200 || ClientSize.Height < 200) return;
-            _view.Setup(ClientSize, theme, _game);
+            _view.Setup(ClientSize, theme, _game, Own, d.Extra);
             _all = true;
         }
         // While a game runs the display moves with its numbers only, four times a second.
@@ -115,19 +128,62 @@ sealed class CockpitForm : Form
 
     static readonly HashSet<string> Doors = new() { "settings", "insight", "recent", "timeline", "cpu", "gpu", "parts", "programs", "net" };
 
-    protected override void OnMouseMove(MouseEventArgs e) =>
-        Cursor = _view.CloseBox.Contains(e.Location) || Doors.Contains(_view.CardAt(e.Location)) ? Cursors.Hand : Cursors.Default;
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (_editor != null) { _editor.Move(e.Location); Cursor = _editor.Cursor(e.Location); return; }
+        Cursor = _view.CloseBox.Contains(e.Location) || _view.EditBox.Contains(e.Location) || _view.SpotAt(e.Location).Length > 0 || Doors.Contains(_view.CardAt(e.Location)) ? Cursors.Hand : Cursors.Default;
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) _editor?.Down(e.Location); }
+    protected override void OnMouseUp(MouseEventArgs e) { if (e.Button == MouseButtons.Left) _editor?.Up(); }
+
+    /// <summary>Starts arranging the cards.</summary>
+    public void Arrange()
+    {
+        if (_editor != null || !_view.Ready || _canvas.Bitmap == null) return;
+        _motion.Stop();
+        _behind = new Bitmap(_view.Size.Width, _view.Size.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(_behind)) g.DrawImageUnscaled(_canvas.Bitmap, 0, 0);
+        _editor = new CockpitEditor(_view, _game ? GameName : "", OwnForGame, ShowEditor);
+        ShowEditor();
+    }
+
+    void ShowEditor()
+    {
+        if (_editor is not { } ed) return;
+        if (ed.Done.Length > 0)
+        {
+            if (ed.Done != "cancel") Keep?.Invoke(_view.Kind, ed.Done == "reset" ? "" : ed.Plan.ToString(), ed.OneGame);
+            _editor = null;
+            ed.Dispose();
+            _behind?.Dispose();
+            _behind = null;
+            _theme = ""; // drawn afresh with the next readings
+            return;
+        }
+        var bmp = _canvas.Ensure(_view.Size.Width, _view.Size.Height);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.CompositingMode = CompositingMode.SourceCopy;
+            g.DrawImageUnscaled(_behind!, 0, 0);
+            g.CompositingMode = CompositingMode.SourceOver;
+            ed.Draw(g);
+        }
+        Invalidate();
+    }
 
     protected override void OnMouseClick(MouseEventArgs e)
     {
-        if (e.Button != MouseButtons.Left) return;
+        if (e.Button != MouseButtons.Left || _editor != null) return;
         if (Rectangle.Inflate(_view.CloseBox, 8, 8).Contains(e.Location)) _open("close");
+        else if (Rectangle.Inflate(_view.EditBox, 4, 8).Contains(e.Location)) Arrange();
+        else if (_view.SpotAt(e.Location) is { Length: > 0 } spot) _open(spot);
         else if (_view.CardAt(e.Location) is { } id && Doors.Contains(id)) _open(id);
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _motion.Dispose(); _view.Dispose(); _canvas.Dispose(); }
+        if (disposing) { _motion.Dispose(); _editor?.Dispose(); _behind?.Dispose(); _view.Dispose(); _canvas.Dispose(); }
         base.Dispose(disposing);
     }
 

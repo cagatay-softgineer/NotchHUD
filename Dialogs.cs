@@ -163,7 +163,7 @@ sealed class ReportForm : Form
             box.SelectionStart = box.TextLength;
             box.SelectionColor = color;
             box.SelectionFont = new Font(bold ? "Segoe UI Semibold" : "Segoe UI", size);
-            box.AppendText(text + Environment.NewLine);
+            box.AppendText(L.T(text) + Environment.NewLine);
         }
 
         int s = r.Seconds;
@@ -192,5 +192,14 @@ sealed class ReportForm : Form
             Line(e, e.Contains("Windows:") || e.Contains("Throttling started") ? Theme.Warn : Theme.Soft);
 
         box.SelectionStart = 0;
+
+        if (!Recording.Has(r.Start)) return;
+        var bar = new Panel { Dock = DockStyle.Bottom, Height = 48 };
+        var play = new Button { Text = "Stutter replay…", Left = 8, Top = 8, Width = 180, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text };
+        play.FlatAppearance.BorderSize = 0;
+        play.Click += (_, _) => new ReplayForm(new() { r }, r).Show();
+        bar.Controls.Add(play);
+        Controls.Add(bar);
+        box.BringToFront();
     }
 }

@@ -20,13 +20,13 @@ sealed class Detective
 {
     public const string Vram = "full video memory", Disk = "reading from the disk", Core = "one CPU core at its limit",
         Apps = "background apps", Memory = "low system memory", Throttle = "throttling", Loading = "the first minutes after loading",
-        Timer = "background polling (stutters on a timer)";
+        Timer = "background polling (stutters on a timer)", Java = "Java tidying up its memory", Drivers = "a driver holding a core", OtherDisk = "another program using the disk";
 
-    static readonly string[] Names = { Vram, Disk, Core, Apps, Memory, Throttle, Loading };
+    static readonly string[] Names = { Vram, Disk, Core, Apps, Memory, Throttle, Loading, Java, Drivers, OtherDisk };
 
     const int HogEvery = 5; // the sensors look at background programs once in this many seconds
 
-    readonly List<byte> _on = new();       // per second of gameplay: a bit per condition
+    readonly List<ushort> _on = new();     // per second of gameplay: a bit per condition
     readonly List<byte> _spikes = new();
     readonly Dictionary<string, int> _hogs = new(StringComparer.OrdinalIgnoreCase);
     int _total, _onTimer, _loadedAt;
@@ -46,11 +46,12 @@ sealed class Detective
         bool hog = m.HogPct >= 8;
         int now = (m.VramPct >= 95 ? 1 : 0) | (m.DiskReadMBs >= 8 ? 2 : 0) | (m.CpuMaxThread >= 97 ? 4 : 0) | (hog ? 8 : 0)
             | (m.RamPct >= 90 ? 16 : 0) | (m.CpuThrottle.Length > 0 || m.GpuThrottle == "thermal" ? 32 : 0)
-            | (_on.Count - _loadedAt < 120 ? 64 : 0);
+            | (_on.Count - _loadedAt < 120 ? 64 : 0)
+            | (m.JavaPauseMs >= 25 ? 128 : 0) | (m.DriverPct >= 25 ? 256 : 0) | (m.OtherDiskMBs >= 30 ? 512 : 0);
         // The reading about background programs covers the seconds before it.
         if (hog)
             for (int i = Math.Max(0, _on.Count - HogEvery + 1); i < _on.Count; i++) _on[i] |= 8;
-        _on.Add((byte)now);
+        _on.Add((ushort)now);
         _spikes.Add((byte)Math.Clamp(stutters, 0, 255));
         if (stutters <= 0) return;
         _total += stutters;
@@ -128,6 +129,9 @@ sealed class Detective
         Memory => "while system memory is nearly full",
         Throttle => "while the hardware is throttling",
         Loading => "in the first minutes after loading",
+        Java => "while Java tidies up the game's memory",
+        Drivers => "while a driver holds a processor core",
+        OtherDisk => "while another program uses the disk",
         _ => cause.EndsWith(Busy) ? $"while {cause[..^Busy.Length]} is busy" : "during " + cause,
     };
 
@@ -142,6 +146,9 @@ sealed class Detective
         Memory => "Close other programs.",
         Throttle => "Check coolers and airflow.",
         Loading => "It settles after a few minutes.",
+        Java => "Give the game a little more memory in its launcher, or use a newer Java. Far too much memory makes each stop longer.",
+        Drivers => "Update the network, sound and graphics drivers. The replay of the session shows when it happens.",
+        OtherDisk => "The replay of the session names the program.",
         Timer => "Close monitoring, RGB or launcher programs one by one to find it.",
         Apps => "Close them while you play.",
         _ => cause.EndsWith(Busy) ? "Close it while you play." : "",

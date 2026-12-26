@@ -51,6 +51,7 @@ Press **Ctrl+Alt+F6**, or pick *Cockpit on the second screen* in the tray menu. 
 - **It never takes the keyboard from the game**, not even when you click it. A click on a card opens its window on that screen.
 - **It is light:** only the parts that changed are drawn again, and nothing moves for show while a game runs.
 - It fits wide, upright and small screens. When the screen goes away, the Cockpit closes, and opens again once it is back.
+- **Arrange it your way:** press the four tiles at its top right. Drag cards to move or swap them, drag an edge to resize, hide what you do not need, for everything or only for one game.
 - Where the Cockpit covers the notch's screen, the notch steps aside and alerts appear along the top of the Cockpit. When another window or a game lies over it, the notch comes back.
 
 ### Knows your games and their settings
@@ -59,7 +60,53 @@ Press **Ctrl+Alt+F6**, or pick *Cockpit on the second screen* in the tray menu. 
 - **Measured, not guessed:** before the first session it is an estimate from the publisher's requirements. After five minutes of play it goes by your own FPS and by what held it back.
 - **You choose the goal:** Looks (60 FPS), Balanced (90 FPS), FPS (your screen's refresh rate), or Automatic, which picks by the kind of game. Every game can have its own.
 - **Notices when you change a setting** and shows what it did to your FPS.
-- It only reads. It never changes a game's files.
+- **Apply** writes what you ticked into the game's own settings file, and **Undo** puts it back. A copy of the file is kept, only the values themselves change, and the result is read again before it counts. Games with anti-cheat, running games and write-protected files are never touched.
+
+### Stutter replay
+![Stutter replay](docs/replay.png)
+
+Every session is recorded second by second: frame times, processor, graphics card, memory, drives, drivers and what each program did. **Stutter replay** in the tray menu, or the button in a session report, plays it back.
+- **Pick a stutter** and see half a minute around it, with what was different from the calm seconds: a program that got busy or just started, another program using the disk, the game loading, a driver holding a processor core, full memory.
+- **Minecraft and other Java games:** how long Java stopped the game to tidy up its memory, read from the counters every Java keeps.
+- **The whole session in a sentence:** what the stutters came together with, compared with how often it happens anyway. When nothing stands out, it says so instead of guessing.
+- When drivers keep taking a core, a short trace finds out which one.
+- The last 20 recordings are kept, only on your PC. Turn it off in *Settings → Behaviour*.
+
+### The Cockpit on your phone
+![The phone view in three themes](docs/phone.jpg)
+
+Switch on **Settings → Phone** and point the phone's camera at the code. The Cockpit opens in the browser of any phone, tablet or laptop on your home network, in the look of your theme. No app, no account.
+- It shows readings and can play, pause and skip music. It cannot change anything else.
+- The address holds a secret key, only devices in your own network are answered, and *New address* shuts out everyone who had the old one. The connection is not encrypted, as is usual inside a home network.
+
+### Music, voice chat and streams
+Three more cards for the Cockpit and the phone, set up under **Settings → Connections**:
+- **Music and video** from any player Windows knows: Spotify, browsers, video players. With buttons.
+- **TeamSpeak 5 and 6:** who is in your channel and who speaks. Switch on *Remote Apps* in TeamSpeak and allow NotchHUD once.
+- **Discord:** the same, through an application of your own, because Discord tells this to nobody else. The page explains the four steps.
+- **OBS Studio:** live or recording, for how long, bitrate and lost frames. **Twitch:** the chat of a channel, read without an account.
+
+### Automatic game mode
+Under **Settings → Game mode**, for every game or one by one: the power plan, the refresh rate of the game's screen, the sound output and the Cockpit's theme. Everything is put back when the game closes, also after a crash. What you change by hand in the meantime stays.
+
+### Did an update make it slower?
+Updates of graphics drivers, games (by Steam's own build number), Minecraft mods and Windows are noted by themselves under **Did it help?**, with what they did to your FPS. When a game clearly runs worse since one, a pop-up says which.
+
+### What would an upgrade bring?
+Goes through your sessions and says which part holds you back in the games that miss their goal: graphics card, processor, video memory, memory or drive. For the graphics card it lists newer ones with how many of your games would reach their goal. It is an estimate from a rough table of how strong cards are, and there are no prices.
+
+### Weekly report
+Hours for each day, the games you played most with their FPS, the smoothest and the roughest session, temperatures and stutters against the week before. As a picture in any of the 21 themes, to save or copy. It names games and numbers, nothing about you.
+
+### Benchmark, and other PCs
+**Benchmark: this PC and others** does the same work on every PC in about 20 seconds: one core, all cores, memory, graphics card (Direct3D 11) and drive. It measures the parts, not a game, and is made for comparing PCs, or one PC before and after a change. 1000 points in every part is the PC NotchHUD was written on.
+- **Compare with friends, no server needed:** *Copy my result* makes a short code to paste into a chat, *Add a friend's result* puts theirs next to yours. It holds the parts and the scores. Anyone can make up a code, so it is for friends, not for records.
+- **Sharing with everyone is up to you:** results are sent only when you press *Share my results*, and *What is sent?* shows every letter of it first. No name, no address, no times; *Delete what I sent* removes it.
+- Then you see where your PC lies among others with the same graphics card, and what FPS they get in your games. Groups of fewer than three PCs are never shown.
+- The server is in [server/](server/README.md). Until one is open, comparing works between friends.
+
+### Languages
+English, Turkish, German and Spanish, for the whole app including spoken alerts (when Windows has a voice for the language). It follows the language of Windows; choose another under *Settings → Appearance*. A language is one file in [lang/](lang): `dotnet run --project tools/texts` lists what a file lacks.
 
 ### FPS and frame pacing
 - Live FPS with average, **1% low** and **0.1% low** over a rolling window.
@@ -97,7 +144,7 @@ Time spent in each scene is listed separately in the session report.
 ### Learns from your sessions
 After every session NotchHUD goes through your history again and uses what it finds in the next one:
 - **Your normal FPS range for each game**, and for each Minecraft modpack. Recent and long sessions count most. You are warned when a session falls below that range, not at a fixed percentage. NotchHUD checks its own earlier predictions and widens or narrows the range so that about four in five sessions fit.
-- **Which forecasts to believe.** *CPU heating up* and *Video memory filling up* are scored: did it happen? A forecast that has mostly been wrong in a game stops popping up there. It stays on the timeline, is still scored, and returns once it is right again. Alerts about something already happening, such as heat, full memory or a freeze, are never muted.
+- **Which forecasts to believe.** Most games fill video memory quickly and stop short of the top, so *filling up* looks at whether the climb slows down and at how far earlier sessions got. *CPU heating up* and *Video memory filling up* are scored: did it happen? A forecast that has mostly been wrong in a game stops popping up there. It stays on the timeline, is still scored, and returns once it is right again. Alerts about something already happening, such as heat, full memory or a freeze, are never muted.
 - **How much stutter is normal** in a game, so only more than that raises an alert. A graphics card that runs into its power limit in most sessions is treated the same way.
 - **Lasting changes**: FPS, 1% low or peak temperatures that moved for good, since when, and whether the graphics driver, the game or Windows changed at the same time.
 - **Background programs that go with slower sessions**, and games whose FPS sags after a few hours. These need sessions recorded with version 1.8 or newer, so they take a while to appear.
@@ -117,7 +164,7 @@ Changed a setting, the driver or a fan? Note it under **Did it help? Note a chan
 - **A verdict only when the difference is bigger than normal variation.** Until then it says how large a change would have to be to stand out.
 - **Other changes are kept apart**: only sessions between the previous change and the next one count, and a jump that came on another day is not credited to this one.
 - **Benchmarks answer soonest.** Two runs of the same scene before and two after are enough for a clear change; whole sessions differ much more from each other.
-- New graphics drivers are noted by themselves. A pop-up tells you when a verdict is in.
+- New graphics drivers, game updates, Windows updates and changed settings are noted by themselves. A pop-up tells you when a verdict is in.
 
 ### Problems and fixes
 Whatever goes wrong, NotchHUD says **why it happened** and **how to fix it**.
@@ -242,6 +289,10 @@ Change or remove any of them under **Settings → Advanced**: click a box and pr
 
 From the tray icon menu you can also open:
 - *Games and settings*
+- *Stutter replay*
+- *Weekly report*
+- *Benchmark: this PC and others*
+- *What would an upgrade bring?*
 - *What is happening now*
 - *Problems and fixes* (bold when there is something new)
 - *Hardware health*
@@ -255,15 +306,18 @@ From the tray icon menu you can also open:
 
 ## Settings
 
-Double-click the tray icon to open **Settings**. Every change applies at once. It has seven pages:
+Double-click the tray icon to open **Settings**. Every change applies at once. It has ten pages:
 
 | Page | What is on it |
 |---|---|
-| **Appearance** | Theme (with a preview), position, a left/right nudge, monitor, wide bar, size and opacity |
+| **Appearance** | Language, theme (with a preview), position, a left/right nudge, monitor, wide bar, size and opacity |
 | **Layout** | What the notch shows and in what order, for each place it appears (see below) |
 | **Profiles** | Saved looks, and which game uses which profile |
-| **Cockpit** | The Cockpit on or off, its screen and theme, and the goal for your games' settings |
-| **Behaviour** | Pre-flight scan, session summary, auto-optimizer, always-on, Minecraft fullscreen fix, Spotify, animations, theme motion |
+| **Cockpit** | The Cockpit on or off, its screen and theme, arranging its cards, and the goal for your games' settings |
+| **Phone** | The Cockpit in the browser of a phone or tablet |
+| **Connections** | Music, TeamSpeak, Discord, OBS and Twitch |
+| **Game mode** | Power plan, refresh rate, sound output and Cockpit theme while a game runs |
+| **Behaviour** | Pre-flight scan, session summary, auto-optimizer, always-on, Minecraft fullscreen fix, recording for the replay, animations, theme motion |
 | **Alerts** | Which alerts to show, voice, how long alerts stay, and the temperature and ping levels where readings turn amber and red |
 | **Advanced** | Theme motion frame rate, update checks, start with Windows, hotkeys, data folder, reset layout |
 
@@ -308,6 +362,8 @@ Scripts and other programs can control NotchHUD through files in `%LOCALAPPDATA%
 | `settings` | Open / close Settings |
 | `history` | Open / close History |
 | `problems` | Open / close Problems and fixes |
+| `replay`, `week`, `upgrade`, `compare` | Open Stutter replay, the Weekly report, the upgrade advice or the benchmark |
+| `arrange` | Arrange the cards of the Cockpit |
 | `here` | Bring the notch back into view. Starting NotchHUD a second time does this too |
 | `nextprofile` | Switch to the next profile |
 | `profile <name>` | Switch to a profile by name |
@@ -371,6 +427,16 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 | `CockpitForm.cs`, `CockpitView.cs`, `CockpitCards.cs`, `CockpitArt.cs` | The Cockpit: its window, layouts, cards, and the backdrop and frames of each theme |
 | `Games.cs`, `games.json` | Finds games and reads their settings; the list of games, settings and requirements, written by `tools/make-games.py` |
 | `GameAdvice.cs`, `GamesForm.cs` | Works out the recommended settings, and the window for them |
+| `Apply.cs` | Writes recommended settings into a game's file and takes them back |
+| `CockpitPlan.cs`, `CockpitEdit.cs`, `CockpitSocial.cs` | Arranging the Cockpit's cards; its cards for music, voice chat and streams |
+| `BlackBox.cs`, `Replay.cs`, `ReplayForm.cs`, `NotchReplay.cs` | Records sessions second by second, explains each stutter, and the window for it |
+| `Forecast.cs` | When video memory will be full |
+| `Media.cs`, `Links.cs`, `NotchLinks.cs` | What is playing; TeamSpeak, Discord, OBS and Twitch |
+| `PhoneServer.cs`, `phone.html` | The Cockpit for phones: a small web server and its page |
+| `GameMode.cs` | Automatic game mode |
+| `Upgrade.cs`, `Week.cs` | The upgrade advice and the weekly report |
+| `Bench.cs`, `BenchForm.cs`, `Friends.cs`, `Community.cs`, `server/` | The benchmark, its window, comparing with others, and the server for that |
+| `Lang.cs`, `Controls.cs`, `lang/`, `tools/texts` | Languages: matching sentences, controls that show them, the files, and a check for missing texts |
 | `FrameTracker.cs` | ETW present events, frame statistics, scene detection |
 | `Sensors.cs` | Hardware sensors, throttling, health readings |
 | `Health.cs` | Throttle detector and health alerts |
@@ -404,7 +470,9 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 
 ## Data and privacy
 
-Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `changes.json`, `hardware.json`, `games.json`, `gamepaths.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). A file that could not be read is put aside as `.unread-…` or `.damaged`, never written over. The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, an empty connection to 1.1.1.1 on port 443 when no ping is answered, and the update check, which reads this repository's latest release, `hardware.json` and `games.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent. To know your games, NotchHUD reads the lists of installed games of the launchers and the graphics settings files of games it knows. It keeps the settings a session was played with in `history.json`.
+Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `changes.json`, `hardware.json`, `games.json`, `gamepaths.json`, `applied.json` with copies of changed game settings in `backups`, the last 20 session recordings in `replays`, `bench.json`, `friends.json`, `gamemode.json` while a game mode is on, `told.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). A file that could not be read is put aside as `.unread-…` or `.damaged`, never written over. The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, an empty connection to 1.1.1.1 on port 443 when no ping is answered, and the update check, which reads this repository's latest release, `hardware.json` and `games.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent unless you press *Share my results*, which shows you all of it first. What you switch on yourself adds: the phone view answers devices in your own network, TeamSpeak, Discord and OBS are spoken to on this PC, Discord's login goes to discord.com, and a Twitch chat comes from twitch.tv. Their passwords and keys are encrypted for your Windows account.
+
+To know your games, NotchHUD reads the lists of installed games of the launchers and the graphics settings files of games it knows. It keeps the settings a session was played with in `history.json`.
 
 ## Troubleshooting
 
@@ -418,4 +486,4 @@ Open **Problems and fixes** in the tray menu first. The full list is in [docs/TR
 
 ## License
 
-[MIT](LICENSE). NotchHUD uses [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0) and [Microsoft.Diagnostics.Tracing.TraceEvent](https://github.com/microsoft/perfview) (MIT).
+[MIT](LICENSE). NotchHUD uses [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0) and [Microsoft.Diagnostics.Tracing.TraceEvent](https://github.com/microsoft/perfview) (MIT) and [QRCoder](https://github.com/Shane32/QRCoder) (MIT).

@@ -15,6 +15,8 @@ public struct FrameStats
     public float Jitter;       // frame-time variation over the last second (std / mean)
     public int Stutters10s;    // frame-time spikes in the last 10 seconds
     public int FramesLastSec;
+    public float WorstMs;      // slowest frame of the last second or a little more
+    public int SpikeSeq;       // goes up with every stutter the moment it is over; the counts in Hist follow a second later
     public int Samples;
     public long AgeMs;         // time since the last present was seen
 
@@ -618,10 +620,11 @@ public sealed class FrameTracker : IDisposable
             s.PhaseFps = (float)p.PhaseFps;
             s.FreezeSeq = p.FreezeSeq;
             s.LastFreezeMs = p.LastFreezeMs;
+            s.SpikeSeq = p.SpikeIdx;
             if (p.Ts == null || p.Ft == null) return true;
 
             double last = p.LastTs;
-            double from = full ? Math.Max(last - WindowMs, p.ResetTs) : Math.Max(last - 1000, p.ResetTs);
+            double from = full ? Math.Max(last - WindowMs, p.ResetTs) : Math.Max(last - 1150, p.ResetTs);
             long avail = Math.Min(p.Count, p.Cap);
             for (long k = 0; k < avail && n < scratch.Length; k++)
             {
@@ -629,6 +632,7 @@ public sealed class FrameTracker : IDisposable
                 double ts = p.Ts[i];
                 if (ts <= from) break;
                 float ft = p.Ft[i];
+                if (ts > last - 1150 && ft > s.WorstMs) s.WorstMs = ft;
                 // The last second is what is on screen now, whatever it is; the
                 // rolling statistics only cover gameplay.
                 if (ts > last - 1000) { n1++; sum1 += ft; sq1 += (double)ft * ft; }

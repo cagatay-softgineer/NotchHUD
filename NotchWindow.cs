@@ -156,6 +156,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     {
         _preview = preview;
         _goalUsed = _config.Goal;
+        if (!preview) L.Use(_config.Language); // before the first text is shown
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -211,9 +212,12 @@ sealed partial class NotchWindow : Form, ISettingsHost
         _sensors.Start();
         _events.Start();
         _net.Start();
+        _media.Start();
+        UseLinks();
         _hotkeys = new Hotkeys(Handle, _config);
         _hotkeys.Register();
         Learner.Enabled = _config.Learn;
+        GameMode.End(); // left over when the PC stopped in the middle of a game
         if (History.RecoverUnfinished() is { } lost)
         {
             Log.Write($"recovered the session of {lost.Game} from {lost.Start:g} ({lost.Seconds} s)");
@@ -399,6 +403,11 @@ sealed partial class NotchWindow : Form, ISettingsHost
             else if (cmd == "history") { if (_history is { IsDisposed: false }) _history.Close(); else OpenHistory(); }
             else if (cmd == "problems") { if (_problemsForm is { IsDisposed: false }) _problemsForm.Close(); else ShowProblems(); }
             else if (cmd == "cockpit") ToggleCockpit();
+            else if (cmd == "replay") OpenReplay();
+            else if (cmd == "week") OpenWeek();
+            else if (cmd == "arrange") ArrangeCockpit();
+            else if (cmd == "upgrade") OpenUpgrade();
+            else if (cmd == "compare") OpenBench();
             else if (cmd == "games") { if (_gamesForm is { IsDisposed: false }) _gamesForm.Close(); else OpenGames(); }
             else if (cmd == "nextprofile") NextProfile();
             else if (cmd.StartsWith("profile ")) UseProfile(cmd[8..].Trim(), announce: true);
@@ -490,7 +499,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                     _stats.Stutters10s = s.Stutters10s;
                     _stats.AgeMs = s.AgeMs;
                 }
-                _recentN = _frames.CopyRecent(fg, _recent, _panel || _config.Wide || CockpitOpen ? 600 : 240);
+                _recentN = _frames.CopyRecent(fg, _recent, _panel || _config.Wide || CockpitOpen || _phone is { Watched: true } ? 600 : 240);
                 if (_recentN > 0)
                 {
                     Array.Copy(_recent, _sorted, _recentN);
@@ -523,7 +532,9 @@ sealed partial class NotchWindow : Form, ISettingsHost
         _frames.GpuLoadHint = _sensors.GpuLoad;
         _frames.Live = _session != null;
         if (second) { Housekeeping(now); WatchGame(fg, fgWnd, now); }
-        _sensors.WatchMusic = _config.NowPlaying;
+        _media.Enabled = _config.NowPlaying;
+        _sensors.WatchMusic = _config.NowPlaying && !_media.Works; // the title of Spotify's window, when Windows itself does not say what plays
+        if (_media.Works) _sensors.NowPlaying = _config.NowPlaying && _media.Now is { Playing: true } playing2 ? playing2.Line : "";
 
         if (second)
         {
@@ -546,6 +557,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             string phase = _stats.Phase ?? "";
             string tag = phase.Length > 0 ? "" : _advisor.Tag;
             sess.Acc.Add(_sensors, tag);
+            Tape(sess, now);
             if (sess.Benching) sess.BenchAcc.Add(_sensors, tag);
 
             // Scene changes go on the timeline when they end, with how long they lasted.
@@ -723,6 +735,9 @@ sealed partial class NotchWindow : Form, ISettingsHost
             ShowAlert(new Alert("recovered", "Session recovered", _recoveredNote, Theme.Good), 6000);
             _recoveredNote = "";
         }
+
+        TellWeek();
+        if (_modeText.Length > 0 && _alert == null && !_panel) { ShowAlert(new Alert("mode", "Game mode", _modeText, Theme.Accent(_config.Accent)), 3500); _modeText = ""; }
 
         // A change noted earlier now has a verdict. It waits for a quiet moment, not the middle of a game.
         if (!_inGame && _alert == null && !_panel && _config.Alerts && Learner.TakeNews() is { } news)
@@ -963,6 +978,9 @@ sealed partial class NotchWindow : Form, ISettingsHost
             Log.Write($"profile {gp.Profile} for {s.Name}");
         }
 
+        BeginTape(s);
+        BeginMode(s, wnd);
+
         // Optimizer and pre-flight scan run on a worker thread; the notch
         // reveals the results as they arrive.
         bool optimize = _config.Optimizer && !casual, scan = _config.Intro && !casual;
@@ -1024,6 +1042,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
         s.Icon?.Dispose();
         if (_profileByGame) UseProfile(_config.ActiveProfile);
 
+        EndMode();
+        EndTape(keep: !s.Casual && h is { Seconds: >= 60 });
         if (s.Casual) return; // always-on apps are not games: keep them out of history
         if (h == null || h.Seconds < 60) { History.ClearUnfinished(); return; }
         var rec = MakeRecord("session", s, h, s.Acc, s.Start, clue);
@@ -1084,6 +1104,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         r.Busy = new Dictionary<string, int>(acc.Busy);
         r.LowMemorySeconds = acc.LowMemorySeconds;
         r.Settings = s.Settings;
+        r.Build = s.Found?.Build ?? "";
         if (kind == "session")
         {
             r.Forecasts = s.Forecasts?.Where(f => f.Value[0] > 0).ToDictionary(f => f.Key, f => (int[])f.Value.Clone()) ?? new();
@@ -1689,7 +1710,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
     }
 
-    static string Clip(string s, int max) => s.Length <= max ? s : s[..(max - 1)].TrimEnd() + "…";
+    static string Clip(string s, int max) => (s = L.T(s)).Length <= max ? s : s[..(max - 1)].TrimEnd() + "…";
 
     static string Num(float v) => v > 0 && !float.IsInfinity(v) && !float.IsNaN(v) ? Math.Round(v).ToString("0") : "–";
     /// <summary>Megabits per second with a unit letter: "840K", "12.3M".</summary>
@@ -1760,6 +1781,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     float W(string s, Font f)
     {
         if (s.Length == 0) return 0;
+        s = L.T(s);
         var widths = MetricsOf(f).Widths;
         if (widths.TryGetValue(s, out float w)) return w;
         if (widths.Count > 1500) widths.Clear();
@@ -1773,6 +1795,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     float Draw(Graphics g, string s, Font f, Color c, float x, float baseline)
     {
         if (s.Length == 0) return 0;
+        s = L.T(s);
         using var b = new SolidBrush(Fade(c));
         g.DrawString(s, f, b, x, baseline - Ascent(f), _fmt);
         return W(s, f);
@@ -1884,7 +1907,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (key != _fitFor)
         {
             float room = screen * 0.96f - 2 * S(18) - 2 * S(Ear);
-            string full = text.A ?? "";
+            string full = L.T(text.A);
             _fitted = full;
             for (int n = full.Length - 1; n > 8 && RowWidth(_row) > room; n -= 2)
             {
@@ -3083,7 +3106,19 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
     // ================================================================ tray
 
+    string _speaks = "en";
+
     void BuildTray()
+    {
+        _speaks = L.Code;
+        BuildMenu();
+        _tray.Icon = MakeIcon();
+        _tray.Text = "NotchHUD";
+        _tray.DoubleClick += (_, _) => OpenSettings();
+        _tray.Visible = true;
+    }
+
+    void BuildMenu()
     {
         var menu = new ContextMenuStrip();
         var show = new ToolStripMenuItem("Show notch");
@@ -3094,7 +3129,9 @@ sealed partial class NotchWindow : Form, ISettingsHost
         always.Click += (_, _) => ToggleAlwaysOn();
         var wide = new ToolStripMenuItem("Wide detail bar");
         wide.Click += (_, _) => ToggleWide();
-        var bench = new ToolStripMenuItem("Start / stop benchmark");
+        var compare = new ToolStripMenuItem("Benchmark: this PC and others…");
+        compare.Click += (_, _) => OpenBench();
+        var bench = new ToolStripMenuItem("Start / stop benchmark in a game");
         bench.Click += (_, _) => ToggleBenchmark();
         var cockpit = new ToolStripMenuItem("Cockpit on the second screen");
         cockpit.Click += (_, _) => ToggleCockpit();
@@ -3103,7 +3140,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         var themes = new ToolStripMenuItem("Theme");
         foreach (string name in Theme.AccentNames)
         {
-            var item = new ToolStripMenuItem(name) { ToolTipText = Theme.Get(name).About };
+            var item = new ToolStripMenuItem(name) { ToolTipText = L.T(Theme.Get(name).About), Tag = name };
             item.Click += (_, _) => { _config.Accent = name; ApplyConfig(); };
             themes.DropDownItems.Add(item);
         }
@@ -3121,8 +3158,14 @@ sealed partial class NotchWindow : Form, ISettingsHost
             if (last != null) new ReportForm(last).Show();
             else ShowAlert(new Alert("report", "No sessions yet", "Play a game for over a minute first", Theme.Label), 2500);
         };
+        var replay = new ToolStripMenuItem("Stutter replay…");
+        replay.Click += (_, _) => OpenReplay();
         var learned = new ToolStripMenuItem("What it has learned…");
         learned.Click += (_, _) => OpenLearned();
+        var upgrade = new ToolStripMenuItem("What would an upgrade bring?…");
+        upgrade.Click += (_, _) => OpenUpgrade();
+        var week = new ToolStripMenuItem("Weekly report…");
+        week.Click += (_, _) => OpenWeek();
         var changes = new ToolStripMenuItem("Did it help? Note a change…");
         changes.Click += (_, _) => OpenChanges();
         var problems = new ToolStripMenuItem("Problems and fixes…");
@@ -3149,7 +3192,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
         menu.Opening += (_, _) =>
         {
-            foreach (ToolStripMenuItem t in themes.DropDownItems) t.Checked = t.Text == Theme.Current.Name;
+            foreach (ToolStripMenuItem t in themes.DropDownItems) t.Checked = (string?)t.Tag == Theme.Current.Name;
             profiles.DropDownItems.Clear();
             foreach (var p in _config.Profiles)
             {
@@ -3165,7 +3208,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             show.Text = "Show notch" + Hotkeys.Hint(_config, "show");
             panel.Text = "Details panel" + Hotkeys.Hint(_config, "panel");
             wide.Text = "Wide detail bar" + Hotkeys.Hint(_config, "wide");
-            bench.Text = "Start / stop benchmark" + Hotkeys.Hint(_config, "bench");
+            bench.Text = "Start / stop benchmark in a game" + Hotkeys.Hint(_config, "bench");
             cockpit.Text = "Cockpit on the second screen" + Hotkeys.Hint(_config, "cockpit");
             cockpit.Checked = CockpitOpen;
             show.Checked = _shown; panel.Checked = _panel; wide.Checked = _config.Wide; always.Checked = _config.AlwaysOn;
@@ -3180,13 +3223,9 @@ sealed partial class NotchWindow : Form, ISettingsHost
             update.Font = new Font(update.Font, _updater.Available ? FontStyle.Bold : FontStyle.Regular);
         };
         menu.Items.AddRange(new ToolStripItem[]
-            { show, wide, cockpit, always, panel, bench, new ToolStripSeparator(), profiles, themes, games, live, problems, hardware, sanity, report, learned, changes, settings, history, new ToolStripSeparator(), update, exit });
+            { show, wide, cockpit, always, panel, bench, new ToolStripSeparator(), profiles, themes, new ToolStripSeparator(), games, replay, report, history, week, new ToolStripSeparator(), live, problems, hardware, sanity, new ToolStripSeparator(), learned, changes, compare, upgrade, new ToolStripSeparator(), settings, update, exit });
 
-        _tray.Icon = MakeIcon();
-        _tray.Text = "NotchHUD";
         _tray.ContextMenuStrip = menu;
-        _tray.DoubleClick += (_, _) => OpenSettings();
-        _tray.Visible = true;
     }
 
     void OpenLive()
@@ -3258,7 +3297,16 @@ sealed partial class NotchWindow : Form, ISettingsHost
     {
         Persist();
         Learner.Enabled = _config.Learn;
+        UseLinks();
         _drawn = 0;
+        if (_speaks != L.Code)
+        {
+            _speaks = L.Code;
+            _metrics.Clear();
+            _tray.ContextMenuStrip?.Dispose();
+            BuildMenu();
+            _plans++; // the Cockpit is laid out again, titles and all
+        }
         CockpitConfig();
         if (!OnScreen) return;
         UpdateLayout(Environment.TickCount64);
@@ -3432,6 +3480,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         _cockpit?.Dispose();
         Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPower;
         try { if (_session != null) EndSession(); } catch { }
+        GameMode.End();
         _config.Flush();
         _hotkeys?.Release();
         _tray.Visible = false;
@@ -3440,6 +3489,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
         _sensors.Dispose();
         _events.Dispose();
         _net.Dispose();
+        CloseLinks();
+        _box.Dispose();
         _canvas.Dispose();
         base.OnFormClosed(e);
     }

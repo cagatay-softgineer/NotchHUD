@@ -12,6 +12,8 @@ sealed class PowerEntry
 {
     public string Match { get; set; } = "";
     public float Power { get; set; }
+    public string Name { get; set; } = "";
+    public bool Recent { get; set; }    // of the last generations: worth naming as an upgrade
     public bool BuiltIn { get; set; }   // part of a processor: looked up for this PC only, never in a publisher's text
 
     Regex? _regex;
@@ -95,6 +97,7 @@ sealed class GameInfo
     public string Project { get; set; } = "";    // folder name of an Unreal Engine game
     public string DocFolder { get; set; } = "";
     public bool Light { get; set; }              // easy for any graphics card of the last ten years
+    public bool Protected { get; set; }          // has anti-cheat: its files are never written
     public string Goal { get; set; } = "";       // "fps" for games where speed matters more than looks
     public Needs? Min { get; set; }
     public Needs? Rec { get; set; }
@@ -104,6 +107,7 @@ sealed class GameInfo
 sealed class GameList
 {
     public string Updated { get; set; } = "";
+    public string Community { get; set; } = "";   // address of the server for shared results, "" while there is none
     public List<PowerEntry> Power { get; set; } = new();
     public Dictionary<string, SettingsProfile> Profiles { get; set; } = new();
     public List<GameInfo> Games { get; set; } = new();
@@ -195,6 +199,7 @@ sealed class FoundGame
     public string Folder = "";                 // install folder, or the Minecraft instance
     public string Project = "";                // of an Unreal Engine game
     public bool Installed;
+    public string Build = "";                  // Steam's number for the installed version, or the mods of a Minecraft pack
 
     public SettingsProfile? Profile
     {
@@ -206,7 +211,7 @@ sealed class FoundGame
     }
 }
 
-/// <summary>Finds the games on this PC and reads their settings. Nothing is ever written to a game's files.</summary>
+/// <summary>Finds the games on this PC and reads their settings. Writing them is up to <see cref="GameWriter"/>.</summary>
 static class GameLibrary
 {
     // ------------------------------------------------------------ where games are
@@ -255,7 +260,9 @@ static class GameLibrary
                 string folder = Path.Combine(apps, "common", Vdf(t, "installdir")), name = Vdf(t, "name");
                 if (!int.TryParse(Vdf(t, "appid"), out int id) || NotGames.Contains(id) || name.Length == 0 || name.Contains("Dedicated Server") || !Directory.Exists(folder)) continue;
                 var info = GameList.Current.BySteam(id);
-                list.Add(Make(info?.Name ?? Clean(name), info?.Exe.FirstOrDefault() ?? "", info, folder));
+                var made = Make(info?.Name ?? Clean(name), info?.Exe.FirstOrDefault() ?? "", info, folder);
+                made.Build = Vdf(t, "buildid");
+                list.Add(made);
             }
         }
     }
@@ -390,15 +397,30 @@ static class GameLibrary
         {
             string folder = InstanceOf(pid);
             if (folder.Length > 0) Remember("Minecraft|" + folder, folder);
-            return new FoundGame { Name = name, Key = key, Info = GameList.Current.ByExe("Minecraft"), Folder = folder, Installed = true };
+            return new FoundGame { Name = name, Key = key, Info = GameList.Current.ByExe("Minecraft"), Folder = folder, Installed = true, Build = Mods(folder) };
         }
         if (path.Length > 0) Remember(key, path);
         if (All().FirstOrDefault(g => g.Folder.Length > 0 && path.StartsWith(g.Folder + "\\", StringComparison.OrdinalIgnoreCase)) is { } found)
         {
             if (found.Key.Length == 0) found.Key = key;
-            return new FoundGame { Name = found.Name, Key = key, Info = found.Info, Folder = found.Folder, Project = found.Project, Installed = true };
+            return new FoundGame { Name = found.Name, Key = key, Info = found.Info, Folder = found.Folder, Project = found.Project, Installed = true, Build = found.Build };
         }
         return Make(name, key, GameList.Current.ByExe(key), Path.GetDirectoryName(path) ?? "");
+    }
+
+    /// <summary>"312 mods, a1b2c3": the number of mods in a Minecraft pack and a mark that changes when one of them does.</summary>
+    static string Mods(string folder)
+    {
+        try
+        {
+            string dir = Path.Combine(folder, "mods");
+            if (folder.Length == 0 || !Directory.Exists(dir)) return "";
+            var names = Directory.GetFiles(dir, "*.jar").Select(f => Path.GetFileName(f)!.ToLowerInvariant()).Order(StringComparer.Ordinal).ToList();
+            uint mark = 2166136261;
+            foreach (char c in string.Join("|", names)) mark = (mark ^ c) * 16777619;
+            return names.Count == 0 ? "" : $"{names.Count} mods, {mark & 0xFFFFFF:x6}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
     }
 
     /// <summary>The game for a history key and name, or null.</summary>
@@ -415,7 +437,7 @@ static class GameLibrary
     }
 
     /// <summary>Folder of a running Minecraft: launchers pass it on the command line.</summary>
-    static string InstanceOf(int pid)
+    internal static string InstanceOf(int pid)
     {
         try
         {

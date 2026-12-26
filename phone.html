@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>NotchHUD</title>
+<style>
+:root { --a:#60d2ff; --b:#a78bfa; --c:#6ee7b7; --top:#11141b; --end:#020305; --ink:#f2f4f8; --soft:#d6d8de; --label:#9698a0; --good:#4ade80; --warn:#fbbf24; --hot:#f87171; --r:18px; --line:rgba(255,255,255,.12); --card:rgba(255,255,255,.055); }
+* { box-sizing:border-box; margin:0; }
+html { background:var(--end); }
+body { min-height:100dvh; color:var(--ink); background:radial-gradient(120vw 60vh at 85% -10%, color-mix(in srgb, var(--a) 26%, transparent), transparent 70%), linear-gradient(var(--top), var(--end)) fixed; font:15px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); -webkit-text-size-adjust:100%; }
+header { display:flex; align-items:baseline; gap:12px; padding:2px 4px 12px; }
+header b { font-size:22px; font-variant-numeric:tabular-nums; }
+header span { color:var(--label); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+header .game { margin-left:auto; color:var(--soft); font-weight:600; min-width:0; }
+#alert { display:none; margin-bottom:12px; padding:12px 14px; border-radius:var(--r); border:1px solid var(--ac); background:color-mix(in srgb, var(--ac) 20%, transparent); }
+#alert.on { display:block; }
+#alert div { color:var(--soft); }
+main { display:grid; grid-auto-flow:dense; gap:12px; grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items:start; }
+section { background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:14px 16px; min-width:0; }
+section[hidden] { display:none; }
+h2 { font-size:13px; font-weight:600; color:var(--label); margin-bottom:8px; }
+#hero { grid-column:1/-1; display:grid; grid-template-columns:auto 1fr; align-items:center; gap:6px 20px; }
+.big { font-size:clamp(84px, 27vw, 190px); line-height:.86; font-weight:700; letter-spacing:-.045em; font-variant-numeric:tabular-nums; font-family:Bahnschrift, "Segoe UI", system-ui, sans-serif; }
+.unit { color:var(--a); font-weight:700; font-size:18px; }
+.stats { display:grid; grid-template-columns:repeat(4, auto); gap:6px 18px; justify-content:start; }
+.stats div, .mini div { font-size:11px; font-weight:600; color:var(--label); letter-spacing:.03em; }
+.stats b, .mini b { display:block; font-size:22px; color:var(--ink); letter-spacing:0; font-variant-numeric:tabular-nums; }
+#hero .stats { grid-column:1/-1; }
+.tag { display:inline-block; padding:3px 10px; border-radius:99px; font-size:12px; font-weight:700; color:var(--a); background:color-mix(in srgb, var(--a) 18%, transparent); margin:4px 6px 0 0; }
+canvas { display:block; width:100%; height:70px; }
+#frames { grid-column:1/-1; }
+#frames canvas { height:96px; }
+.load { display:flex; align-items:flex-end; gap:14px; }
+.load > b { font-size:46px; line-height:1; font-variant-numeric:tabular-nums; }
+.load small { font-size:20px; color:var(--label); font-weight:400; }
+.mini { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; flex:1; }
+.mini b { font-size:17px; }
+.bar { height:9px; border-radius:9px; background:var(--line); overflow:hidden; margin:10px 0; }
+.bar i { display:block; height:100%; width:0; border-radius:9px; background:var(--k, var(--a)); transition:width .5s; }
+.name { color:var(--soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:6px; }
+.threads { display:flex; gap:3px; height:34px; align-items:flex-end; margin-top:8px; }
+.threads i { flex:1; background:var(--a); opacity:.8; min-height:2px; }
+.threads i.x { background:var(--hot); opacity:1; }
+.row { display:flex; gap:10px; padding:5px 0; }
+.row > :first-child { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.row .n { color:var(--soft); font-variant-numeric:tabular-nums; }
+.wrap > :first-child { white-space:normal; }
+.dot { flex:none !important; width:9px; height:9px; border-radius:9px; background:var(--good); margin-top:6px; }
+.l1 { color:var(--warn) !important; } .l2 { color:var(--hot) !important; }
+.dot.l1 { background:var(--warn); } .dot.l2 { background:var(--hot); }
+.dim { color:var(--label); font-size:13px; }
+.track { display:grid; grid-template-columns:1fr auto; gap:2px 12px; align-items:center; }
+.track strong { font-size:18px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.buttons { grid-row:1/3; grid-column:2; display:flex; gap:4px; }
+button { min-width:48px; min-height:48px; border:0; border-radius:var(--r); background:transparent; color:var(--ink); }
+button svg { width:24px; height:24px; fill:currentColor; display:block; margin:auto; }
+button.main { color:var(--a); }
+button:active { background:var(--line); }
+button:focus-visible { outline:2px solid var(--a); }
+.track .bar { grid-column:1/-1; margin:8px 0 0; height:5px; }
+.who { display:flex; flex-wrap:wrap; gap:8px; }
+.who span { padding:6px 12px; border-radius:99px; border:1px solid var(--line); color:var(--soft); }
+.who .s { border-color:var(--good); color:var(--ink); background:color-mix(in srgb, var(--good) 22%, transparent); }
+.who .m { opacity:.55; }
+#lost { display:none; position:fixed; inset:auto 12px max(16px,env(safe-area-inset-bottom)); padding:12px 16px; border-radius:12px; background:var(--hot); color:#000; font-weight:600; text-align:center; }
+#lost.on { display:block; }
+svg.dial { width:min(52vw, 230px); height:auto; }
+svg.dial text { fill:var(--ink); font-weight:700; text-anchor:middle; font-family:Bahnschrift, "Segoe UI", sans-serif; }
+svg.dial circle { fill:none; }
+/* The six ways a Cockpit is built up. */
+[data-look=terminal] body { font-family:"Cascadia Mono", ui-monospace, Menlo, Consolas, monospace; font-size:14px; }
+[data-look=terminal] .big { font-family:inherit; letter-spacing:-.08em; color:var(--a); }
+[data-look=terminal] section { background:transparent; border-radius:0; border:1px dashed color-mix(in srgb, var(--a) 45%, transparent); }
+[data-look=terminal] h2::before { content:"> "; color:var(--a); }
+[data-look=terminal] .bar, [data-look=terminal] .bar i { border-radius:0; }
+[data-look=terminal] .bar i { background:repeating-linear-gradient(90deg, var(--k, var(--a)) 0 7px, transparent 7px 9px); }
+[data-look=hud] section { border-radius:0; clip-path:polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px)); border:0; border-left:3px solid var(--a); }
+[data-look=hud] h2 { color:var(--a); }
+[data-look=hud] .bar, [data-look=hud] .bar i { border-radius:0; }
+[data-look=hud] .bar i { background:repeating-linear-gradient(100deg, var(--k, var(--a)) 0 9px, transparent 9px 12px); }
+[data-look=hud] .tag { border-radius:0; background:var(--a); color:var(--end); }
+[data-look=cluster] section { background:linear-gradient(color-mix(in srgb, var(--top) 80%, #fff 6%), var(--end)); }
+[data-look=editorial] body { background:linear-gradient(var(--top), var(--end)) fixed; }
+[data-look=editorial] section { background:none; border:0; border-top:1px solid var(--line); border-radius:0; padding:14px 2px; }
+[data-look=editorial] .big { font-weight:300; letter-spacing:-.06em; }
+[data-look=editorial] h2 { font-family:Georgia, "Times New Roman", serif; font-size:17px; color:var(--ink); font-weight:400; }
+@media (min-width:760px) { #hero { grid-template-columns:auto auto 1fr; } #hero .stats { grid-column:3; grid-template-columns:repeat(2, auto); } }
+@media (prefers-reduced-motion:reduce) { .bar i { transition:none; } }
+</style>
+</head>
+<body>
+<header><b id="clock">–</b><span id="date"></span><span class="game" id="game"></span></header>
+<div id="alert" role="status"><b></b><div></div></div>
+<main>
+<section id="hero"><div id="dial"></div><div id="side"></div><div class="stats" id="stats"></div></section>
+<section id="track" hidden></section>
+<section id="voice" hidden></section>
+<section id="frames" hidden><h2 data-w="Frame times"></h2><canvas></canvas></section>
+<section id="gpu"></section>
+<section id="cpu"></section>
+<section id="mem"></section>
+<section id="net"></section>
+<section id="stream" hidden></section>
+<section id="advice" hidden></section>
+<section id="insights"></section>
+<section id="events" hidden></section>
+<section id="programs"></section>
+<section id="sessions"></section>
+<section id="parts"></section>
+</main>
+<div id="lost" role="alert"></div>
+<script>
+const $ = id => document.getElementById(id), root = document.documentElement;
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = text; return e; };
+const n = (v, unit = '') => v === null || v === undefined ? '–' : v + unit;
+const clock = s => (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(Math.floor(s) % 60).padStart(2, '0');
+let W = {}, D = null, themeName = '';
+const w = k => W[k] || k;
+const put = (id, ...kids) => { const s = typeof id === 'string' ? $(id) : id; s.replaceChildren(...kids.filter(Boolean)); s.hidden = false; return s; };
+const head = k => el('h2', '', w(k));
+const row = (...c) => { const r = el('div', 'row'); r.append(...c); return r; };
+const stat = (label, value, cls) => { const d = el('div', '', label); d.append(el('b', cls || '', value)); return d; };
+const bar = (pct, color) => { const b = el('div', 'bar'), i = el('i'); i.style.width = Math.max(0, Math.min(100, pct || 0)) + '%'; if (color) i.style.setProperty('--k', `var(${color})`); b.append(i); return b; };
+
+function theme(t) {
+  if (t.name === themeName) return;
+  themeName = t.name;
+  for (const [k, v] of Object.entries({ a: t.a, b: t.b, c: t.c, top: t.top, end: t.end, ink: t.ink, soft: t.soft, label: t.label, good: t.good, warn: t.warn, hot: t.hot })) root.style.setProperty('--' + k, v);
+  root.style.setProperty('--r', Math.round(18 * t.round) + 'px');
+  root.style.setProperty('--line', t.light ? 'rgba(0,0,0,.14)' : 'rgba(255,255,255,.12)');
+  root.style.setProperty('--card', t.light ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.055)');
+  root.dataset.look = t.look;
+}
+
+function draw(canvas, values, max, color, spikes) {
+  const k = devicePixelRatio || 1, W2 = canvas.clientWidth, H = canvas.clientHeight;
+  if (!W2) return;
+  canvas.width = W2 * k; canvas.height = H * k;
+  const g = canvas.getContext('2d'), css = getComputedStyle(root), c = css.getPropertyValue(color).trim();
+  g.scale(k, k);
+  const dx = W2 / Math.max(1, values.length - 1), y = v => H - 2 - Math.min(1, (v || 0) / max) * (H - 6);
+  g.beginPath(); values.forEach((v, i) => i ? g.lineTo(i * dx, y(v)) : g.moveTo(0, y(v)));
+  g.strokeStyle = c; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
+  g.lineTo(W2, H); g.lineTo(0, H); g.closePath(); g.globalAlpha = .18; g.fillStyle = c; g.fill(); g.globalAlpha = 1;
+  if (spikes) { g.fillStyle = css.getPropertyValue('--hot'); values.forEach((v, i) => { if (v > spikes) { g.beginPath(); g.arc(i * dx, y(v), 3.5, 0, 7); g.fill(); } }); }
+}
+
+const arc = (svg, r, pct, color, width, from = 135, sweep = 270) => {
+  const len = 2 * Math.PI * r, part = sweep / 360;
+  for (const [stroke, share] of [['var(--line)', 1], [`var(${color})`, Math.max(0, Math.min(1, (pct || 0) / 100))]]) {
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    for (const [k, v] of Object.entries({ cx: 120, cy: 120, r, 'stroke-width': width, 'stroke-linecap': 'round', transform: `rotate(${from} 120 120)`, 'stroke-dasharray': `${len * part * share} ${len}` })) c.setAttribute(k, v);
+    c.style.stroke = stroke; svg.append(c);
+  }
+};
+
+function hero(d) {
+  const look = root.dataset.look, value = d.game ? n(d.fps) : d.now;
+  if (look === 'cluster' || look === 'orbit') {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 240 240'); svg.setAttribute('class', 'dial'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', d.game ? value + ' FPS' : value);
+    if (look === 'cluster') { const top = [60, 80, 120, 160, 240, 320, 400, 600, 800, 1200].find(x => Math.max(d.avg || 0, d.fps || 0) * 1.15 <= x) || 1200; arc(svg, 104, d.game ? (d.fps || 0) / top * 100 : d.gpu.load, '--a', 14); arc(svg, 84, d.gpu.load, '--b', 6); }
+    else [[108, d.gpu.load, '--b'], [92, d.cpu.load, '--a'], [76, d.vram[1] ? d.vram[0] / d.vram[1] * 100 : 0, '--c'], [60, d.ram[1] ? d.ram[0] / d.ram[1] * 100 : 0, '--good']].forEach(([r, p, c]) => arc(svg, r, p, c, 10, -90, 330));
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t.setAttribute('x', 120); t.setAttribute('y', d.game ? 142 : 134); t.setAttribute('font-size', look === 'cluster' ? (d.game ? 72 : 52) : (d.game && value.toString().length < 4 ? 46 : 34)); t.textContent = value; svg.append(t);
+    put('dial', svg);
+  } else put('dial', el('div', 'big', value));
+  const side = [];
+  if (d.game) {
+    side.push(el('div', 'unit', 'FPS'), el('div', 'dim', n(d.ms) + ' ms'));
+    const tags = el('div');
+    if (d.limit) tags.append(el('span', 'tag', d.limit));
+    if (d.score >= 0) tags.append(el('span', 'tag', d.quality + ' ' + d.score));
+    if (d.phase) tags.append(el('span', 'tag', d.phase));
+    side.push(tags);
+    put('stats', stat(w('AVERAGE'), n(d.avg)), stat(w('1% LOW'), n(d.low)), stat(w('0.1% LOW'), n(d.low2)), stat(w('STUTTERS 10 S'), d.stut, d.stut > 0 ? 'l1' : ''));
+  } else { side.push(el('div', 'dim', d.error || w('On the desktop'))); put('stats'); }
+  put('side', ...side);
+}
+
+function part(id, title, p, color, stats) {
+  const top = el('div', 'load'), b = el('b', '', n(p.load)); b.append(el('small', '', ' %'));
+  const mini = el('div', 'mini'); mini.append(...stats);
+  top.append(b, mini);
+  const c = el('canvas');
+  const kids = [head(title), el('div', p.slow ? 'name l2' : 'name', p.slow || p.name), top, bar(p.load, color), c];
+  if (p.threads && p.threads.length) { const t = el('div', 'threads'); for (const v of p.threads) { const i = el('i', v >= 95 ? 'x' : ''); i.style.height = Math.max(4, v || 0) + '%'; t.append(i); } kids.push(t); }
+  put(id, ...kids);
+  draw(c, p.line, 100, color);
+}
+
+const ICON = { previous: 'M6 5h3v14H6zM20 5v14L10 12z', next: 'M15 5h3v14h-3zM4 5l10 7L4 19z', play: 'M7 4l13 8-13 8z', pause: 'M6 4h4v16H6zM14 4h4v16h-4z' };
+function push(act, icon, label, main) {
+  const b = el('button', main ? 'main' : ''); b.setAttribute('aria-label', label);
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[icon]}"/></svg>`;
+  b.onclick = () => fetch('do?' + act, { method: 'POST' }).catch(() => {});
+  return b;
+}
+let trackSign = '';
+function track(t) {
+  if (!t) { $('track').hidden = true; trackSign = ''; return; }
+  const sign = t.t + t.a + t.p;
+  if (sign !== trackSign) {
+    trackSign = sign;
+    const box = el('div', 'track'), b = el('div', 'buttons');
+    b.append(push('previous', 'previous', 'Previous'), push('toggle', t.p ? 'pause' : 'play', t.p ? 'Pause' : 'Play', true), push('next', 'next', 'Next'));
+    box.append(el('strong', '', t.t), b, el('span', 'dim', t.a));
+    if (t.len) box.append(bar(0));
+    put('track', box);
+  }
+  const i = $('track').querySelector('.bar i');
+  if (i) i.style.width = t.at / t.len * 100 + '%';
+}
+
+function show(d) {
+  D = d; W = d.w; root.lang = d.lang; theme(d.t);
+  $('clock').textContent = d.now; $('date').textContent = d.date; $('game').textContent = d.game ? d.game + ' · ' + clock(d.sec) : '';
+  const al = $('alert'); al.className = d.alert ? 'on' : '';
+  if (d.alert) { al.style.setProperty('--ac', d.alert.c); al.children[0].textContent = d.alert.t; al.children[1].textContent = d.alert.d; }
+  hero(d); track(d.track);
+  document.querySelectorAll('[data-w]').forEach(e => e.textContent = w(e.dataset.w));
+  $('frames').hidden = !d.frames;
+  if (d.frames) { const s = [...d.frames].sort((a, b) => a - b), m = s[s.length >> 1] || 16; draw($('frames').querySelector('canvas'), d.frames, m * 3.2, '--a', m * 1.8); }
+  const lvl = l => l ? 'l' + l : '';
+  part('gpu', 'Graphics card', d.gpu, '--b', [stat(w('TEMP'), n(d.gpu.temp, '°'), lvl(d.gpu.lvl)), stat(w('GHZ'), n(d.gpu.ghz)), stat(w('WATTS'), n(d.gpu.w)), stat(w('FAN RPM'), n(d.gpu.fan))]);
+  part('cpu', 'Processor', d.cpu, '--a', [stat(w('TEMP'), n(d.cpu.temp, '°'), lvl(d.cpu.lvl)), stat(w('GHZ'), n(d.cpu.ghz)), stat(w('WATTS'), n(d.cpu.w)), stat(w('TOP THREAD'), n(d.cpu.top, '%'))]);
+  const mem = (k, v, c) => [row(el('span', 'name', w(k)), el('span', 'n', `${n(v[0])} / ${n(v[1])} GB`)), bar(v[1] ? v[0] / v[1] * 100 : 0, c)];
+  put('mem', head('Memory'), ...mem('Video memory', d.vram, '--b'), ...mem('Memory', d.ram, '--a'));
+  const net = el('div', 'load'), pb = el('b', lvl(d.net.lvl), n(d.net.ping)), nm = el('div', 'mini'); pb.append(el('small', '', ' ms'));
+  nm.append(stat(w('JITTER'), n(d.net.jitter)), stat(w('LOST'), n(d.net.loss, '%')), stat(w('ROUTER'), n(d.net.router))); net.append(pb, nm);
+  put('net', head('Network'), net, el('div', 'dim', `↓ ${n(d.net.down)}  ↑ ${n(d.net.up)} Mbit/s`));
+  put('insights', head('What stands out'), ...(d.insights.length ? d.insights.map(i => { const r = row(el('i', 'dot ' + lvl(i.l)), el('span', '', i.t)); r.style.alignItems = 'flex-start'; r.lastChild.style.cssText = 'flex:1;white-space:normal'; return r; }) : [el('div', 'dim', '✓')]));
+  $('events').hidden = !d.events.length;
+  if (d.events.length) put('events', head('What happened'), ...d.events.map(e => el('div', 'row dim', e)));
+  put('programs', head('Busiest programs'), ...d.programs.map(p => row(el('span', '', p.n), el('span', 'n' + (p.c >= 8 ? ' l1' : ''), n(p.c, '%')), el('span', 'n', p.m >= 1000 ? (p.m / 1024).toFixed(1) + ' GB' : p.m + ' MB'))));
+  put('sessions', head('Sessions'), ...d.sessions.map(s => row(el('span', '', s.g), el('span', 'dim', `${s.d} · ${s.m} min`), el('b', 'n', n(s.a)))));
+  put('parts', head('Drives and cooling'), ...d.parts.map(p => row(el('span', '', p.n), el('span', 'n ' + lvl(p.l), p.v))));
+  $('advice').hidden = !d.advice && !(d.games && d.games.length);
+  if (d.advice) put('advice', head('Game settings'), el('div', lvl(d.advice.l), d.advice.v), el('div', 'dim', d.advice.b), ...d.advice.i.map(i => row(el('span', '', i.n), el('span', 'n', i.want ? i.now + ' → ' : i.now), i.want ? el('b', i.d < 0 ? 'l1' : '', i.want) : '')));
+  else if (d.games && d.games.length) put('advice', head('Your games'), ...d.games.map(g => { const x = el('div'); x.style.padding = '5px 0'; x.append(el('div', lvl(g.l), g.n), el('div', 'dim', g.t)); return x; }));
+  $('voice').hidden = !d.voice;
+  if (d.voice) { const who = el('div', 'who'); who.append(...d.voice.p.map(p => el('span', (p.s ? 's ' : '') + (p.m || p.d ? 'm' : ''), p.n + (p.d ? ' · ' + w('deaf') : p.m ? ' · ' + w('muted') : '')))); put('voice', el('h2', '', d.voice.c + ' · ' + d.voice.s), who); }
+  $('stream').hidden = !d.stream;
+  if (d.stream) {
+    const s = d.stream, tags = el('div');
+    if (s.live) tags.append(el('span', 'tag', w('LIVE'))); if (s.rec) tags.append(el('span', 'tag', w('REC')));
+    if (s.live || s.rec) tags.append(el('span', 'n', ' ' + clock(s.sec) + (s.live ? ` · ${n(s.kbps)} kbit/s` : '')));
+    put('stream', head('Stream'), tags, ...s.chat.map(c => { const r = el('div'); r.append(el('b', '', c.n + ' '), el('span', '', c.t)); r.style.overflowWrap = 'anywhere'; return r; }));
+  }
+}
+
+let last = 0;
+const live = new EventSource('live');
+live.onmessage = e => { last = Date.now(); $('lost').className = ''; try { show(JSON.parse(e.data)); } catch (x) { console.error(x); } };
+setInterval(() => { if (last && Date.now() - last > 6000) { $('lost').textContent = w('Connection lost. Trying again…'); $('lost').className = 'on'; } }, 1000);
+addEventListener('resize', () => D && show(D));
+</script>
+</body>
+</html>

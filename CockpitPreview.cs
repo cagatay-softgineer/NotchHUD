@@ -59,10 +59,20 @@ static class CockpitPreview
         return d;
     }
 
+    /// <summary>Music, voice chat and a stream on top.</summary>
+    public static CockpitData Social(CockpitData d)
+    {
+        d.Extra = new() { "media", "voice", "stream" };
+        d.Track = new Track("Night Drive", "Sample Artist", "Spotify", true, 254, 97, d.Now);
+        d.Voice = new VoiceRoom("TeamSpeak", "Friday games", new List<Speaker> { new("Ada", false, false, false, true), new("Bora", true, false, false, false), new("Cem", false, true, false, false), new("Deniz", true, false, false, false), new("Eda", false, false, true, false) }, "");
+        d.Stream = new StreamState(true, true, 3725, true, 3600, 6012, 0.8f, 60, "samplechannel", 14, new List<ChatLine> { new("viewer_one", "that corner was close"), new("Mert", "nice lap!"), new("driftfan", "what settings do you play on?") }, "");
+        return d;
+    }
+
     public static Bitmap Shot(string theme, Size size, CockpitData d)
     {
         using var view = new CockpitView();
-        view.Setup(size, theme, d.InGame);
+        view.Setup(size, theme, d.InGame, null, d.Extra);
         var bmp = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
         view.Draw(bmp, d, all: true, slow: true, time: view.T.Animated ? 8.4f : 0);
         return bmp;
@@ -80,6 +90,21 @@ static class CockpitPreview
             using var b = Shot(name, new Size(1920, 1080), desk);
             using var small = new Bitmap(b, 1280, 720);
             small.Save(Path.Combine(dir, $"cockpit-{name}-desktop.png"), ImageFormat.Png);
+        }
+        foreach (string name in new[] { "Glass", "Cyberpunk", "Synthwave", "Matrix", "Aurora", "Nord" })
+        {
+            using var c = Shot(name, new Size(2560, 1440), Social(Sample(true)));
+            using var half = new Bitmap(c, 1280, 720);
+            half.Save(Path.Combine(dir, $"cockpit-{name}-social.png"), ImageFormat.Png);
+        }
+        using (var view = new CockpitView())
+        {
+            view.Setup(new Size(1920, 1080), "Ice", true);
+            using var bmp = new Bitmap(1920, 1080, PixelFormat.Format32bppPArgb);
+            view.Draw(bmp, games, all: true, slow: true, time: 8);
+            using var editor = new CockpitEditor(view, "Sample Racer", false, () => { });
+            using (var g = Graphics.FromImage(bmp)) editor.Draw(g);
+            bmp.Save(Path.Combine(dir, "cockpit-arrange.png"), ImageFormat.Png);
         }
         using var tall = Shot("Nebula", new Size(1080, 1920), games);
         tall.Save(Path.Combine(dir, "cockpit-upright.png"), ImageFormat.Png);

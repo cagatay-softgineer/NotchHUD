@@ -39,6 +39,7 @@ BUILT_IN = [(r'Radeon.*8060S', 190), (r'Radeon.*8050S', 160), (r'Radeon.*890M', 
 
 def power_table():
     out = []
+    names = [f"GeForce {'RTX' if m[0] in '2345' and len(m.split(' ')[0]) == 4 else 'GTX'} {m}" for m in N] + [m if m.startswith('Radeon') else 'Radeon ' + m for m in A] + list(I)
     more = r'(?! ?(?:TI|SUPER|XTX?|GRE)\b)'
     def model(m):
         num, *rest = m.split(' ')
@@ -58,7 +59,7 @@ def power_table():
         else: pre = fam.upper() + ' ?'
         out.append((pre + b + more + r'(?!\d|X\b)', p))
     for m, p in I.items(): out.append((m.upper().replace('ARC ', r'(?:ARC|INTEL) ?') + r'(?!\d)', p))
-    return [{'match': m, 'power': p} for m, p in out] + [{'match': m, 'power': p, 'builtIn': True} for m, p in BUILT_IN]
+    return [{'match': m, 'power': p, 'name': n, **({'recent': True} if re.match(r'GeForce RTX 5|Radeon RX 9|Arc B', n) else {})} for (m, p), n in zip(out, names)] + [{'match': m, 'power': p, 'builtIn': True} for m, p in BUILT_IN]
 
 
 # ------------------------------------------------------------------ settings
@@ -222,16 +223,20 @@ KNOWN = {
     440: dict(goal=FAST), 2767030: dict(goal=FAST, exe=['Marvel-Win64-Shipping']), 1203220: dict(goal=FAST), 2357570: dict(goal=FAST, exe=['Overwatch']), 252490: dict(exe=['RustClient']),
     1245620: dict(exe=['eldenring']), 1086940: dict(exe=['bg3', 'bg3_dx11']), 292030: dict(exe=['witcher3']), 1716740: dict(exe=['Starfield']), 753640: dict(exe=['OuterWilds']), 1942280: dict(exe=['Brotato']),
 }
+# Anti-cheat, or an online part that has it: their settings are read, never written.
+PROTECTED = {730, 550, 578080, 3240220, 271590, 1174180, 42680}
+# Address of the server in server/, such as https://notchhud.example.com. Empty while there is none.
+COMMUNITY = ''
 IDS = list(KNOWN) + [108600, 1017180, 590830, 346110, 2399830, 221100, 381210, 4000, 413150, 105600, 227300, 270880, 1551360, 2483190, 1966720, 1623730, 553850, 892970, 304930, 251570,
     322330, 230410, 1240440, 377160, 489830, 1151640, 2215430, 1817070, 1817190, 990080, 2050650, 883710, 1593500, 582010, 2246340, 1449850, 236390, 1063730, 218620, 739630, 1364780, 1778820,
     1466860, 281990, 1158310, 289070, 255710, 949230, 394360, 2358720, 2183900, 1145360, 1145350, 367520, 1030300, 1627720, 1938010, 400, 220, 240, 10, 2321470, 3164500, 1282100, 1172380, 1774580,
     552520, 2369390, 1172620, 107410, 1874880, 244210, 805550, 1295660, 1326470, 1284190, 534380, 1196590, 2124490, 2456740, 2322010]
 ELSEWHERE = [  # not on Steam, or named after another program: no store page to quote
     dict(name='Call of Duty: Modern Warfare 3 (2011) - Multiplayer', steam=42690, light=True, exe=['iw5mp'], goal=FAST),
-    dict(name='VALORANT', exe=['VALORANT-Win64-Shipping'], profile='valorant', goal=FAST),
-    dict(name='Counter-Strike: Global Offensive', exe=['csgo'], profile='csgo', goal=FAST, light=True),
+    dict(name='VALORANT', exe=['VALORANT-Win64-Shipping'], profile='valorant', protected=True, goal=FAST),
+    dict(name='Counter-Strike: Global Offensive', exe=['csgo'], profile='csgo', protected=True, goal=FAST, light=True),
     dict(name='Minecraft', exe=['Minecraft'], profile='minecraft'),
-    dict(name='Fortnite', exe=['FortniteClient-Win64-Shipping'], profile='unreal', project='FortniteGame', goal=FAST),
+    dict(name='Fortnite', exe=['FortniteClient-Win64-Shipping'], profile='unreal', project='FortniteGame', protected=True, goal=FAST),
 ]
 
 
@@ -280,7 +285,7 @@ NotchHUD measures every game, and knows the **{len(games)}** below by name. For 
 
 Minecraft: Java Edition covers every instance of the official launcher, CurseForge, Modrinth and Prism. A game that is not in the list, but keeps the usual settings file of the Unreal Engine, is read as well.
 
-NotchHUD only reads these files. It never writes to them.
+NotchHUD changes a file only when you press *Apply* in *Games and settings*, keeps a copy of it, and puts it back with *Undo*. It never writes to the files of games with anti-cheat: {', '.join(g['name'] for g in read if g.get('protected'))}. A few settings of Cyberpunk 2077 (upscaling, V-Sync) can only be changed in the game's menu.
 
 ## Requirements are known
 
@@ -316,18 +321,19 @@ def main():
         if not d: print('no store page:', i); continue
         g = {'name': re.sub(r' +', ' ', re.sub('[®™©]', '', d['name'])).strip(), 'steam': i, **KNOWN.get(i, {})}
         if i in LIGHT: g['light'] = True
+        if i in PROTECTED: g['protected'] = True
         for short, level in (('min', 'minimum'), ('rec', 'recommended')):
             q = {k: v.replace('®', '').replace('™', '').replace('\ufeff', '') for k, v in d[level].items() if v and k != 'disk'}
             if q: g[short] = q
         games.append(g)
     games += ELSEWHERE
     games.sort(key=lambda g: g['name'].lower())
-    out = {'updated': datetime.date.today().isoformat(),
+    out = {'updated': datetime.date.today().isoformat(), 'community': COMMUNITY,
            'about': "What NotchHUD knows about games. 'min' and 'rec' are the publisher's own words from the Steam store page. 'power' is a rough strength of graphics cards, GeForce GTX 1060 6 GB = 100: general knowledge in coarse steps, not a benchmark. Written by tools/make-games.py; change it there.",
            'power': power_table(), 'profiles': PROFILES, 'games': games}
     def lines(v): return '[\n' + ',\n'.join('    ' + json.dumps(x, ensure_ascii=False) for x in v) + '\n  ]'
     prof = '{\n' + ',\n'.join(f'    {json.dumps(k)}: {{ "format": {json.dumps(p["format"])}, "files": {json.dumps(p["files"])}, "settings": [\n' + ',\n'.join('      ' + json.dumps(x, ensure_ascii=False) for x in p['settings']) + ' ] }' for k, p in PROFILES.items()) + '\n  }'
-    text = '{\n' + f'  "updated": {json.dumps(out["updated"])},\n  "about": {json.dumps(out["about"])},\n  "power": {lines(out["power"])},\n  "profiles": {prof},\n  "games": {lines(games)}\n}}\n'
+    text = '{\n' + f'  "updated": {json.dumps(out["updated"])},\n  "community": {json.dumps(COMMUNITY)},\n  "about": {json.dumps(out["about"])},\n  "power": {lines(out["power"])},\n  "profiles": {prof},\n  "games": {lines(games)}\n}}\n'
     assert json.loads(text) == out
     (ROOT / 'games.json').write_text(text, encoding='utf-8', newline='\n')
     write_doc(games)

@@ -81,6 +81,12 @@ public sealed class Sensors : IDisposable
     /// <summary>What the game read, plus memory pages Windows fetched from the disk, over the last second.</summary>
     public volatile float DiskReadMBs;
 
+    // Filled in by the recorder once a second while a game is in front.
+    public volatile int JavaPauseMs, DriverPct;
+    public volatile float OtherDiskMBs;
+    public volatile string OtherDiskName = "", StartedName = "";
+    public long StartedAt = long.MinValue / 2;
+
     /// <summary>Load of every CPU thread, 0-100. Replaced as a whole on each poll.</summary>
     public volatile float[] ThreadLoads = Array.Empty<float>();
 
@@ -549,7 +555,7 @@ public sealed class Sensors : IDisposable
 
     void PollMusic()
     {
-        if (!WatchMusic) { NowPlaying = ""; return; }
+        if (!WatchMusic) return; // the notch fills it in then
         string track = "";
         try
         {

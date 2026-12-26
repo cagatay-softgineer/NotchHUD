@@ -28,7 +28,7 @@ NotchHUD measures every game, and knows the **116** below by name. For **108** i
 
 Minecraft: Java Edition covers every instance of the official launcher, CurseForge, Modrinth and Prism. A game that is not in the list, but keeps the usual settings file of the Unreal Engine, is read as well.
 
-NotchHUD only reads these files. It never writes to them.
+NotchHUD changes a file only when you press *Apply* in *Games and settings*, keeps a copy of it, and puts it back with *Undo*. It never writes to the files of games with anti-cheat: Call of Duty: Modern Warfare 3 (2011), Counter-Strike 2, Counter-Strike: Global Offensive, Fortnite, Grand Theft Auto V Enhanced, Grand Theft Auto V Legacy, Left 4 Dead 2, PUBG: BATTLEGROUNDS, Red Dead Redemption 2, VALORANT. A few settings of Cyberpunk 2077 (upscaling, V-Sync) can only be changed in the game's menu.
 
 ## Requirements are known
 

@@ -8,3 +8,4 @@ staging/
 .vs/
 dist/
 installer/redist/
+__pycache__/

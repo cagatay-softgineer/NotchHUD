@@ -46,7 +46,19 @@ sealed partial class NotchWindow
             return false;
         }
         Problems.Over("own-cockpit");
-        _cockpit = new CockpitForm(screen, CockpitClick);
+        _cockpit = new CockpitForm(screen, CockpitClick)
+        {
+            Own = kind => _config.CockpitPlans.GetValueOrDefault(PlanKey(kind, true)) ?? _config.CockpitPlans.GetValueOrDefault(PlanKey(kind, false)),
+            Keep = (kind, plan, one) =>
+            {
+                string key = PlanKey(kind, one);
+                if (plan.Length > 0) _config.CockpitPlans[key] = plan; else _config.CockpitPlans.Remove(key);
+                if (!one) _config.CockpitPlans.Remove(PlanKey(kind, true)); // for everything means for this game too
+                _plans++;
+                _config.Save();
+                FeedCockpit(true);
+            },
+        };
         _cockpit.Show();
         // Above what is on that screen now, without staying on top of what is opened there later.
         SetWindowPos(_cockpit.Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -63,6 +75,17 @@ sealed partial class NotchWindow
         _cockpit = null;
         Problems.Over("own-cockpit");
         CoverNotch();
+    }
+
+    int _plans;
+
+    /// <summary>Under which name an arrangement is kept: the kind of screen, for one game or for everything.</summary>
+    string PlanKey(string kind, bool one) => one && _session is { Casual: false } s ? $"{kind}|{(s.Key == "Minecraft" ? "Minecraft|" + s.Name : s.Key)}" : kind;
+
+    public void ArrangeCockpit()
+    {
+        if (!CockpitOpen) { if (!_config.Cockpit) ToggleCockpit(); if (!CockpitOpen) return; }
+        _cockpit!.Arrange();
     }
 
     /// <summary>Screens come and go: follow them. Called every few seconds.</summary>
@@ -101,6 +124,7 @@ sealed partial class NotchWindow
         switch (card)
         {
             case "close": ToggleCockpit(); return;
+            case "media toggle": case "media next": case "media previous": _media.Do(card[6..]); return;
             case "settings": OpenGames(); f = _gamesForm; break;
             case "insight": ShowProblems(); f = _problemsForm; break;
             case "recent": case "timeline": OpenHistory(); f = _history; break;
@@ -149,15 +173,22 @@ sealed partial class NotchWindow
 
     void FeedCockpit(bool second)
     {
-        if (!CockpitOpen) return;
+        bool phone = _phone is { Watched: true };
+        if (!CockpitOpen && !phone) return;
         if (second)
         {
             if (_tick % 8 == 0) SamplePrograms();
             long now = Environment.TickCount64;
             if (now - _linesAt > 600_000 && _sensors.Gpu != null) { _linesAt = now; ListGames(); }
         }
-        string theme = _config.CockpitTheme.Length > 0 ? _config.CockpitTheme : _config.Accent;
-        _cockpit!.Feed(Gather(), theme, _config.Motion && _config.Animate, _config.MotionFps, second);
+        string theme = _modeTheme.Length > 0 && _session is { Casual: false } ? _modeTheme : _config.CockpitTheme.Length > 0 ? _config.CockpitTheme : _config.Accent;
+        string game = _session is { Casual: false } g ? g.Name : "";
+        var data = Gather();
+        if (phone && second) _phone!.Feed(data, Theme.Get(theme));
+        if (!CockpitOpen) return;
+        _cockpit!.GameName = game;
+        _cockpit.OwnForGame = new[] { "wide", "small", "tall" }.Any(k => game.Length > 0 && _config.CockpitPlans.ContainsKey(PlanKey(k, true)));
+        _cockpit.Feed(data, theme, _config.Motion && _config.Animate, _config.MotionFps, second, $"{_plans}|{game}");
     }
 
     /// <summary>Everything the Cockpit shows, from what is already known. Nothing here waits.</summary>
@@ -176,7 +207,7 @@ sealed partial class NotchWindow
             CpuWarn = _config.CpuWarn, CpuHot = _config.CpuHot, GpuWarn = _config.GpuWarn, GpuHot = _config.GpuHot, PingWarn = _config.PingWarn, PingHot = _config.PingHot,
             CpuLoads = _trends[0], GpuLoads = _trends[1], CpuTemps = _trends[2], GpuTemps = _trends[3], Pings = _trends[4],
             Ping = _net.LastMs, PingJitter = jitter, PingLoss = loss, RouterPing = _net.Router.Samples > 0 ? _net.Router.Get().avg : float.NaN, Down = _net.DownMbit, Up = _net.UpMbit,
-            Programs = _programs, Games = _gameLines, Error = _frames.Error is { } e ? "FPS cannot be measured: " + e : "",
+            Programs = _programs, Games = _gameLines, Track = _config.NowPlaying ? _media.Now : Track.None, Voice = VoiceNow(), Stream = StreamNow(), Extra = ExtraCards(), Error = _frames.Error is { } e ? "FPS cannot be measured: " + e : "",
         };
         if (_alert != null && Environment.TickCount64 < _alertUntil) d.Alert = _alert;
         foreach (var h in m.Health.Where(h => h.Group is "Storage" or "Cooling" or "Battery").OrderByDescending(h => h.Level)) d.Parts.Add((h.Name, h.Value, h.Level));

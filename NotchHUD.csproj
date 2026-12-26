@@ -5,6 +5,7 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\NotchHUD.ico</ApplicationIcon>
@@ -21,19 +22,23 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <DebugType>none</DebugType>
-    <Version>2.0.0</Version>
+    <Version>3.0.0</Version>
     <!-- Pinned on purpose: sensor names and units change between versions. Try another with -p:SensorLib=0.9.7-pre809 -->
     <SensorLib Condition="'$(SensorLib)' == ''">0.9.6</SensorLib>
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="tools\**;server\**" />
     <EmbeddedResource Include="hardware.json" LogicalName="hardware.json" />
     <EmbeddedResource Include="games.json" LogicalName="games.json" />
+    <EmbeddedResource Include="lang\*.json" LogicalName="lang.%(Filename).json" />
+    <EmbeddedResource Include="phone.html" LogicalName="phone.html" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="LibreHardwareMonitorLib" Version="$(SensorLib)" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.8" />
+    <PackageReference Include="QRCoder" Version="1.10.0" />
   </ItemGroup>
 
 </Project>

@@ -16,6 +16,7 @@ sealed class ChangesForm : Form
     readonly DateTimePicker _since;
     readonly ListView _list;
     readonly Button _remove;
+    readonly ComboBox _show;
     readonly List<SessionRecord> _all;
     readonly List<Change>? _sample;
 
@@ -59,12 +60,18 @@ sealed class ChangesForm : Form
         _remove = Push("Remove", 972);
         _remove.Enabled = false;
         _remove.Click += (_, _) => RemoveChange();
-        top.Controls.AddRange(new Control[] { _what, _games, _since, add, _remove });
+        _show = new ComboBox { Left = 1078, Top = 68, Width = 148, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text };
+        SettingsForm.DarkCombo(_show);
+        _show.Items.AddRange(Kinds.Select(k => (object)k.name).ToArray());
+        _show.SelectedIndex = 0;
+        top.Controls.Add(Head("Show", 1078));
+        _show.SelectedIndexChanged += (_, _) => Fill();
+        top.Controls.AddRange(new Control[] { _what, _games, _since, add, _remove, _show });
 
         var foot = new Label
         {
             Dock = DockStyle.Bottom, Height = 34, Padding = new Padding(14, 8, 0, 0), ForeColor = Dark.Dim,
-            Text = "New graphics drivers are noted by themselves. Change one thing at a time. A benchmark (Ctrl+Alt+F10) of the same scene before and after answers soonest.",
+            Text = "Updates of drivers, games and Windows and changed settings are noted by themselves. Change one thing at a time. A benchmark (Ctrl+Alt+F10) of the same scene before and after answers soonest.",
         };
         _list = new ListView
         {
@@ -88,6 +95,11 @@ sealed class ChangesForm : Form
         b.FlatAppearance.BorderColor = Color.FromArgb(70, 70, 76);
         return b;
     }
+
+    static readonly (string name, string kind)[] Kinds = { ("Everything", ""), ("My notes", "mine"), ("Graphics drivers", "driver"), ("Game updates", "game"), ("Windows updates", "windows"), ("Game settings", "settings") };
+
+    /// <summary>Shows one kind of change only.</summary>
+    public void Only(string kind) => _show.SelectedIndex = Math.Max(0, Array.FindIndex(Kinds, k => k.kind == kind));
 
     Change? Selected => _list.SelectedItems.Count == 1 ? _list.SelectedItems[0].Tag as Change : null;
 
@@ -127,7 +139,8 @@ sealed class ChangesForm : Form
         var changes = (_sample ?? Changes.All()).Concat(Changes.FoundIn(_all)).OrderByDescending(c => c.At).ToList();
         _list.BeginUpdate();
         _list.Items.Clear();
-        foreach (var c in changes)
+        string kind = Kinds[Math.Max(0, _show.SelectedIndex)].kind;
+        foreach (var c in changes.Where(c => kind.Length == 0 || (c.Found ? c.Kind : "mine") == kind))
         {
             var v = Changes.Judge(c, _all, changes);
             if (v.State >= 2 && !c.Told && !c.Found && _sample == null) Changes.MarkTold(c); // read here, so no pop-up later
@@ -137,7 +150,7 @@ sealed class ChangesForm : Form
                 ForeColor = v.State switch { 0 => Dark.Dim, 2 => Theme.Good, 3 or 4 => Theme.Warn, _ => Dark.Text },
             });
         }
-        if (changes.Count == 0) _list.Items.Add(new ListViewItem(new[] { "Nothing noted yet", "", "", "", "" }) { ForeColor = Dark.Dim });
+        if (_list.Items.Count == 0) _list.Items.Add(new ListViewItem(new[] { "Nothing noted yet", "", "", "", "" }) { ForeColor = Dark.Dim });
         _list.EndUpdate();
         Fit();
         _remove.Enabled = false;

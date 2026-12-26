@@ -25,6 +25,10 @@ interface ISettingsHost
     void ShowProblems(string id = "");
     void ToggleCockpit();
     void OpenGames();
+    void ArrangeCockpit();
+    string LinkState(string which);
+    string PhoneAddress { get; }
+    string PhoneTrouble { get; }
 }
 
 /// <summary>
@@ -33,7 +37,7 @@ interface ISettingsHost
 /// </summary>
 sealed class SettingsForm : Form
 {
-    static readonly string[] Pages = { "Appearance", "Layout", "Profiles", "Cockpit", "Behaviour", "Alerts", "Advanced" };
+    static readonly string[] Pages = { "Appearance", "Layout", "Profiles", "Cockpit", "Phone", "Connections", "Game mode", "Behaviour", "Alerts", "Advanced" };
     static readonly Color Side = Color.FromArgb(18, 18, 21);
     static readonly Color Hover = Color.FromArgb(34, 34, 39);
 
@@ -113,7 +117,7 @@ sealed class SettingsForm : Form
         // Which profile the edits go into.
         var footer = new Label
         {
-            Left = 16, Top = 620, Width = _nav.Width - 24, Height = 64, ForeColor = Dark.Dim, Font = new Font("Segoe UI", 8.5f),
+            Left = 16, Top = 626, Width = _nav.Width - 24, Height = 64, ForeColor = Dark.Dim, Font = new Font("Segoe UI", 8.5f),
             Text = "Editing profile\n" + _host.ProfileInUse + (_host.ProfileByGame && _host.CurrentGame is { } g ? $"\n(for {g.Name})" : ""),
         };
         _nav.Controls.Add(footer);
@@ -147,6 +151,9 @@ sealed class SettingsForm : Form
             case "Layout": LayoutPage(); break;
             case "Profiles": ProfilesPage(); break;
             case "Cockpit": CockpitPage(); break;
+            case "Phone": PhonePage(); break;
+            case "Connections": ConnectionsPage(); break;
+            case "Game mode": GameModePage(); break;
             case "Behaviour": BehaviourPage(); break;
             case "Alerts": AlertsPage(); break;
             default: AdvancedPage(); break;
@@ -161,6 +168,14 @@ sealed class SettingsForm : Form
 
     void AppearancePage()
     {
+        Header("LANGUAGE");
+        var languages = L.Languages.Select(l => l.Name).Prepend("Same as Windows").ToArray();
+        Combo("Language", languages, languages[Array.FindIndex(L.Languages, l => l.Code == C.Language) + 1], v =>
+        {
+            C.Language = L.Languages.FirstOrDefault(l => l.Name == v).Code ?? "";
+            L.Use(C.Language);
+            BeginInvoke(() => { BuildNav(); ShowPage(_page); });
+        }, note: "for every profile");
         ProfileNote();
         Header("THEME");
         var swatch = new Panel { Left = 28, Width = 520, Height = 46 };
@@ -419,10 +434,11 @@ sealed class SettingsForm : Form
         Check("Pre-flight scan when a game starts", C.Intro, v => C.Intro = v);
         Check("Session summary when a game closes", C.Summary, v => C.Summary = v);
         Check("Auto-optimizer: calm background apps while you play", C.Optimizer, v => C.Optimizer = v);
+        Check("Record sessions for the stutter replay (the last 20, on this PC only)", C.Record, v => C.Record = v);
         Check("Always on: FPS for any app, not just games", C.AlwaysOn, v => C.AlwaysOn = v);
         Check("Show over OpenGL/Vulkan fullscreen (Minecraft)", C.FullscreenFix, v => C.FullscreenFix = v);
         Header("ON THE DESKTOP");
-        Check("Follow the Spotify track that is playing", C.NowPlaying, v => C.NowPlaying = v);
+        Check("Show what is playing, from any player", C.NowPlaying, v => C.NowPlaying = v);
         Note("Which readings show on the notch is set per profile on the Layout page.");
         Header("ANIMATION");
         Check("Animations (boot sequence, counting numbers, transitions)", C.Animate, v => C.Animate = v);
@@ -446,6 +462,9 @@ sealed class SettingsForm : Form
         const string Same = "Same as the notch";
         Combo("Theme", Theme.AccentNames.Prepend(Same).ToArray(), C.CockpitTheme.Length > 0 ? C.CockpitTheme : Same, v => C.CockpitTheme = v == Same ? "" : v);
         Note("On the screen the Cockpit fills, the notch steps aside: alerts appear along the top of the Cockpit.");
+        Btn("Arrange the cards…", 28, _y, 180, () => _host.ArrangeCockpit());
+        _y += 40;
+        Note("Or press the four tiles at the top right of the Cockpit. Move, resize and hide cards, for everything or only for the running game.");
 
         Header("GAME SETTINGS");
         Note("NotchHUD reads the settings of games it knows and works out what suits this PC, first from what the publisher asks for, then from your own sessions. It never changes a game's files.");
@@ -453,6 +472,142 @@ sealed class SettingsForm : Form
         Note("Automatic aims at your screen's refresh rate in competitive games and at 90 FPS in the others. A game can have its own goal in Games and settings.");
         Btn("Games and settings…", 28, _y, 180, () => _host.OpenGames());
         _y += 44;
+    }
+
+    void PhonePage()
+    {
+        Header("THE COCKPIT ON A PHONE OR TABLET");
+        Note("Opens the Cockpit in the browser of any phone, tablet or laptop on your home network. No app and no account. It shows readings and can steer the music; it cannot change anything on this PC.");
+        Check("Switch the phone view on", C.Phone, v => { C.Phone = v; Again("Phone"); });
+        if (!C.Phone) return;
+        string address = _host.PhoneAddress;
+        if (_host.PhoneTrouble.Length > 0) { Warn(_host.PhoneTrouble); }
+        else if (address.Length > 0)
+        {
+            Note("Point the phone's camera at the code, or type the address:");
+            _content.Controls.Add(new QrBox(address) { Left = 28, Top = _y, Width = 220, Height = 220 });
+            _content.Controls.Add(new System.Windows.Forms.TextBox { Left = 264, Top = _y + 4, Width = 300, Height = 60, Multiline = true, ReadOnly = true, Text = address, BackColor = Dark.Field, ForeColor = Dark.Text, BorderStyle = BorderStyle.FixedSingle });
+            Btn("Copy the address", 264, _y + 74, 160, () => { try { Clipboard.SetText(address); } catch { } });
+            Btn("New address", 264, _y + 114, 160, () => { C.PhoneKey = ""; Changed(); ShowPage("Phone"); });
+            _y += 232;
+            Note("The address holds a secret key: whoever has it, and is on your network, sees the readings. A new address shuts out everyone who had the old one.");
+        }
+        Header("WHEN IT DOES NOT OPEN");
+        Note("The phone has to be on the same network, not on mobile data or a guest Wi-Fi. In Windows, the network has to be set to Private (Settings, Network and internet, your network). The connection is not encrypted, as is usual inside a home network.");
+        Number("Port", 1024, 65535, C.PhonePort, v => C.PhonePort = v);
+    }
+
+    void ConnectionsPage()
+    {
+        Header("MUSIC AND VIDEO");
+        Check("Show what is playing, from any player", C.NowPlaying, v => C.NowPlaying = v);
+        Header("TEAMSPEAK");
+        Check("Show who is speaking in TeamSpeak 5 or 6", C.TeamSpeak, v => { C.TeamSpeak = v; Again("Connections"); });
+        State("teamspeak");
+        Note("In TeamSpeak, switch on Remote Apps in the settings. The first time, TeamSpeak asks whether NotchHUD may connect.");
+        Header("DISCORD");
+        Check("Show who is speaking in Discord", C.Discord, v => { C.Discord = v; Again("Connections"); });
+        State("discord");
+        Note("Discord only tells this to an application of your own: on discord.com/developers make a new application, add the redirect http://localhost under OAuth2, and copy its client ID and client secret here. The first time, Discord asks for your permission.");
+        Field("Client ID", C.DiscordId, false, v => C.DiscordId = new string(v.Where(char.IsDigit).ToArray()));
+        Field("Client secret", Secret.Show(C.DiscordSecret), true, v => { C.DiscordSecret = Secret.Hide(v.Trim()); C.DiscordToken = ""; });
+        Header("OBS STUDIO");
+        Check("Show whether OBS is live or recording", C.Obs, v => { C.Obs = v; Again("Connections"); });
+        State("obs");
+        Note("In OBS: Tools, WebSocket Server Settings, switch the server on. Port and password are shown there.");
+        Number("Port", 1, 65535, C.ObsPort, v => C.ObsPort = v);
+        Field("Password", Secret.Show(C.ObsPassword), true, v => C.ObsPassword = Secret.Hide(v));
+        Header("TWITCH");
+        Field("Channel", C.Twitch, false, v => C.Twitch = v.Trim());
+        State("twitch");
+        Note("Shows the chat of that channel, read without an account. Leave it empty to switch it off.");
+        Note("Voice chat, stream and music have their own cards in the Cockpit and on the phone. Passwords are kept on this PC, readable for your Windows account only.");
+    }
+
+    string _modeGame = "";
+
+    void GameModePage()
+    {
+        Header("AUTOMATIC GAME MODE");
+        Note("Switches things over when a game starts and puts them back when it closes, also after a crash. What you change by hand while you play stays.");
+        Check("Use game mode", C.GameModeOn, v => C.GameModeOn = v);
+        const string Every = "Every game";
+        var games = new List<(string key, string name)> { ("", Every) };
+        if (_host.CurrentGame is { } now) games.Add((now.Key, now.Name));
+        foreach (var r in History.All().Where(r => r.Kind == "session" && r.Exe.Length > 0).Reverse())
+            if (!games.Any(g => string.Equals(g.key, r.Exe, StringComparison.OrdinalIgnoreCase))) games.Add((r.Exe, r.Exe == "Minecraft" ? "Minecraft" : r.Game));
+        string Shown((string key, string name) g) => g.name + (g.key.Length > 0 && C.GameModes.ContainsKey(g.key) ? "  ●" : "");
+        int at = Math.Max(0, games.FindIndex(g => g.key == _modeGame));
+        var names = games.Select(Shown).ToArray();
+        Combo("Settings for", names, names[at], v => { _modeGame = games[Math.Max(0, Array.IndexOf(names, v))].key; BeginInvoke(() => ShowPage("Game mode")); }, apply: false);
+        bool own = _modeGame.Length > 0 && C.GameModes.ContainsKey(_modeGame);
+        if (_modeGame.Length > 0)
+            Check("This game has its own settings", own, v =>
+            {
+                if (v) C.GameModes[_modeGame] = new ModeSet { Power = C.Mode.Power, Hz = C.Mode.Hz, Sound = C.Mode.Sound, SoundName = C.Mode.SoundName, Theme = C.Mode.Theme }; else C.GameModes.Remove(_modeGame);
+                BeginInvoke(() => ShowPage("Game mode"));
+            });
+        if (_modeGame.Length > 0 && !own) { Note("It uses the settings of every game."); return; }
+        var set = own ? C.GameModes[_modeGame] : C.Mode;
+        Header("WHILE IT RUNS");
+        const string Same = "Leave it as it is";
+        var plans = Power.Plans();
+        Combo("Power plan", plans.Select(p => p.Name).Prepend(Same).ToArray(), plans.FirstOrDefault(p => string.Equals(p.Id, set.Power, StringComparison.OrdinalIgnoreCase)).Name ?? Same, v => set.Power = plans.FirstOrDefault(p => p.Name == v).Id ?? "");
+        var rates = Screen.AllScreens.SelectMany(s => Display.Rates(s.DeviceName)).Distinct().Order().ToList();
+        const string Most = "The highest";
+        Combo("Refresh rate", rates.Select(r => $"{r} Hz").Prepend(Most).Prepend(Same).ToArray(), set.Hz < 0 ? Most : rates.Contains(set.Hz) ? $"{set.Hz} Hz" : Same, v => set.Hz = v == Most ? -1 : v == Same ? 0 : int.Parse(v.Split(' ')[0]));
+        var sounds = Sound.Outputs();
+        if (set.Sound.Length > 0 && !sounds.Any(s => s.Id == set.Sound)) sounds.Add((set.Sound, set.SoundName + " (not connected)"));
+        Combo("Sound output", sounds.Select(s => s.Name).Prepend(Same).ToArray(), sounds.FirstOrDefault(s => s.Id == set.Sound).Name ?? Same, v => (set.Sound, set.SoundName) = v == Same ? ("", "") : (sounds.First(s => s.Name == v).Id, v));
+        Combo("Theme of the Cockpit", Theme.AccentNames.Prepend(Same).ToArray(), set.Theme.Length > 0 ? set.Theme : Same, v => set.Theme = v == Same ? "" : v);
+        Note("The refresh rate changes on the screen the game is on. Some games in exclusive fullscreen flicker once when it does.");
+    }
+
+    /// <summary>Applies what was just set and builds the page again, once the click is dealt with.</summary>
+    void Again(string page) => BeginInvoke(() => { Changed(); ShowPage(page); });
+
+    void Warn(string text)
+    {
+        var l = new Label { Left = 28, Top = _y, Width = 540, Height = 40, ForeColor = Theme.Get("Ice").Warn, Text = text };
+        _content.Controls.Add(l);
+        _y += 44;
+    }
+
+    /// <summary>How a connection is doing, kept up to date while the page is open.</summary>
+    void State(string which)
+    {
+        if (_host.LinkState(which).Length == 0) return; // switched off
+        var l = new Label { Left = 46, Top = _y - 4, Width = 520, Height = 36, ForeColor = Dark.Dim, Font = new Font("Segoe UI", 9f) };
+        void Set() { string s = _host.LinkState(which); l.Text = s; l.ForeColor = s == "Connected" ? Theme.Get("Ice").Good : Theme.Get("Ice").Warn; }
+        Set();
+        var t = new System.Windows.Forms.Timer { Interval = 1000 };
+        t.Tick += (_, _) => Set();
+        t.Start();
+        l.Disposed += (_, _) => t.Dispose();
+        _content.Controls.Add(l);
+        _y += 34;
+    }
+
+    void Field(string name, string value, bool secret, Action<string> set)
+    {
+        _content.Controls.Add(new Label { Text = name, Left = 28, Top = _y + 4, Width = 170 });
+        var box = new System.Windows.Forms.TextBox { Left = 210, Top = _y, Width = 340, Text = value, UseSystemPasswordChar = secret, MaxLength = 200, BackColor = Dark.Field, ForeColor = Dark.Text, BorderStyle = BorderStyle.FixedSingle };
+        string was = value;
+        // When the box is left, not with every letter: each change starts the connection again.
+        void Take() { if (box.Text == was) return; was = box.Text; set(box.Text); Changed(); }
+        box.Leave += (_, _) => Take();
+        box.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { Take(); e.SuppressKeyPress = true; } };
+        _content.Controls.Add(box);
+        _y += 34;
+    }
+
+    void Number(string name, int from, int to, int value, Action<int> set)
+    {
+        _content.Controls.Add(new Label { Text = name, Left = 28, Top = _y + 4, Width = 170 });
+        var box = new NumericUpDown { Left = 210, Top = _y, Width = 110, Minimum = from, Maximum = to, Value = Math.Clamp(value, from, to), BackColor = Dark.Field, ForeColor = Dark.Text };
+        box.Leave += (_, _) => { if ((int)box.Value == value) return; value = (int)box.Value; set(value); Changed(); };
+        _content.Controls.Add(box);
+        _y += 34;
     }
 
     void AlertsPage()
@@ -463,6 +618,7 @@ sealed class SettingsForm : Form
         Check("Windows errors: crashes, disk, driver, hardware faults", C.EventWatch, v => C.EventWatch = v);
         Check("Network lag alerts (ping and packet loss)", C.NetWatch, v => C.NetWatch = v);
         Check("Read alerts out loud", C.Voice, v => C.Voice = v);
+        Check("Weekly report on the first day of a new week", C.WeekReport, v => C.WeekReport = v);
         Check("Learn from earlier sessions: what is normal, which alerts are right", C.Learn, v => C.Learn = v);
         Slider("How long alerts stay", 50, 300, C.AlertTime, v => C.AlertTime = v, v => v == 100 ? "normal" : $"{v / 100.0:0.##}×");
 
@@ -636,7 +792,7 @@ sealed class SettingsForm : Form
     {
         var l = new Label { Text = text, Left = 28, Top = _y, Width = 536, ForeColor = Dark.Dim, Font = new Font("Segoe UI", 9f) };
         using (var g = CreateGraphics())
-            l.Height = (int)Math.Ceiling(g.MeasureString(text, l.Font, l.Width).Height) + 4;
+            l.Height = (int)Math.Ceiling(g.MeasureString(L.T(text), l.Font, l.Width).Height) + 4;
         _content.Controls.Add(l);
         _y += l.Height + 6;
     }
@@ -692,7 +848,7 @@ sealed class SettingsForm : Form
             BackColor = Dark.Field, ForeColor = Dark.Text, BorderStyle = BorderStyle.FixedSingle,
         };
         var a = Num(262, warn);
-        var b = Num(392, hot);
+        var b = Num(424, hot);
         _content.Controls.Add(new Label { Text = "amber", Left = 210, Top = _y + 4, Width = 30, ForeColor = Theme.Get("Ice").Warn, AutoSize = true });
         _content.Controls.Add(new Label { Text = "red", Left = 360, Top = _y + 4, Width = 30, ForeColor = Theme.Get("Ice").Hot, AutoSize = true });
         void Update(object? sender, EventArgs e)
@@ -723,7 +879,7 @@ sealed class SettingsForm : Form
             bool hot = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
             using var back = new SolidBrush(hot ? Color.FromArgb(64, 64, 72) : Dark.Field);
             e.Graphics.FillRectangle(back, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, box.Items[e.Index]?.ToString(), box.Font,
+            TextRenderer.DrawText(e.Graphics, L.T(box.Items[e.Index]?.ToString()), box.Font,
                 new Rectangle(e.Bounds.X + 4, e.Bounds.Y, e.Bounds.Width - 4, e.Bounds.Height),
                 box.Enabled ? Dark.Text : Dark.Dim, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
         };

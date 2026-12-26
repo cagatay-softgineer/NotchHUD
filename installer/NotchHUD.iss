@@ -66,6 +66,7 @@ Filename: "{app}\NotchHUD.exe"; Description: "Start NotchHUD now"; Flags: nowait
 [UninstallRun]
 Filename: "schtasks.exe"; Parameters: "/Delete /TN ""NotchHUD"" /F"; Flags: runhidden; RunOnceId: "RemoveTask"
 Filename: "taskkill.exe"; Parameters: "/IM NotchHUD.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""NotchHUD phone view"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule"
 
 [Code]
 // Ask a running NotchHUD to quit (it saves the current session), then make sure it is gone.

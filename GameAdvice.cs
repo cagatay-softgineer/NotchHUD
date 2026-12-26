@@ -18,7 +18,12 @@ sealed record Rig(string Gpu, float VramMB, string Cpu, float RamGB, int Hz, int
 
 /// <param name="Want">What to set it to; the same as Now when it can stay.</param>
 /// <param name="Dir">-1 lower, 1 raise, 2 change, 0 keep.</param>
-sealed record SettingAdvice(string Name, string Now, string Want, int Dir, string Why);
+sealed record SettingAdvice(string Name, string Now, string Want, int Dir, string Why)
+{
+    // For writing it: the key in the game's file and the value as the file has it.
+    public string Key { get; init; } = "";
+    public string Raw { get; init; } = "";
+}
 
 sealed class GameAdvice
 {
@@ -221,7 +226,7 @@ static class GameAdvisor
             {
                 case "cap":
                     if (measured && limit == "Cap" && a.Level > 0 && float.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float cap) && cap >= 20 && cap < a.Target)
-                        a.Items.Add(new(d.Name, $"{cap:0}", $"{a.Target}", 1, "This limit is what holds the frame rate"));
+                        a.Items.Add(new(d.Name, $"{cap:0}", $"{a.Target}", 1, "This limit is what holds the frame rate") { Key = d.Key, Raw = a.Target.ToString() });
                     continue;
                 case "texture":
                     (to, why) = Textures(rig.VramMB, vramPct, measured, at, top, recommended, info);
@@ -253,7 +258,7 @@ static class GameAdvisor
             }
             string aim = to == at || to < 0 ? shown : d.Steps[to].name;
             int dir = aim == shown ? 0 : d.Role is "vsync" or "blur" or "on" ? 2 : to < at ? -1 : 1;
-            a.Items.Add(new(d.Name, shown, aim, dir, dir == 0 ? "" : why));
+            a.Items.Add(new(d.Name, shown, aim, dir, dir == 0 ? "" : why) { Key = dir == 0 ? "" : d.Key, Raw = dir == 0 ? "" : d.Steps[to].raw });
         }
         // What to change first; the settings that can stay come last, as in the game's own menu.
         a.Items = a.Items.OrderBy(i => i.Dir == 0).ToList();
@@ -283,7 +288,7 @@ static class GameAdvisor
             why = "Draws fewer pixels and sharpens them: the biggest gain for the smallest loss";
         }
         else if (!off && room > 1.8f && limit != "CPU" && a.Goal != "FPS") (to, why) = ("Off", "There is room for the full resolution");
-        a.Items.Add(new(d.Name, shown, to, to == shown ? 0 : 2, why));
+        a.Items.Add(new(d.Name, shown, to, to == shown ? 0 : 2, why) { Key = to == shown ? "" : d.Key, Raw = to == shown ? "" : d.Steps.FirstOrDefault(s => s.name == to).raw ?? "" });
     }
 
     // ------------------------------------------------------------ what changes did

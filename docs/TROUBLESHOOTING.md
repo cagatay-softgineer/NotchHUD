@@ -731,6 +731,16 @@ Written by `NotchHUD.exe --guide docs/TROUBLESHOOTING.md` from `Guide.cs`. Chang
 3. Or choose the screen in Settings, Cockpit. The main screen works too, behind your game.
 4. Turn the Cockpit off in the tray menu if you do not use it.
 
+### The phone view does not work
+
+**Why:** NotchHUD serves the page for phones on a port of this PC, and that port could not be opened. Most often another program already uses it.
+
+**How to fix it:**
+
+1. Choose another port in Settings, Phone, such as 8788, and scan the new code.
+2. On the phone, use the same network as the PC, not mobile data or a guest Wi-Fi.
+3. In Windows, set the network to Private: Settings, Network and internet, your network.
+
 ### The auto-optimizer could not do its work
 
 **Why:** Windows or an anti-cheat did not allow the priority of a program to be changed. The game runs as it would without the optimizer.

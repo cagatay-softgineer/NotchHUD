@@ -1,0 +1,39 @@
+# The NotchHUD server
+
+Collects the benchmark results and frame rates that NotchHUD users choose to share, and tells the app how other PCs do. One Python file, no packages, one SQLite database.
+
+## What it keeps
+
+One row for each PC, under the hash of a random number the PC made up itself: the names of its processor and graphics card, memory size, the scores, and for games in NotchHUD's list the average FPS, 1% low, what the limit was and hours played. The day it was sent, nothing finer.
+
+It keeps no names, no accounts and no addresses, and writes none to a log. Addresses are only used in memory to count requests. With its number a PC can delete everything it sent. Nothing is told about a group of fewer than three PCs.
+
+## Run it
+
+```
+docker compose up -d --build
+```
+
+It listens on port 8787 of the machine itself. Put a web server that adds HTTPS in front, and let it pass `X-Forwarded-For` on, for example with Caddy:
+
+```
+notchhud.example.com {
+    reverse_proxy 127.0.0.1:8787
+}
+```
+
+Without Docker: `python notchhud_server.py --host 127.0.0.1 --port 8787 --data notchhud.db`. Set `BEHIND_PROXY=1` only when a web server is in front, otherwise anyone could pretend to be another address.
+
+Then put the address into `COMMUNITY` in `tools/make-games.py`, run it, and push `games.json`: every NotchHUD learns it within a day. To try it first, set `CommunityUrl` in your own `config.json`. The app only talks to `https` addresses, and to this PC.
+
+## Requests
+
+| | |
+|---|---|
+| `POST /v1/results` | A PC's results. Sent again, they replace the old ones |
+| `DELETE /v1/results` | `{"id": …}` deletes them |
+| `GET /v1/compare?cpu=…&gpu=…` | Where PCs lie: all, the same card, the same processor, both |
+| `GET /v1/games?gpu=…&game=…` | FPS in games, for everyone and for the same card |
+| `GET /v1/hello` | Whether it runs |
+
+20 changes an hour and 120 questions a minute from one address. Tests: `python -m unittest server/test_server.py`.

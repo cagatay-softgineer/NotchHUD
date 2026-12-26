@@ -49,6 +49,10 @@ sealed class CockpitData
     public List<GameLine> Games = new();
     public List<Played> Sessions = new();
     public string Music = "";
+    public Track Track = Track.None;
+    public VoiceRoom Voice = VoiceRoom.None;
+    public StreamState Stream = StreamState.None;
+    public List<string> Extra = new();                                   // cards that are switched on and have a place of their own
     public Alert? Alert;
     public int UptimeMin;
     public float Hz;
@@ -127,7 +131,9 @@ sealed partial class CockpitView : IDisposable
     bool _game = true;
 
     /// <param name="game">Whether a game runs: some cards show something else without one.</param>
-    public void Setup(Size size, string theme, bool game)
+    /// <param name="own">The player's own arrangement for a shape of screen, or null.</param>
+    /// <param name="extra">Cards that are not in the standard arrangement but have something to show.</param>
+    public void Setup(Size size, string theme, bool game, Func<string, string?>? own = null, IEnumerable<string>? extra = null)
     {
         _game = game;
         T = Theme.Get(theme);
@@ -136,10 +142,12 @@ sealed partial class CockpitView : IDisposable
         foreach (var f in _fonts.Values) f.Dispose();
         _fonts.Clear();
         _cards.Clear();
+        _spots.Clear();
         _headSign = 0;
 
         bool tall = size.Height > size.Width * 1.1f;
         bool small = !tall && Math.Min(size.Width / 2560f, size.Height / 1440f) < 0.62f;
+        Kind = tall ? "tall" : small ? "small" : "wide";
         string plan = tall ? TallPlan : small ? SmallPlan : Style switch
         {
             Look.Terminal => TerminalPlan, Look.Hud => HudPlan, Look.Cluster => ClusterPlan,
@@ -148,21 +156,21 @@ sealed partial class CockpitView : IDisposable
         _s = tall ? Math.Min(size.Width / 1440f, size.Height / 2560f) : small ? Math.Min(size.Width / 1700f, size.Height / 956f) : Math.Min(size.Width / 2560f, size.Height / 1440f);
         _s = Math.Max(_s, 0.45f);
 
-        float rows = tall ? 26 : 12, edge = Style switch { Look.Terminal => U(14), Look.Editorial => U(56), _ => U(26) }, gap = Style switch { Look.Terminal => U(10), Look.Editorial => U(40), _ => U(16) };
-        float top = HeadHeight, w = size.Width - 2 * edge + gap, h = size.Height - top - edge * (Style == Look.Editorial ? 0.6f : 1) + gap;
-        foreach (string part in plan.Split('|'))
+        float rows = tall ? 26 : 12;
+        Plan = CockpitPlan.Read(own?.Invoke(Kind), rows) ?? new CockpitPlan(plan, rows);
+        if (own?.Invoke(Kind) is not { Length: > 0 }) foreach (string id in extra ?? Array.Empty<string>()) Plan.Add(id);
+        float edge = Style switch { Look.Terminal => U(14), Look.Editorial => U(56), _ => U(26) }, gap = Style switch { Look.Terminal => U(10), Look.Editorial => U(40), _ => U(16) };
+        (_edge, _gap) = (edge, gap);
+        _field = new RectangleF(edge, HeadHeight, size.Width - 2 * edge + gap, size.Height - HeadHeight - edge * (Style == Look.Editorial ? 0.6f : 1) + gap);
+        foreach (var cell in Plan.Cells)
         {
-            string[] p = part.Split(' ');
-            float N(int i) => float.Parse(p[i], System.Globalization.CultureInfo.InvariantCulture);
-            // Whole pixels, so hairlines stay sharp and neighbours line up.
-            float x = MathF.Round(edge + N(1) * w / 12), y = MathF.Round(top + N(2) * h / rows);
-            float r = MathF.Round(edge + (N(1) + N(3)) * w / 12 - gap), b = MathF.Round(top + (N(2) + N(4)) * h / rows - gap);
-            var card = new Card { Id = p[0], Outer = RectangleF.FromLTRB(x, y, r, b) };
+            var card = new Card { Id = cell.Id, Outer = Place(cell) };
             card.In = Inside(card);
             _cards.Add(card);
         }
         float box = U(34);
         CloseBox = Rectangle.Round(new RectangleF(size.Width - edge - box, (HeadHeight - box) / 2, box, box));
+        EditBox = Rectangle.Round(new RectangleF(size.Width - edge - 2 * box - U(8), (HeadHeight - box) / 2, box, box));
 
         _still?.Dispose();
         _still = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
@@ -172,6 +180,22 @@ sealed partial class CockpitView : IDisposable
         foreach (var c in _cards) Frame(c);
         HeadStill();
     }
+
+    float _edge, _gap;
+    RectangleF _field;
+    public CockpitPlan Plan { get; private set; } = new("", 12);
+    public string Kind { get; private set; } = "wide";
+    public Rectangle EditBox { get; private set; }
+    public float Top => HeadHeight;
+
+    /// <summary>Where a card of the arrangement is on the screen. Whole pixels, so hairlines stay sharp and neighbours line up.</summary>
+    public RectangleF Place(Cell c)
+    {
+        float w = _field.Width / 12, h = _field.Height / Plan.Rows;
+        return RectangleF.FromLTRB(MathF.Round(_field.X + c.X * w), MathF.Round(_field.Y + c.Y * h), MathF.Round(_field.X + c.R * w - _gap), MathF.Round(_field.Y + c.B * h - _gap));
+    }
+
+    public PointF ToGrid(PointF p) => new((p.X - _field.X + _gap / 2) / (_field.Width / 12), (p.Y - _field.Y + _gap / 2) / (_field.Height / Plan.Rows));
 
     float HeadHeight => U(Style == Look.Editorial ? 92 : 76);
     float U(float v) => v * _s;
@@ -194,7 +218,7 @@ sealed partial class CockpitView : IDisposable
     string TitleOf(string id) => id switch
     {
         "cpu" => "Processor", "gpu" => "Graphics card", "mem" => "Memory", "net" => "Network", "frames" => _game ? "Frame times" : "Load", "timeline" => _game ? "This session" : "Temperatures",
-        "programs" => "Busiest programs", "insight" => "What stands out", "events" => _game ? "What happened" : "In the last session", "settings" => _game ? "Game settings" : "Your games", "recent" => "Sessions", "parts" => "Drives and cooling", _ => "",
+        "programs" => "Busiest programs", "insight" => "What stands out", "events" => _game ? "What happened" : "In the last session", "settings" => _game ? "Game settings" : "Your games", "recent" => "Sessions", "parts" => "Drives and cooling", "media" => "Music and video", "voice" => "Voice chat", "stream" => "Stream", _ => "",
     };
 
     // ------------------------------------------------------------ what to draw
@@ -294,6 +318,9 @@ sealed partial class CockpitView : IDisposable
             case "insight": foreach (var p in d.Insights) h.Add(p.Text); break;
             case "events": h.Add(d.Events.Count); if (d.Events.Count > 0) h.Add(d.Events[^1]); break;
             case "settings": h.Add(d.Advice?.Verdict); h.Add(d.Advice?.Basis); foreach (var i in d.Advice?.Items ?? new()) { h.Add(i.Now); h.Add(i.Want); } foreach (var x in d.Games) { h.Add(x.Name); h.Add(x.Text); } break;
+            case "media": h.Add(d.Track.Title); h.Add(d.Track.Artist); h.Add(d.Track.Playing); h.Add(d.Track.Length); h.Add(d.Track.PositionNow(d.Now)); break;
+            case "voice": h.Add(d.Voice); break;
+            case "stream": h.Add(d.Stream); break;
             case "recent": h.Add(d.Sessions.Count); if (d.Sessions.Count > 0) h.Add(d.Sessions[0].Start); break;
         }
         return h.ToHashCode();
@@ -319,20 +346,21 @@ sealed partial class CockpitView : IDisposable
 
     static float Ascent(Font f) => f.Size * f.FontFamily.GetCellAscent(f.Style) / f.FontFamily.GetEmHeight(f.Style);
 
-    float Wide(string text, Font f) => _g.MeasureString(text, f, PointF.Empty, _line).Width;
+    float Wide(string text, Font f) => _g.MeasureString(L.T(text), f, PointF.Empty, _line).Width;
 
     /// <summary>Text on a baseline. Align: 0 from x, 1 centred on x, 2 ending at x. Cut with "…" beyond <paramref name="max"/>.</summary>
     float Say(string text, Font f, Color c, float x, float baseline, int align = 0, float max = float.MaxValue)
     {
         if (text.Length == 0 || max <= 0) return 0;
-        float w = Wide(text, f);
+        text = L.T(text);
+        float w = _g.MeasureString(text, f, PointF.Empty, _line).Width;
         if (w > max)
         {
             int lo = 0, hi = text.Length;
-            while (lo < hi) { int mid = (lo + hi + 1) / 2; if (Wide(text[..mid].TrimEnd() + "…", f) <= max) lo = mid; else hi = mid - 1; }
+            while (lo < hi) { int mid = (lo + hi + 1) / 2; if (_g.MeasureString(text[..mid].TrimEnd() + "…", f, PointF.Empty, _line).Width <= max) lo = mid; else hi = mid - 1; }
             if (lo == 0) return 0;
             text = text[..lo].TrimEnd() + "…";
-            w = Wide(text, f);
+            w = _g.MeasureString(text, f, PointF.Empty, _line).Width;
         }
         using var b = new SolidBrush(c);
         _g.DrawString(text, f, b, x - (align == 1 ? w / 2 : align == 2 ? w : 0), baseline - Ascent(f), _line);
@@ -344,6 +372,7 @@ sealed partial class CockpitView : IDisposable
     {
         if (r.Height < f.Height * 0.9f || text.Length == 0) return 0;
         r.Height = Math.Max(r.Height, f.Height);
+        text = L.T(text);
         var size = _g.MeasureString(text, f, r.Size, _wrap);
         using var b = new SolidBrush(c);
         _g.DrawString(text, f, b, r, _wrap);

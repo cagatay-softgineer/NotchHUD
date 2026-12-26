@@ -172,7 +172,7 @@ sealed class ProblemsForm : Form
         _text.SelectionStart = _text.TextLength;
         _text.SelectionColor = color;
         _text.SelectionFont = new Font(bold ? "Segoe UI Semibold" : "Segoe UI", size);
-        _text.AppendText(text + "\n");
+        _text.AppendText(L.T(text) + "\n");
     }
 
     void CopyText()

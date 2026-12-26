@@ -8,11 +8,13 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        // Developer aid: render every theme to PNG files and exit (no sensors, no overlay).
+        // Developer aid: render every theme to PNG files and exit (no sensors, no overlay). --preview <folder> [language]
         if (args.Length >= 2 && args[0] == "--preview")
         {
             ApplicationConfiguration.Initialize();
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException); // end with an error, not with a dialog somebody has to close
             Config.ReadOnly = true;
+            L.Use(args.Length > 2 ? args[2] : "en");
             NotchWindow.RenderPreviews(args[1]);
             return;
         }
@@ -232,8 +234,39 @@ sealed class Config
     public bool Cockpit { get; set; }                // the second screen filled with details
     public string CockpitScreen { get; set; } = "";  // device name; empty = the first screen that is not the main one
     public string CockpitTheme { get; set; } = "";   // empty = the theme of the notch
+    public bool Record { get; set; } = true;         // keep each session second by second, for the stutter replay
     public string Goal { get; set; } = "Automatic";  // Automatic, Looks, Balanced or FPS
     public Dictionary<string, string> GameGoals { get; set; } = new(); // game -> its own goal
+
+    public Dictionary<string, string> CockpitPlans { get; set; } = new(); // kind of screen, or kind|game -> the player's own arrangement
+
+    // Connections: other programs on this PC, and a Twitch chat. Keys are kept readable for this Windows user only.
+    public bool TeamSpeak { get; set; }
+    public string TeamSpeakKey { get; set; } = "";
+    public bool Discord { get; set; }
+    public string DiscordId { get; set; } = "";
+    public string DiscordSecret { get; set; } = "";
+    public string DiscordToken { get; set; } = "";
+    public bool Obs { get; set; }
+    public int ObsPort { get; set; } = 4455;
+    public string ObsPassword { get; set; } = "";
+    public string Twitch { get; set; } = "";         // channel whose chat is shown
+    public bool Phone { get; set; }                  // the Cockpit for phones and tablets on the home network
+    public int PhonePort { get; set; } = 8787;
+    public string PhoneKey { get; set; } = "";       // part of the address, so only who has it gets in
+
+    // Comparing with others
+    public string CommunityUrl { get; set; } = "";   // "" = the address in the game list
+    public bool ShareGames { get; set; } = true;     // average FPS of known games along with the benchmark, when the button is pressed
+    public string ShareId { get; set; } = "";        // random number the results are kept under; needed to delete them
+
+    // Automatic game mode, the weekly report and the language
+    public bool GameModeOn { get; set; }
+    public ModeSet Mode { get; set; } = new();       // for every game
+    public Dictionary<string, ModeSet> GameModes { get; set; } = new(); // game -> its own
+    public bool WeekReport { get; set; } = true;     // a pop-up on the first day of a new week
+    public string WeekTold { get; set; } = "";       // the Monday it was last shown for
+    public string Language { get; set; } = "";       // "" = the language of Windows
 
     public Dictionary<string, DateTime> Told { get; set; } = new(); // problems of NotchHUD itself -> when they last popped up
 
@@ -261,6 +294,17 @@ sealed class Config
         Hotkeys ??= new();
         Told ??= new();
         GameGoals ??= new();
+        Mode ??= new();
+        GameModes ??= new();
+        CockpitPlans ??= new();
+        (CommunityUrl, ShareId) = (CommunityUrl ?? "", ShareId ?? "");
+        (TeamSpeakKey, DiscordId, DiscordSecret, DiscordToken, ObsPassword, Twitch, PhoneKey) = (TeamSpeakKey ?? "", DiscordId ?? "", DiscordSecret ?? "", DiscordToken ?? "", ObsPassword ?? "", Twitch ?? "", PhoneKey ?? "");
+        if (ObsPort is < 1 or > 65535) ObsPort = 4455;
+        if (PhonePort is < 1024 or > 65535) PhonePort = 8787;
+        foreach (string key in GameModes.Where(g => g.Value == null).Select(g => g.Key).ToList()) GameModes.Remove(key);
+        foreach (var m in GameModes.Values.Append(Mode)) if (m.Theme is not { Length: > 0 } || Theme.Get(m.Theme).Name != m.Theme) m.Theme = "";
+        WeekTold ??= "";
+        Language = Language != null && L.Languages.Any(l => l.Code == Language) ? Language : "";
         CockpitScreen ??= "";
         CockpitTheme = CockpitTheme is { Length: > 0 } ? Theme.Get(CockpitTheme).Name : "";
         if (!GameAdvisor.Goals.Contains(Goal)) Goal = "Automatic";

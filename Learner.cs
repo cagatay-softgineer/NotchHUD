@@ -28,6 +28,10 @@ sealed class Knowledge
     public Dictionary<string, Trust> Forecasts { get; init; } = new();
     /// <summary>Minutes after which the frame rate usually sags, and by how many percent. 0 = it does not.</summary>
     public (int Min, float Loss) Fade { get; init; }
+    /// <summary>The most video memory earlier sessions reached, in percent of the card. 0 = too few sessions.</summary>
+    public float VramReach { get; init; }
+    /// <summary>It filled up in most earlier sessions, so that is no news.</summary>
+    public bool VramUsuallyFull { get; init; }
 }
 
 /// <summary>One thing learned. Level: 0 good to know, 1 worth a look.</summary>
@@ -85,6 +89,14 @@ static class Learner
                 _news = (c, v);
                 break;
             }
+        // Updates nobody noted by hand are worth a word when a game runs worse since.
+        if (_news == null)
+        {
+            var found = Changes.FoundIn(all);
+            var known = Changes.All().Concat(found).ToList();
+            foreach (var c in found.Where(c => c.Kind is "driver" or "game" or "windows" && c.At > DateTime.Now.AddDays(-30)))
+                if (!Changes.WasTold(c) && Changes.Judge(c, all, known) is { State: 3 } v) { _news = (c, v); break; }
+        }
         Log.Write($"learned {lessons.Count} things from {all.Count} sessions in {sw.ElapsedMilliseconds} ms");
         return lessons;
     }
@@ -136,6 +148,8 @@ static class Learner
             StutterAlarm = AlarmFor(normalStutter),
             Forecasts = new[] { Heat, Vram }.ToDictionary(k => k, k => TrustIn(all, mine, k)),
             Fade = FadeOf(Variant(mine, game)),
+            VramReach = VramOf(Variant(mine, game)).reach,
+            VramUsuallyFull = VramOf(Variant(mine, game)).full,
         };
     }
 
@@ -268,6 +282,8 @@ static class Learner
     /// <summary>Forecasts made and come true in one session. Sessions from before 1.8 are read from their timeline.</summary>
     static (float fired, float hits) Outcome(SessionRecord r, string kind)
     {
+        // Forecasts of full video memory are made another way from 3.0 on: how the old ones did says nothing about them.
+        if (kind == Vram && !(Version.TryParse(r.App, out var v) && v.Major >= 3)) return (0, 0);
         if (r.Forecasts != null)
             return r.Forecasts.TryGetValue(kind, out var f) && f is { Length: 2 } ? (f[0], f[1]) : (0, 0);
         var old = FromEvents.GetValue(r, ReadEvents);
@@ -315,6 +331,14 @@ static class Learner
             hits += w * cap * h;
         }
         return (fired, hits);
+    }
+
+    /// <summary>How full video memory got in the last sessions of a game: the highest, and whether most ran full.</summary>
+    internal static (float reach, bool full) VramOf(List<SessionRecord> list)
+    {
+        var peaks = list.Where(r => r.Seconds >= 600 && r.PeakVramMB > 0 && (r.VramTotalMB > 0 || VramNow > 0)).TakeLast(8)
+                        .Select(r => r.PeakVramMB / (r.VramTotalMB > 0 ? r.VramTotalMB : VramNow) * 100).ToList();
+        return peaks.Count < 3 ? (0, false) : (peaks.Max(), peaks.Count(p => p >= 95) * 10 >= peaks.Count * 6);
     }
 
     static Trust TrustIn(List<SessionRecord> all, List<SessionRecord> mine, string kind)
