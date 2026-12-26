@@ -12,7 +12,7 @@ sealed class BenchForm : Form
     readonly bool _sample;
     readonly Button _run, _share, _what, _forget, _remove;
     readonly List<Friend>? _sampleFriends;
-    readonly CheckBox _games;
+    readonly CheckBox _games, _list;
     readonly Label _status, _note;
     readonly Board _board;
     readonly ListView _old, _others;
@@ -43,7 +43,7 @@ sealed class BenchForm : Form
         top.Controls.Add(_note);
 
         _board = new Board { Dock = DockStyle.Top, Height = 330 };
-        var foot = new Panel { Dock = DockStyle.Bottom, Width = 1180, Height = 134 };
+        var foot = new Panel { Dock = DockStyle.Bottom, Width = 1180, Height = 140 };
         Push(foot, "Copy my result", 16, 10, 170, CopyMine);
         Push(foot, "Add a friend's result", 196, 10, 190, AddFriend);
         _remove = Push(foot, "Remove", 396, 10, 110, RemoveFriend);
@@ -52,10 +52,13 @@ sealed class BenchForm : Form
         _share = Push(foot, "Share my results", 16, 54, 170, Share);
         _what = Push(foot, "What is sent?", 196, 54, 140, What);
         _forget = Push(foot, "Delete what I sent", 346, 54, 160, Forget);
-        _games = new CheckBox { Left = 522, Top = 60, Width = 620, Checked = config.ShareGames, Text = "Also the average FPS of games in NotchHUD's list" };
+        _games = new CheckBox { Left = 522, Top = 48, Width = 620, Checked = config.ShareGames, Text = "Also the average FPS of games in NotchHUD's list" };
         _games.CheckedChanged += (_, _) => { _config.ShareGames = _games.Checked; _config.Save(); };
         foot.Controls.Add(_games);
-        foot.Controls.Add(new Label { Left = 18, Top = 98, Width = 1140, Height = 32, ForeColor = Dark.Dim, Text = "Shared under a random number: no name, no address, no times. Only sent when you press the button. Groups of fewer than three PCs are never shown." });
+        _list = new CheckBox { Left = 522, Top = 72, Width = 620, Checked = config.ShareList, Text = "Show this PC in the public list on notchhud.dreamywizards.com" };
+        _list.CheckedChanged += (_, _) => { _config.ShareList = _list.Checked; _config.Save(); };
+        foot.Controls.Add(_list);
+        foot.Controls.Add(new Label { Left = 18, Top = 98, Width = 1140, Height = 36, ForeColor = Dark.Dim, Text = "Shared under a random number: no name, no address, no times. Only sent when you press the button. The public list on the website shows this PC's parts, memory size and scores. Without the tick this PC only counts in groups of three or more." });
 
         _old = List(("When", 124), ("Total", 54), ("Graphics card", 96), ("One core", 72), ("All cores", 72), ("Memory", 66), ("Drive", 56), ("Parts", 170));
         _old.Dock = DockStyle.Fill;
@@ -235,7 +238,7 @@ sealed class BenchForm : Form
     {
         string id = _config.ShareId.Length > 0 ? _config.ShareId : PhoneServer.NewKey() + PhoneServer.NewKey();
         if (keep && _config.ShareId.Length == 0) { _config.ShareId = id; _config.Save(); }
-        return Community.Message(id, Last, _games.Checked ? History.Snapshot() : null, _cpu, _gpu, _ram);
+        return Community.Message(id, Last, _games.Checked ? History.Snapshot() : null, _cpu, _gpu, _ram, _list.Checked);
     }
 
     void What()

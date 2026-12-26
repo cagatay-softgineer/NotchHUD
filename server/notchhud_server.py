@@ -6,9 +6,10 @@ Only Python's own library, one SQLite file. Run it behind a web server that adds
 
 What is kept: the hardware's names, the scores, and per game the average FPS. What is not: names, addresses,
 IP numbers, times of day. Each PC is known by a random number it made up itself, stored only as a hash. With
-that number a PC can delete everything it sent. Nothing is shown about fewer than three PCs.
+that number a PC can delete everything it sent. Nothing is shown about fewer than three PCs, except for PCs whose
+owner agreed to be in the public list: their parts, memory size and scores.
 
-The website in site/ shows the same to everybody: only groups, rounded, never one PC.
+The website in site/ shows the groups, rounded, and that list to everybody.
 """
 import argparse, collections, contextlib, hashlib, json, os, pathlib, re, sqlite3, statistics, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,6 +22,7 @@ NAME = re.compile(r"^[\w .,:;'&!?()+\-/@™®·°\[\]]{1,80}$")
 GOAL_LIMITS = ('GPU', 'CPU', 'Cap', '')
 HERE = pathlib.Path(__file__).resolve().parent
 WIDE = 5                       # PCs a group needs before the website also shows how far apart they lie
+ROWS = 2000                    # PCs the public list holds at most, the fastest first
 KEEP = 600                     # seconds the website's numbers stay the same, so that one more PC cannot be watched arriving
 
 # Anyone can send any name, and the website shows names to everybody. So it only shows names built from these words and
@@ -32,7 +34,7 @@ MODEL = re.compile(r'(?:[a-z]{0,2}\d{1,5}[a-mo-qs-z]{0,2}(?:\d[a-z]?\d?)?|\d{1,2
 MAKES = re.compile(r'\b(?:ryzen|threadripper|athlon|epyc|radeon|geforce|quadro|titan|tesla|arc|core|xeon|pentium|celeron|intel|nvidia|amd|rtx|gtx|firepro)\b', re.I)
 
 SCHEMA = '''
-create table if not exists pcs (id text primary key, day text not null, app text, cpu text not null, gpu text not null, ram integer, single integer, multi integer, memory integer, graphics integer, drive integer, total integer);
+create table if not exists pcs (id text primary key, day text not null, app text, cpu text not null, gpu text not null, ram integer, single integer, multi integer, memory integer, graphics integer, drive integer, total integer, listed integer not null default 0);
 create table if not exists games (id text not null references pcs(id) on delete cascade, game text not null, width integer, height integer, fps real not null, low real, held text, hours real, primary key (id, game));
 create index if not exists pcs_gpu on pcs(gpu); create index if not exists pcs_cpu on pcs(cpu); create index if not exists games_game on games(game);
 '''
@@ -60,6 +62,8 @@ def check(d):
     b = d.get('bench') or {}
     if not isinstance(b, dict): raise Bad('bench')
     pc = {'app': name(d.get('app', '?'), 'app')[:20], 'cpu': name(d.get('cpu'), 'cpu'), 'gpu': name(d.get('gpu'), 'gpu'), 'ram': int(number(d.get('ram', 0), 'ram', 0, 4096))}
+    pc['listed'] = d.get('list', False)  # versions before 3.0.2 do not ask, so they do not send it
+    if not isinstance(pc['listed'], bool): raise Bad('list')
     for s in SCORES: pc[s] = int(number(b.get(s, 0), s, 0, 200_000))
     games = {}
     sent = d.get('games') or []
@@ -101,7 +105,9 @@ class Store:
     def __init__(self, path):
         self.path, self.gate = path, threading.Lock()
         self.known, self.shown, self.until, self.count = known_games(), b'{}', 0, threading.Lock()
-        with self.open() as c: c.executescript(SCHEMA)
+        with self.open() as c:
+            c.executescript(SCHEMA)
+            if 'listed' not in [r['name'] for r in c.execute('pragma table_info(pcs)')]: c.execute('alter table pcs add column listed integer not null default 0')
 
     @contextlib.contextmanager
     def open(self):
@@ -115,7 +121,7 @@ class Store:
         with self.gate, self.open() as c:
             # One row for each PC: what is sent again takes the place of the old. Its day is all the time that is kept.
             c.execute('delete from pcs where id=?', (key,))
-            c.execute(f"insert into pcs (id, day, app, cpu, gpu, ram, {', '.join(SCORES)}) values ({', '.join('?' * (6 + len(SCORES)))})", (key, time.strftime('%Y-%m-%d'), pc['app'], pc['cpu'], pc['gpu'], pc['ram'], *(pc[s] for s in SCORES)))
+            c.execute(f"insert into pcs (id, day, app, cpu, gpu, ram, listed, {', '.join(SCORES)}) values ({', '.join('?' * (7 + len(SCORES)))})", (key, time.strftime('%Y-%m-%d'), pc['app'], pc['cpu'], pc['gpu'], pc['ram'], int(pc['listed']), *(pc[s] for s in SCORES)))
             c.executemany('insert into games values (?,?,?,?,?,?,?,?)', [(key, g, *v) for g, v in games.items()])
 
     def forget(self, key):
@@ -156,7 +162,7 @@ class Store:
             return q and {'n': q['n'], 'mid': near(q['p50']), **({'low': near(q['p25']), 'high': near(q['p75'])} if q['n'] >= WIDE else {})}
         def scores(rows): return {s: t for s in SCORES if (t := told([r[s] for r in rows], 10))}
         with self.open() as c:
-            pcs = [dict(r) for r in c.execute(f"select id, cpu, gpu, {', '.join(SCORES)} from pcs")]
+            pcs = [dict(r) for r in c.execute(f"select id, cpu, gpu, ram, listed, {', '.join(SCORES)} from pcs")]
             played = c.execute('select id, game, fps, low from games').fetchall()
         card = {}
         by = {'gpu': collections.defaultdict(list), 'cpu': collections.defaultdict(list)}
@@ -168,6 +174,10 @@ class Store:
         run = [r for r in pcs if r['total']]
         out = {'least': LEAST, 'pcs': len(run) if len(run) >= LEAST else 0, 'all': scores(run) if len(run) >= LEAST else {}}
         for kind, groups in by.items(): out[kind] = sorted(({'name': k, 'n': len(v), 'scores': scores(v)} for k, v in groups.items() if len(v) >= LEAST), key=lambda x: x['name'])
+        # Those who agreed, by their points: no number, no day, and not the order they came in.
+        shown = sorted((r for r in run if r['listed']), key=lambda r: (-r['total'], r['gpu'], r['cpu'], r['ram']))
+        out['listed'] = len(shown)
+        out['list'] = [{'gpu': part(r['gpu']), 'cpu': part(r['cpu']), 'ram': r['ram'], **{s: r[s] for s in SCORES}} for r in shown[:ROWS]]
         games = collections.defaultdict(lambda: collections.defaultdict(list))
         for r in played:
             if r['game'] in self.known: games[r['game']][card.get(r['id'], '')].append(r)

@@ -43,9 +43,9 @@ static class Community
     static string Name(string s) { s = System.Text.RegularExpressions.Regex.Replace(Odd.Replace(s, " "), @"\s+", " ").Trim(); return s.Length > 80 ? s[..80].Trim() : s; }
 
     /// <summary>Exactly what is sent.</summary>
-    public static JsonObject Message(string id, BenchResult? bench, List<SessionRecord>? history, string cpu, string gpu, float ramGB)
+    public static JsonObject Message(string id, BenchResult? bench, List<SessionRecord>? history, string cpu, string gpu, float ramGB, bool list)
     {
-        var m = new JsonObject { ["id"] = id, ["app"] = Updater.CurrentText, ["cpu"] = Name(cpu), ["gpu"] = Name(gpu), ["ram"] = (int)Math.Round(ramGB) };
+        var m = new JsonObject { ["id"] = id, ["app"] = Updater.CurrentText, ["cpu"] = Name(cpu), ["gpu"] = Name(gpu), ["ram"] = (int)Math.Round(ramGB), ["list"] = list };
         if (bench != null) m["bench"] = new JsonObject { ["single"] = bench.Single, ["multi"] = bench.Multi, ["memory"] = bench.Memory, ["graphics"] = bench.Graphics, ["drive"] = bench.Drive, ["total"] = bench.Total };
         var games = new JsonArray();
         foreach (var g in (history ?? new()).Where(r => r.Kind == "session" && r.Seconds >= 300 && r.Avg >= 1 && r.Avg <= 2000 && History.SameParts(r, cpu, gpu)).GroupBy(r => r.Exe.ToLowerInvariant()))

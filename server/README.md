@@ -6,13 +6,13 @@ Collects the benchmark results and frame rates that NotchHUD users choose to sha
 
 One row for each PC, under the hash of a random number the PC made up itself: the names of its processor and graphics card, memory size, the scores, and for games in NotchHUD's list the average FPS, 1% low, what the limit was and hours played. The day it was sent, nothing finer.
 
-It keeps no names, no accounts and no addresses, and writes none to a log. Addresses are only used in memory to count requests. With its number a PC can delete everything it sent. Nothing is told about a group of fewer than three PCs.
+It keeps no names, no accounts and no addresses, and writes none to a log. Addresses are only used in memory to count requests. With its number a PC can delete everything it sent. Nothing is told about a group of fewer than three PCs, with one exception that each owner decides: PCs sent with `"list": true` (the tick box *Show this PC in the public list*, from version 3.0.2 on) appear one by one on the website with their parts, memory size and scores.
 
 ## The website
 
-`site/` is a page for comparing PCs in a browser, served by the same program at `/`, in English, Turkish, German and Spanish. Two results made with *Copy my result* are compared inside the browser: they are only ever in the part of the address behind `#`, which browsers do not send. The lists of graphics cards, processors and games come from `/v1/site`.
+`site/` is a page for comparing PCs in a browser, served by the same program at `/`, in English, Turkish, German and Spanish. Two results made with *Copy my result* are compared inside the browser: they are only ever in the part of the address behind `#`, which browsers do not send. The lists of PCs, graphics cards, processors and games come from `/v1/site`.
 
-That page is open to everybody, so it is told less than the app: only groups of three PCs or more, scores rounded to tens, the spread only from five PCs on, and numbers that stay the same for ten minutes. Names appear only when they look like a real part, games only when they are in `games.txt`, which `tools/make-games.py` writes. It sets no cookies, stores nothing in the browser and loads nothing from elsewhere.
+Its list of all PCs holds only those whose owner agreed, sorted by points: no number, no day, no games. For everything else the page is told less than the app: only groups of three PCs or more, scores rounded to tens, the spread only from five PCs on, and numbers that stay the same for ten minutes. Names appear only when they look like a real part, games only when they are in `games.txt`, which `tools/make-games.py` writes. It sets no cookies, stores nothing in the browser and loads nothing from elsewhere.
 
 ## Run it
 

@@ -20,6 +20,7 @@
   <a class="brand" href="#top"><img src="icon.png" alt="" width="26" height="26">NotchHUD</a>
   <nav aria-label="Sections">
     <a href="#compare" data-t="navCompare">Compare</a>
+    <a href="#all" data-t="navAll">All PCs</a>
     <a href="#cards" data-t="navCards">Graphics cards</a>
     <a href="#processors" data-t="navCpus">Processors</a>
     <a href="#games" data-t="navGames">Games</a>
@@ -46,6 +47,12 @@
       <span id="said" role="status"></span>
     </div>
     <p class="fine" data-t="linkNote">The link holds the parts and scores themselves, behind the # sign. Browsers do not send that part to any server, so a pasted result never reaches this one.</p>
+  </section>
+
+  <section id="all" aria-labelledby="h-all">
+    <h2 id="h-all" data-t="allTitle">All shared PCs</h2>
+    <p data-t="allAbout">Every PC whose owner agreed to be listed. Choose a column to sort by it, or put a PC into the comparison above.</p>
+    <div class="list" id="list-all"></div>
   </section>
 
   <section id="cards" aria-labelledby="h-cards">
@@ -80,7 +87,7 @@
     <dl>
       <dt data-t="p1t">When you visit</dt><dd data-t="p1">This page sets no cookies, stores nothing in your browser and loads nothing from other sites. The server writes no visitor addresses down. It holds them in memory for a short time to stop floods. Visits pass through Cloudflare, which handles them under its own rules.</dd>
       <dt data-t="p2t">When you share a result</dt><dd data-t="p2">Kept are the names of your processor and graphics card, memory size, scores, the app's version, the day, and, if you left that on, FPS, hours and what the limit was in known games. It is filed under a random number, not under you.</dd>
-      <dt data-t="p3t">What others see</dt><dd data-t="p3">Only groups of three PCs or more, rounded, and never a single PC. The numbers here change every ten minutes at most.</dd>
+      <dt data-t="p3t">What others see</dt><dd data-t="p3">If you agreed to be listed: the parts, memory size and scores of your PC, without the day or your games. Otherwise only groups of three PCs or more, rounded. The numbers here change every ten minutes at most.</dd>
       <dt data-t="p4t">If you change your mind</dt><dd data-t="p4">"Delete what I sent" in the same window of NotchHUD removes everything your PC shared.</dd>
       <dt data-t="p5t">How far to trust it</dt><dd data-t="p5">Results come from people's own PCs and nobody checks them. With few PCs in a group, one odd result can move it.</dd>
     </dl>

@@ -66,13 +66,28 @@ class Server(unittest.TestCase):
     def test_site_groups(self):
         names = lambda i: self.pc(i, cpu='AMD Ryzen 7 9800X3D', gpu=('NVIDIA GeForce RTX 4070', 'NVIDIA GeForce RTX 4070 ')[i % 2], games=[{'game': 'Counter-Strike 2', 'fps': 200.4 + i, 'low': 90, 'limit': 'GPU'}, {'game': 'My secret game', 'fps': 50}])
         for i in range(2): self.ask('/v1/results', names(i))
-        self.assertEqual(self.site(), {'least': 3, 'pcs': 0, 'all': {}, 'gpu': [], 'cpu': [], 'games': []}, 'nothing about two PCs, not even that they exist')
+        self.assertEqual(self.site(), {'least': 3, 'pcs': 0, 'all': {}, 'gpu': [], 'cpu': [], 'listed': 0, 'list': [], 'games': []}, 'nothing about two PCs, not even that they exist')
         self.ask('/v1/results', names(2)); r = self.site()
         self.assertEqual((r['pcs'], r['gpu'][0]['name'], r['cpu'][0]['name']), (3, 'GeForce RTX 4070', 'Ryzen 7 9800X3D'))
         self.assertEqual(r['gpu'][0]['scores']['graphics'], {'n': 3, 'mid': 600}, 'no spread for three'); self.assertEqual(r['gpu'][0]['scores']['single']['mid'], 1000, 'rounded, not the 1001 of one PC')
         self.assertEqual([g['name'] for g in r['games']], ['Counter-Strike 2'], 'only known games'); self.assertEqual(r['games'][0]['cards'][0]['fps'], {'n': 3, 'mid': 201})
         for i in range(3, 5): self.ask('/v1/results', names(i))
         self.assertEqual(self.site()['gpu'][0]['scores']['graphics'], {'n': 5, 'mid': 700, 'low': 600, 'high': 800})
+
+    def test_site_list(self):
+        self.ask('/v1/results', self.pc(1, cpu='AMD Ryzen 7 9800X3D', gpu='Radeon RX 570 Series')); self.assertEqual(self.site()['list'], [], 'who was not asked is not listed')
+        self.ask('/v1/results', self.pc(1, cpu='AMD Ryzen 7 9800X3D', gpu='Radeon RX 570 Series', list=True)); r = self.site()
+        self.assertEqual(r['list'], [{'gpu': 'Radeon RX 570', 'cpu': 'Ryzen 7 9800X3D', 'ram': 32, 'single': 1001, 'multi': 900, 'memory': 1000, 'graphics': 600, 'drive': 800, 'total': 700}], 'no number, no day, no games'); self.assertEqual((r['listed'], r['pcs'], r['gpu'], r['games']), (1, 0, [], []))
+        self.ask('/v1/results', self.pc(2, gpu='Buy at evil.com RTX', list=True)); self.assertEqual([x['gpu'] for x in self.site()['list']], ['', 'Radeon RX 570'])
+        self.ask('/v1/results', self.pc(1, list=False)); self.assertEqual(len(self.site()['list']), 1, 'changed their mind'); self.ask('/v1/results', {'id': f'{2:030d}'}, 'DELETE'); self.assertEqual(self.site()['list'], [])
+        for bad in (1, 'yes', None, []): self.assertEqual(self.ask('/v1/results', self.pc(3, list=bad))[0], 400)
+
+    def test_old_file(self):
+        """A file from before the list gets its new column, and nobody in it is listed."""
+        import sqlite3
+        p = os.path.join(self.dir, 'old.db'); c = sqlite3.connect(p); c.executescript(S.SCHEMA.replace(', listed integer not null default 0', '')); c.execute("insert into pcs values ('a','2026-12-26','3.0.1','AMD Ryzen 7 9800X3D','Radeon RX 570',31,1,1,1,1,1,1)"); c.commit(); c.close()
+        for _ in range(2): self.assertEqual(S.Store(p).groups()['list'], [])
+        c = sqlite3.connect(p); self.assertEqual(c.execute('select cpu, ram, listed from pcs').fetchall(), [('AMD Ryzen 7 9800X3D', 31, 0)]); c.close()
 
     def test_site_names(self):
         for i in range(3): self.ask('/v1/results', self.pc(i, gpu='Buy at evil.com RTX', cpu='John Smith'))

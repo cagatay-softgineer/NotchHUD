@@ -4,10 +4,11 @@ const $ = id => document.getElementById(id);
 const PARTS = ['graphics', 'single', 'multi', 'memory', 'drive'];
 const WEIGHT = { graphics: .45, single: .22, multi: .15, memory: .12, drive: .06 }; // as in Bench.cs
 const OWN = { graphics: 1000, single: 1000, multi: 1000, memory: 1000, drive: 1000, total: 1000 };
-const EMPTY = { least: 3, pcs: 0, all: {}, gpu: [], cpu: [], games: [] };
+const EMPTY = { least: 3, pcs: 0, all: {}, gpu: [], cpu: [], games: [], listed: 0, list: [] };
 let data = EMPTY, state = 'loading', lang = 'en';
 const picks = { a: { kind: 'code', text: '' }, b: { kind: 'own' } };
 const sort = { gpu: 'graphics', cpu: 'single' }, filter = { gpu: '', cpu: '' };
+const every = { by: 'total', up: false, find: '', most: 25 };
 let game = '';
 
 const t = (key, ...v) => (WORDS[lang][key] ?? WORDS.en[key]).replace(/\{(\d)\}/g, (_, i) => v[i]);
@@ -52,6 +53,14 @@ function read(text) {
     s.total = total(s);
     return { scores: s, name: `${clean(a[0])} · ${clean(a[1])}`, code: `NHB1.${m[1]}.${m[2]}` };
   } catch { return { why: 'cutCode' }; }
+}
+
+/** A listed PC as a code, so that it can be compared and linked like any other. */
+function code(r) {
+  const body = new TextEncoder().encode(JSON.stringify([r.gpu || t('unknown'), r.cpu || t('unknown'), r.ram, r.graphics, r.single, r.multi, r.memory, r.drive, 0, 0, 0, 0]));
+  let h = 2166136261;
+  for (const b of body) h = Math.imul(h ^ b, 16777619) >>> 0;
+  return `NHB1.${btoa(String.fromCharCode(...body)).replace(/=+$/, '')}.${h.toString(16).toUpperCase().padStart(8, '0')}`;
 }
 
 const mids = g => Object.fromEntries(Object.entries(g.scores).map(([k, v]) => [k, v.mid]));
@@ -153,6 +162,31 @@ function table(rows, unit, first) {
     el('tbody', {}, ...rows.map(r => el('tr', {}, el('th', { scope: 'row' }, r.name), el('td', { className: 'n' }, num(r.m.n)), el('td', { className: 'cell' }, bar(r.m.mid, top)), wide ? el('td', { className: 'range' }, range(r.m)) : null))));
 }
 
+function drawAllPcs() {
+  const box = $('list-all');
+  if (!data.list.length) return box.replaceChildren(el('p', { className: 'note' }, t(state === 'ready' ? 'noneListed' : state)));
+  const body = el('div'), cols = ['gpu', 'cpu', 'ram', 'total', ...PARTS], label = { gpu: 'navCards1', cpu: 'navCpus1', total: 'total' };
+  const text = (r, k) => r[k] || t('unknown'), ram = v => v ? Math.ceil(v / 2) * 2 : 0; // Windows keeps a little for itself: 31 is 32
+  const fill = () => {
+    const words = every.find.toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = data.list.filter(r => words.every(w => `${r.gpu} ${r.cpu}`.toLowerCase().includes(w)))
+      .sort((x, y) => (every.up ? 1 : -1) * (every.by === 'gpu' || every.by === 'cpu' ? y[every.by].localeCompare(x[every.by], 'en', { numeric: true }) : x[every.by] - y[every.by]) || y.total - x.total);
+    if (!rows.length) return body.replaceChildren(el('p', { className: 'note' }, t('noPc')));
+    const head = k => el('th', { scope: 'col', className: k === 'gpu' || k === 'cpu' ? '' : 'v', 'aria-sort': every.by !== k ? 'none' : every.up === (k !== 'gpu' && k !== 'cpu') ? 'ascending' : 'descending' },
+      el('button', { type: 'button', onclick: () => { every.up = every.by === k && !every.up; every.by = k; fill(); body.querySelector(`[data-k=${k}]`).focus(); }, 'data-k': k }, k === 'ram' ? 'RAM' : k === 'graphics' ? 'GPU' : t(label[k] ?? k)));
+    const take = (side, r) => el('button', { type: 'button', className: side, title: t('compareAsPc', side.toUpperCase()), 'aria-label': t('compareAsPc', side.toUpperCase()), onclick: () => { picks[side] = { kind: 'code', text: code(r) }; drawPick(side); changed(); $('board').scrollIntoView({ block: 'center' }); } }, side.toUpperCase());
+    body.replaceChildren(el('div', { className: 'wide' }, el('table', { className: 'every' },
+      el('thead', {}, el('tr', {}, ...cols.map(head), el('th', { scope: 'col', className: 'v' }, t('compareAs')))),
+      el('tbody', {}, ...rows.slice(0, every.most).map(r => el('tr', {},
+        el('th', { scope: 'row' }, text(r, 'gpu')), el('td', {}, text(r, 'cpu')), el('td', { className: 'v', 'data-n': 'RAM' }, r.ram ? `${num(ram(r.ram))} GB` : '–'),
+        ...cols.slice(3).map(k => el('td', { className: k === 'total' ? 'v sum' : 'v', 'data-n': k === 'graphics' ? 'GPU' : t(k) }, r[k] ? num(r[k]) : '–')),
+        el('td', { className: 'v take' }, take('a', r), take('b', r))))))),
+      el('div', { className: 'under' }, el('span', {}, t('shownOf', num(Math.min(every.most, rows.length)), num(Math.max(rows.length, words.length ? 0 : data.listed)))), rows.length > every.most ? el('button', { type: 'button', onclick: () => { every.most += 100; fill(); } }, t('more')) : null));
+  };
+  box.replaceChildren(el('div', { className: 'tools' }, el('input', { type: 'search', placeholder: t('findPc'), 'aria-label': t('findPc'), value: every.find, oninput: e => { every.find = e.target.value; every.most = 25; fill(); } })), body);
+  fill();
+}
+
 function drawList(kind) {
   const box = $('list-' + kind);
   if (!data[kind].length) return box.replaceChildren(few());
@@ -219,7 +253,7 @@ function drawAll() {
   document.title = t('pageTitle');
   $('lang').value = lang;
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
-  drawPick('a'); drawPick('b'); drawBoard(); drawList('gpu'); drawList('cpu'); drawGames();
+  drawPick('a'); drawPick('b'); drawBoard(); drawAllPcs(); drawList('gpu'); drawList('cpu'); drawGames();
 }
 
 for (const a of document.querySelectorAll('a[href^="#"]')) a.addEventListener('click', e => {

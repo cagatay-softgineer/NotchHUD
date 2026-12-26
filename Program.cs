@@ -258,6 +258,7 @@ sealed class Config
     // Comparing with others
     public string CommunityUrl { get; set; } = "";   // "" = the address in the game list
     public bool ShareGames { get; set; } = true;     // average FPS of known games along with the benchmark, when the button is pressed
+    public bool ShareList { get; set; } = true;      // whether the website may show this PC in its list, sent with the results
     public string ShareId { get; set; } = "";        // random number the results are kept under; needed to delete them
 
     // Automatic game mode, the weekly report and the language

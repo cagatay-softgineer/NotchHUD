@@ -102,8 +102,9 @@ Hours for each day, the games you played most with their FPS, the smoothest and 
 **Benchmark: this PC and others** does the same work on every PC in about 20 seconds: one core, all cores, memory, graphics card (Direct3D 11) and drive. It measures the parts, not a game, and is made for comparing PCs, or one PC before and after a change. 1000 points in every part is the PC NotchHUD was written on.
 - **Compare with friends, no server needed:** *Copy my result* makes a short code to paste into a chat, *Add a friend's result* puts theirs next to yours. It holds the parts and the scores. Anyone can make up a code, so it is for friends, not for records.
 - **Sharing with everyone is up to you:** results are sent only when you press *Share my results*, and *What is sent?* shows every letter of it first. No name, no address, no times; *Delete what I sent* removes it.
-- Then you see where your PC lies among others with the same graphics card, and what FPS they get in your games. Groups of fewer than three PCs are never shown.
-- **In the browser, too:** [notchhud.dreamywizards.com](https://notchhud.dreamywizards.com) compares two copied results side by side and lists graphics cards, processors and games. No account, no cookies, and a pasted result stays in your browser.
+- **A public list, if you agree:** with the tick at *Show this PC in the public list*, the website shows your PC's parts, memory size and scores in its list of all PCs. Without it, your PC only counts in groups. Results sent by versions before 3.0.2 are not listed, for they did not ask.
+- Then you see where your PC lies among others with the same graphics card, and what FPS they get in your games. Those groups always have at least three PCs.
+- **In the browser, too:** [notchhud.dreamywizards.com](https://notchhud.dreamywizards.com) compares two copied results side by side and lists all PCs whose owners agreed, graphics cards, processors and games. No account, no cookies, and a pasted result stays in your browser.
 - The server runs at `https://notchhud.dreamywizards.com` and its code is in [server/](server/README.md). It writes no internet address to its database or a log. Requests reach it through Cloudflare, which sees your address, as it does for every website behind it.
 
 ### Languages
