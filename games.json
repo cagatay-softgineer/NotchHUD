@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-26",
+  "updated": "2026-12-27",
   "community": "https://notchhud.dreamywizards.com",
   "about": "What NotchHUD knows about games. 'min' and 'rec' are the publisher's own words from the Steam store page. 'power' is a rough strength of graphics cards, GeForce GTX 1060 6 GB = 100: general knowledge in coarse steps, not a benchmark. Written by tools/make-games.py; change it there.",
   "power": [

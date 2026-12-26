@@ -328,13 +328,17 @@ def main():
         games.append(g)
     games += ELSEWHERE
     games.sort(key=lambda g: g['name'].lower())
-    out = {'updated': datetime.date.today().isoformat(), 'community': COMMUNITY,
+    # The app only takes a list with a later date than its own, so a second list on one day gets the next day's.
+    old = json.loads((ROOT / 'games.json').read_text(encoding='utf-8'))
+    day = max(datetime.date.today(), datetime.date.fromisoformat(old['updated']) + datetime.timedelta(days=1))
+    out = {'updated': day.isoformat(), 'community': COMMUNITY,
            'about': "What NotchHUD knows about games. 'min' and 'rec' are the publisher's own words from the Steam store page. 'power' is a rough strength of graphics cards, GeForce GTX 1060 6 GB = 100: general knowledge in coarse steps, not a benchmark. Written by tools/make-games.py; change it there.",
            'power': power_table(), 'profiles': PROFILES, 'games': games}
     def lines(v): return '[\n' + ',\n'.join('    ' + json.dumps(x, ensure_ascii=False) for x in v) + '\n  ]'
     prof = '{\n' + ',\n'.join(f'    {json.dumps(k)}: {{ "format": {json.dumps(p["format"])}, "files": {json.dumps(p["files"])}, "settings": [\n' + ',\n'.join('      ' + json.dumps(x, ensure_ascii=False) for x in p['settings']) + ' ] }' for k, p in PROFILES.items()) + '\n  }'
     text = '{\n' + f'  "updated": {json.dumps(out["updated"])},\n  "community": {json.dumps(COMMUNITY)},\n  "about": {json.dumps(out["about"])},\n  "power": {lines(out["power"])},\n  "profiles": {prof},\n  "games": {lines(games)}\n}}\n'
     assert json.loads(text) == out
+    if {**old, 'updated': ''} == {**out, 'updated': ''}: return print('nothing new, the list stays as it is')
     (ROOT / 'games.json').write_text(text, encoding='utf-8', newline='\n')
     write_doc(games)
     print(len(games), 'games,', len(out['power']), 'graphics cards,', len(PROFILES), 'settings formats,', len(text) // 1024, 'KB')
