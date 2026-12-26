@@ -309,6 +309,12 @@ Open an issue with the name of the game and, if you know it, the place of its se
     (ROOT / 'docs' / 'SUPPORTED-GAMES.md').write_text(text, encoding='utf-8', newline='\n')
 
 
+def write_names(games):
+    """The names as the app sends them (Name in Community.cs). The website shows no others."""
+    names = [re.sub(r'\s+', ' ', re.sub(r"[^\w .,:;'&!?()+\-/@™®·°\[\]]", ' ', g['name'])).strip()[:80].strip() for g in games]
+    (ROOT / 'server' / 'games.txt').write_text('\n'.join(names) + '\n', encoding='utf-8', newline='\n')
+
+
 def main():
     ids = list(dict.fromkeys(IDS))
     have = {}
@@ -341,6 +347,7 @@ def main():
     if {**old, 'updated': ''} == {**out, 'updated': ''}: return print('nothing new, the list stays as it is')
     (ROOT / 'games.json').write_text(text, encoding='utf-8', newline='\n')
     write_doc(games)
+    write_names(games)
     print(len(games), 'games,', len(out['power']), 'graphics cards,', len(PROFILES), 'settings formats,', len(text) // 1024, 'KB')
 
 

@@ -8,6 +8,12 @@ One row for each PC, under the hash of a random number the PC made up itself: th
 
 It keeps no names, no accounts and no addresses, and writes none to a log. Addresses are only used in memory to count requests. With its number a PC can delete everything it sent. Nothing is told about a group of fewer than three PCs.
 
+## The website
+
+`site/` is a page for comparing PCs in a browser, served by the same program at `/`, in English, Turkish, German and Spanish. Two results made with *Copy my result* are compared inside the browser: they are only ever in the part of the address behind `#`, which browsers do not send. The lists of graphics cards, processors and games come from `/v1/site`.
+
+That page is open to everybody, so it is told less than the app: only groups of three PCs or more, scores rounded to tens, the spread only from five PCs on, and numbers that stay the same for ten minutes. Names appear only when they look like a real part, games only when they are in `games.txt`, which `tools/make-games.py` writes. It sets no cookies, stores nothing in the browser and loads nothing from elsewhere.
+
 ## Run it
 
 ```
@@ -55,6 +61,7 @@ Then put the address into `COMMUNITY` in `tools/make-games.py`, run it, and push
 | `DELETE /v1/results` | `{"id": …}` deletes them |
 | `GET /v1/compare?cpu=…&gpu=…` | Where PCs lie: all, the same card, the same processor, both |
 | `GET /v1/games?gpu=…&game=…` | FPS in games, for everyone and for the same card |
+| `GET /v1/site` | Everything the website shows |
 | `GET /v1/hello` | Whether it runs |
 
 20 changes an hour and 120 questions a minute from one address. Tests: `python -m unittest server/test_server.py`.

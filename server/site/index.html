@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NotchHUD: compare PCs</title>
+<meta name="description" content="Compare two gaming PCs part by part with NotchHUD's benchmark. No accounts, no names, no cookies.">
+<meta name="color-scheme" content="dark light">
+<meta property="og:title" content="NotchHUD: compare PCs">
+<meta property="og:description" content="Two gaming PCs, part by part. No accounts, no names, no cookies.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="words.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#compare" data-t="skip">Skip to the comparison</a>
+<header class="notch">
+  <a class="brand" href="#top"><img src="icon.png" alt="" width="26" height="26">NotchHUD</a>
+  <nav aria-label="Sections">
+    <a href="#compare" data-t="navCompare">Compare</a>
+    <a href="#cards" data-t="navCards">Graphics cards</a>
+    <a href="#processors" data-t="navCpus">Processors</a>
+    <a href="#games" data-t="navGames">Games</a>
+    <a href="#privacy" data-t="navPrivacy">Privacy</a>
+  </nav>
+  <label class="lang"><span class="hide" data-t="language">Language</span>
+    <select id="lang"><option value="en">English</option><option value="tr">Türkçe</option><option value="de">Deutsch</option><option value="es">Español</option></select></label>
+</header>
+
+<main id="top">
+  <section id="compare" aria-labelledby="h-compare">
+    <h1 id="h-compare" data-t="title">Which PC is faster, and where?</h1>
+    <p class="lead" data-t="lead">NotchHUD's benchmark does the same 20 seconds of work on every PC. Put two results side by side. Nobody has to say who they are.</p>
+    <noscript><p class="note">This page needs JavaScript. It only runs its own, and loads nothing from other sites.</p></noscript>
+
+    <div class="pickers">
+      <fieldset class="pick a" id="pick-a"><legend><i></i><span data-t="pcA">PC A</span></legend></fieldset>
+      <fieldset class="pick b" id="pick-b"><legend><i></i><span data-t="pcB">PC B</span></legend></fieldset>
+    </div>
+
+    <div class="board" id="board" aria-live="polite"></div>
+    <div class="under">
+      <button type="button" id="copy" data-t="copyLink">Copy a link to this comparison</button>
+      <span id="said" role="status"></span>
+    </div>
+    <p class="fine" data-t="linkNote">The link holds the parts and scores themselves, behind the # sign. Browsers do not send that part to any server, so a pasted result never reaches this one.</p>
+  </section>
+
+  <section id="cards" aria-labelledby="h-cards">
+    <h2 id="h-cards" data-t="cardsTitle">Graphics cards</h2>
+    <p data-t="cardsAbout">The middle result of all shared PCs with that card.</p>
+    <div class="list" id="list-gpu"></div>
+  </section>
+
+  <section id="processors" aria-labelledby="h-cpus">
+    <h2 id="h-cpus" data-t="cpusTitle">Processors</h2>
+    <p data-t="cpusAbout">One core is what most games wait for. All cores count in large worlds, streaming and recording.</p>
+    <div class="list" id="list-cpu"></div>
+  </section>
+
+  <section id="games" aria-labelledby="h-games">
+    <h2 id="h-games" data-t="gamesTitle">Games</h2>
+    <p data-t="gamesAbout">Average FPS while people really played, each with their own settings and resolution. That makes it a rough guide, not a test.</p>
+    <div class="list" id="list-games"></div>
+  </section>
+
+  <section id="join" aria-labelledby="h-join">
+    <h2 id="h-join" data-t="joinTitle">Add your PC</h2>
+    <ol>
+      <li><span data-t="join1">Get NotchHUD for Windows. It is free and its source is open.</span> <a href="https://github.com/cagatay-softgineer/NotchHUD/releases/latest" rel="noopener noreferrer" data-t="download">Download from GitHub</a></li>
+      <li data-t="join2">Right-click its icon next to the clock, open "Benchmark: this PC and others" and start it.</li>
+      <li data-t="join3">Press "Copy my result" to compare here, or "Share my results" to count in the lists above.</li>
+    </ol>
+  </section>
+
+  <section id="privacy" aria-labelledby="h-privacy">
+    <h2 id="h-privacy" data-t="privacyTitle">What is known about you</h2>
+    <dl>
+      <dt data-t="p1t">When you visit</dt><dd data-t="p1">This page sets no cookies, stores nothing in your browser and loads nothing from other sites. The server writes no visitor addresses down. It holds them in memory for a short time to stop floods. Visits pass through Cloudflare, which handles them under its own rules.</dd>
+      <dt data-t="p2t">When you share a result</dt><dd data-t="p2">Kept are the names of your processor and graphics card, memory size, scores, the app's version, the day, and, if you left that on, FPS, hours and what the limit was in known games. It is filed under a random number, not under you.</dd>
+      <dt data-t="p3t">What others see</dt><dd data-t="p3">Only groups of three PCs or more, rounded, and never a single PC. The numbers here change every ten minutes at most.</dd>
+      <dt data-t="p4t">If you change your mind</dt><dd data-t="p4">"Delete what I sent" in the same window of NotchHUD removes everything your PC shared.</dd>
+      <dt data-t="p5t">How far to trust it</dt><dd data-t="p5">Results come from people's own PCs and nobody checks them. With few PCs in a group, one odd result can move it.</dd>
+    </dl>
+  </section>
+</main>
+<footer><a href="https://github.com/cagatay-softgineer/NotchHUD" rel="noopener noreferrer" data-t="source">Source code on GitHub</a></footer>
+</body>
+</html>

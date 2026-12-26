@@ -1,6 +1,7 @@
 FROM python:3.13-alpine
 RUN adduser -D -u 1000 app && mkdir /data && chown app /data
-COPY notchhud_server.py /app/
+COPY notchhud_server.py games.txt /app/
+COPY site /app/site
 USER app
 VOLUME /data
 EXPOSE 8080

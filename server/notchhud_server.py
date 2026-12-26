@@ -7,8 +7,10 @@ Only Python's own library, one SQLite file. Run it behind a web server that adds
 What is kept: the hardware's names, the scores, and per game the average FPS. What is not: names, addresses,
 IP numbers, times of day. Each PC is known by a random number it made up itself, stored only as a hash. With
 that number a PC can delete everything it sent. Nothing is shown about fewer than three PCs.
+
+The website in site/ shows the same to everybody: only groups, rounded, never one PC.
 """
-import argparse, collections, contextlib, hashlib, json, os, re, sqlite3, statistics, threading, time
+import argparse, collections, contextlib, hashlib, json, os, pathlib, re, sqlite3, statistics, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -17,6 +19,17 @@ BODY = 64 * 1024
 SCORES = ('single', 'multi', 'memory', 'graphics', 'drive', 'total')
 NAME = re.compile(r"^[\w .,:;'&!?()+\-/@™®·°\[\]]{1,80}$")
 GOAL_LIMITS = ('GPU', 'CPU', 'Cap', '')
+HERE = pathlib.Path(__file__).resolve().parent
+WIDE = 5                       # PCs a group needs before the website also shows how far apart they lie
+KEEP = 600                     # seconds the website's numbers stay the same, so that one more PC cannot be watched arriving
+
+# Anyone can send any name, and the website shows names to everybody. So it only shows names built from these words and
+# from model numbers, and only games on NotchHUD's own list.
+WORDS = set('''amd intel nvidia ati ryzen threadripper athlon epyc radeon geforce quadro titan tesla arc core xeon pentium celeron processor cpu gpu graphics
+ai max pro ultra gold silver bronze platinum extreme elite mobile laptop desktop series edition with and hd uhd iris plus vega frontier fury nano wx fx rx gt gtx gts rtx mx
+ti super xt xtx xtxt gre le ge hx hs h u x k ks kf f t e s c p v d m q g gb go w oem duo quad i3 i5 i7 i9 m3 m5 m7 r5 r7 r9 ada lovelace generation gen black xp se max+ lite'''.split())
+MODEL = re.compile(r'(?:[a-z]{0,2}\d{1,5}[a-mo-qs-z]{0,2}(?:\d[a-z]?\d?)?|\d{1,2}(?:th|nd|rd))\+?', re.I)
+MAKES = re.compile(r'\b(?:ryzen|threadripper|athlon|epyc|radeon|geforce|quadro|titan|tesla|arc|core|xeon|pentium|celeron|intel|nvidia|amd|rtx|gtx|firepro)\b', re.I)
 
 SCHEMA = '''
 create table if not exists pcs (id text primary key, day text not null, app text, cpu text not null, gpu text not null, ram integer, single integer, multi integer, memory integer, graphics integer, drive integer, total integer);
@@ -68,9 +81,26 @@ def spread(values):
     return {'n': len(v), 'p10': round(at(.1), 1), 'p25': round(at(.25), 1), 'p50': round(at(.5), 1), 'p75': round(at(.75), 1), 'p90': round(at(.9), 1)}
 
 
+def part(v):
+    """One spelling for each part, "" for a name that is not one."""
+    v = re.sub(r'\((?:r|tm|c)\)|[®™]', ' ', v, flags=re.I)
+    v = re.sub(r'@.*$|\bwith radeon.*$|\b(?:\d+|dual|quad|six|eight)-core\b.*$|\bCPU\b|\bprocessor\b|\bSeries\b|^\s*\d+th Gen\b', ' ', v, flags=re.I)
+    v = re.sub(r'\s+', ' ', v).strip()
+    v = re.sub(r'^(?:AMD|NVIDIA|Intel) (?=(?:Ryzen|Athlon|Radeon|EPYC|GeForce|Quadro|Titan|RTX|GTX|Core|Xeon|Arc|Pentium|Celeron)\b)', '', v, flags=re.I)
+    v = re.sub(r'(\d\w*) Graphics$', r'\1', v)
+    words = re.split(r'[ /-]', v)
+    return v if v and MAKES.search(v) and all(w.lower().strip('().') in WORDS or MODEL.fullmatch(w.strip('()')) for w in words if w) else ''
+
+
+def known_games():
+    try: return {g for g in (HERE / 'games.txt').read_text(encoding='utf-8').split('\n') if g}
+    except OSError: return set()
+
+
 class Store:
     def __init__(self, path):
         self.path, self.gate = path, threading.Lock()
+        self.known, self.shown, self.until, self.count = known_games(), b'{}', 0, threading.Lock()
         with self.open() as c: c.executescript(SCHEMA)
 
     @contextlib.contextmanager
@@ -112,6 +142,44 @@ class Store:
         return out
 
 
+    def site(self):
+        """What the website shows, as JSON. Counted anew every ten minutes."""
+        with self.count:
+            if time.monotonic() >= self.until: self.shown, self.until = json.dumps(self.groups(), ensure_ascii=False, separators=(',', ':')).encode(), time.monotonic() + KEEP
+            return self.shown
+
+    def groups(self):
+        def told(values, step):
+            """The middle, and from five PCs on the middle half. Rounded, for with few PCs the middle is somebody's own number."""
+            q = spread(values)
+            near = lambda x: int(round(x / step) * step)
+            return q and {'n': q['n'], 'mid': near(q['p50']), **({'low': near(q['p25']), 'high': near(q['p75'])} if q['n'] >= WIDE else {})}
+        def scores(rows): return {s: t for s in SCORES if (t := told([r[s] for r in rows], 10))}
+        with self.open() as c:
+            pcs = [dict(r) for r in c.execute(f"select id, cpu, gpu, {', '.join(SCORES)} from pcs")]
+            played = c.execute('select id, game, fps, low from games').fetchall()
+        card = {}
+        by = {'gpu': collections.defaultdict(list), 'cpu': collections.defaultdict(list)}
+        for r in pcs:
+            card[r['id']] = part(r['gpu'])
+            if r['total']:
+                for kind in by:
+                    if p := part(r[kind]): by[kind][p].append(r)
+        run = [r for r in pcs if r['total']]
+        out = {'least': LEAST, 'pcs': len(run) if len(run) >= LEAST else 0, 'all': scores(run) if len(run) >= LEAST else {}}
+        for kind, groups in by.items(): out[kind] = sorted(({'name': k, 'n': len(v), 'scores': scores(v)} for k, v in groups.items() if len(v) >= LEAST), key=lambda x: x['name'])
+        games = collections.defaultdict(lambda: collections.defaultdict(list))
+        for r in played:
+            if r['game'] in self.known: games[r['game']][card.get(r['id'], '')].append(r)
+        out['games'] = []
+        for g in sorted(games, key=str.lower):
+            rows = [r for v in games[g].values() for r in v]
+            if not (fps := told([r['fps'] for r in rows], 1)): continue
+            cards = [{'name': k, 'fps': told([r['fps'] for r in v], 1), 'low1': told([r['low'] for r in v], 1)} for k, v in games[g].items() if k and len(v) >= LEAST]
+            out['games'].append({'name': g, 'fps': fps, 'cards': sorted(cards, key=lambda x: -x['fps']['mid'])})
+        return out
+
+
 class Gate:
     """So many requests from one address in a stretch of time. Addresses are only held in memory, and forgotten."""
     def __init__(self, most, seconds): self.most, self.seconds, self.seen, self.lock = most, seconds, collections.defaultdict(collections.deque), threading.Lock()
@@ -127,8 +195,25 @@ class Gate:
             return True
 
 
+TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png'}
+# The website runs its own files and nothing else, and tells nobody where a visitor came from.
+GUARDS = (('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+          ('Referrer-Policy', 'no-referrer'), ('Cross-Origin-Opener-Policy', 'same-origin'), ('Permissions-Policy', 'camera=(), microphone=(), geolocation=()'))
+
+
+def pages(folder):
+    """The website's files, read once. Links to its scripts carry their hash, so a new page never meets an old script."""
+    files = {f.name: f.read_bytes() for f in folder.iterdir() if f.suffix in TYPES} if folder.is_dir() else {}
+    if 'index.html' in files:
+        def mark(m): return f'{m[1]}?{hashlib.sha256(files[m[1]]).hexdigest()[:10]}"' if m[1] in files else m[0]
+        files['index.html'] = re.sub(r'(?<=")([\w-]+\.(?:js|css))"', mark, files['index.html'].decode()).encode()
+        files[''] = files['index.html']
+    return {'/' + n: (b, TYPES[pathlib.Path(n or 'index.html').suffix]) for n, b in files.items()}
+
+
 def handler(store, proxy):
-    writes, reads = Gate(20, 3600), Gate(120, 60)
+    writes, reads, looks = Gate(20, 3600), Gate(120, 60), Gate(240, 60)
+    site = pages(HERE / 'site')
 
     class Handler(BaseHTTPRequestHandler):
         server_version, sys_version, protocol_version, timeout = 'NotchHUD', '', 'HTTP/1.1', 15
@@ -138,13 +223,14 @@ def handler(store, proxy):
         def who(self):
             return self.headers.get('X-Forwarded-For', '').split(',')[-1].strip() if proxy and self.headers.get('X-Forwarded-For') else self.client_address[0]
 
-        def say(self, code, body=None):
-            data = json.dumps(body if body is not None else {}).encode()
+        def say(self, code, body=None): self.give(code, json.dumps(body if body is not None else {}).encode(), 'application/json', 'no-store')
+
+        def give(self, code, data, kind, keep, more=()):
             self.send_response(code)
-            for k, v in (('Content-Type', 'application/json'), ('Content-Length', str(len(data))), ('X-Content-Type-Options', 'nosniff'), ('Cache-Control', 'no-store')): self.send_header(k, v)
+            for k, v in (('Content-Type', kind), ('Content-Length', str(len(data))), ('X-Content-Type-Options', 'nosniff'), ('Cache-Control', keep), *more): self.send_header(k, v)
             if code >= 400: self.send_header('Connection', 'close'); self.close_connection = True
             self.end_headers()
-            self.wfile.write(data)
+            if self.command != 'HEAD': self.wfile.write(data)
 
         def body(self):
             try: n = int(self.headers.get('Content-Length', ''))
@@ -165,13 +251,18 @@ def handler(store, proxy):
 
         def do_GET(self):
             u = urlparse(self.path)
-            q = parse_qs(u.query, max_num_fields=80)
+            if page := site.get(u.path): return self.guard(looks, lambda: self.give(200, *page, 'no-cache' if page[1].startswith('text/html') else 'public, max-age=86400', GUARDS))
             def work():
+                try: q = parse_qs(u.query, max_num_fields=80)
+                except ValueError: raise Bad('too many fields')
                 if u.path == '/v1/hello': self.say(200, {'ok': True})
                 elif u.path == '/v1/compare': self.say(200, store.compare(name(q.get('cpu', [''])[0], 'cpu'), name(q.get('gpu', [''])[0], 'gpu')))
                 elif u.path == '/v1/games': self.say(200, store.games([name(g, 'game') for g in q.get('game', [])], name(q.get('gpu', [''])[0], 'gpu')))
+                elif u.path == '/v1/site': self.give(200, store.site(), 'application/json', 'public, max-age=300')
                 else: self.say(404, {'error': 'nothing here'})
             self.guard(reads, work)
+
+        do_HEAD = do_GET
 
         def do_POST(self):
             def work():

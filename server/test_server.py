@@ -1,5 +1,5 @@
 """python -m unittest server/test_server.py"""
-import json, os, pathlib, sys, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
+import http.client, json, os, pathlib, re, sys, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import notchhud_server as S
 
@@ -58,6 +58,58 @@ class Server(unittest.TestCase):
         t = [threading.Thread(target=self.ask, args=('/v1/results', self.pc(i))) for i in range(30)]
         [x.start() for x in t]; [x.join() for x in t]
         self.assertEqual(self.ask('/v1/compare?cpu=Ryzen+7&gpu=RX+570')[1]['all']['n'], 30)
+
+    def site(self):
+        # The server keeps its numbers for ten minutes, so each look here counts anew.
+        return S.Store(os.path.join(self.dir, 't.db')).groups()
+
+    def test_site_groups(self):
+        names = lambda i: self.pc(i, cpu='AMD Ryzen 7 9800X3D', gpu=('NVIDIA GeForce RTX 4070', 'NVIDIA GeForce RTX 4070 ')[i % 2], games=[{'game': 'Counter-Strike 2', 'fps': 200.4 + i, 'low': 90, 'limit': 'GPU'}, {'game': 'My secret game', 'fps': 50}])
+        for i in range(2): self.ask('/v1/results', names(i))
+        self.assertEqual(self.site(), {'least': 3, 'pcs': 0, 'all': {}, 'gpu': [], 'cpu': [], 'games': []}, 'nothing about two PCs, not even that they exist')
+        self.ask('/v1/results', names(2)); r = self.site()
+        self.assertEqual((r['pcs'], r['gpu'][0]['name'], r['cpu'][0]['name']), (3, 'GeForce RTX 4070', 'Ryzen 7 9800X3D'))
+        self.assertEqual(r['gpu'][0]['scores']['graphics'], {'n': 3, 'mid': 600}, 'no spread for three'); self.assertEqual(r['gpu'][0]['scores']['single']['mid'], 1000, 'rounded, not the 1001 of one PC')
+        self.assertEqual([g['name'] for g in r['games']], ['Counter-Strike 2'], 'only known games'); self.assertEqual(r['games'][0]['cards'][0]['fps'], {'n': 3, 'mid': 201})
+        for i in range(3, 5): self.ask('/v1/results', names(i))
+        self.assertEqual(self.site()['gpu'][0]['scores']['graphics'], {'n': 5, 'mid': 700, 'low': 600, 'high': 800})
+
+    def test_site_names(self):
+        for i in range(3): self.ask('/v1/results', self.pc(i, gpu='Buy at evil.com RTX', cpu='John Smith'))
+        r = self.site(); self.assertEqual((r['pcs'], r['gpu'], r['cpu']), (3, [], []), 'names that are no parts are not shown')
+        self.assertNotIn('evil', json.dumps(r))
+        for given, shown in {'AMD Ryzen 7 5800X 8-Core Processor': 'Ryzen 7 5800X', '13th Gen Intel(R) Core(TM) i7-13700K': 'Core i7-13700K', 'Intel(R) Core(TM) i5-9400F CPU @ 2.90GHz': 'Core i5-9400F', 'NVIDIA GeForce RTX 4060 Laptop GPU': 'GeForce RTX 4060 Laptop GPU', 'AMD Radeon(TM) 780M Graphics': 'Radeon 780M',
+                             'Radeon RX 570 Series': 'Radeon RX 570', 'AMD Ryzen 5 5600G with Radeon Graphics': 'Ryzen 5 5600G', 'Intel(R) Arc(TM) A770 Graphics': 'Arc A770', 'AMD A10-9700': 'AMD A10-9700', '9800X3D': '', 'my GeForce': '', 'GeForce': 'GeForce'}.items(): self.assertEqual(S.part(given), shown)
+
+    def test_site_waits(self):
+        a = self.ask('/v1/site')[1]
+        for i in range(3): self.ask('/v1/results', self.pc(i))
+        self.assertEqual(self.ask('/v1/site')[1], a, 'a PC cannot be watched arriving')
+
+    def raw(self, path, method='GET'):
+        c = http.client.HTTPConnection('127.0.0.1', self.s.server_port, timeout=10); c.request(method, path); r = c.getresponse(); body = r.read(); c.close(); return r, body
+
+    def test_pages(self):
+        r, page = self.raw('/'); self.assertEqual((r.status, r.headers['Content-Type']), (200, 'text/html; charset=utf-8')); self.assertIn("default-src 'none'", r.headers['Content-Security-Policy']); self.assertIsNone(r.headers['Set-Cookie'])
+        links = re.findall(rb'"([\w-]+\.(?:js|css|png)[?\w]*)"', page); self.assertEqual(len(set(links)), 4)
+        for l in links: self.assertEqual(self.raw('/' + l.decode())[0].status, 200, l)
+        r, body = self.raw('/', 'HEAD'); self.assertEqual((r.status, body), (200, b'')); self.assertGreater(int(r.headers['Content-Length']), 1000)
+        for bad in ('/../notchhud_server.py', '/notchhud_server.py', '/games.txt', '/%2e%2e/t.db', '/site/', '/index.html/', '/v1/site/'): self.assertEqual(self.raw(bad)[0].status, 404, bad)
+        self.assertEqual(self.raw('/v1/games?' + 'game=x&' * 200)[0].status, 400)
+        self.assertNotRegex(page.decode() + (S.HERE / 'site/app.js').read_text('utf-8') + (S.HERE / 'site/style.css').read_text('utf-8'), r'localStorage|sessionStorage|document\.cookie|innerHTML|@import|url\(', 'what the page says about itself')
+
+    def test_words(self):
+        """Every language has every text with the same places for numbers, and index.html says the same as the English."""
+        import html
+        text = (S.HERE / 'site/words.js').read_text('utf-8')
+        langs = {m[1]: {k: json.loads('"' + v[1:-1].replace("\\'", "'").replace('"', '\\"') + '"') for k, v in re.findall(r"""(\w+): ('(?:[^'\\]|\\.)*'|"[^"]*")""", m[2])} for m in re.finditer(r'^(\w\w): \{\n(.*?)^\},', text, re.S | re.M)}
+        self.assertEqual(list(langs), ['en', 'tr', 'de', 'es'])
+        for code, words in langs.items():
+            self.assertEqual(set(words), set(langs['en']), code)
+            for k, v in words.items(): self.assertEqual(sorted(re.findall(r'\{\d\}', v)), sorted(re.findall(r'\{\d\}', langs['en'][k])), f'{code} {k}')
+        page = (S.HERE / 'site/index.html').read_text('utf-8')
+        marked = re.findall(r'data-t="(\w+)"[^>]*>([^<]*)<', page); self.assertGreater(len(marked), 30)
+        for k, v in marked: self.assertEqual(html.unescape(v), langs['en'][k], k)
 
 
 if __name__ == '__main__': unittest.main()
