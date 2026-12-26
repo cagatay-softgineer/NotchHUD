@@ -279,7 +279,11 @@ sealed class WinEvents : IDisposable
             Because(Explain.Crash(app.Length > 0 ? app : "The program", Prop(e, 6), Prop(e, 3)));
             help = "win-crash";
             if (string.Equals(Prop(e, 10), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
+            {
+                // The log goes back days: a crash of the version before this one says nothing about this one.
+                if (!ThisVersion(Prop(e, 1))) return null;
                 (help, why, fix, advice) = ("own-crash", "", null, "a mistake in NotchHUD, not in your PC");
+            }
             sev = 1;
         }
         else if (Is("Application Hang") && id == 1002)
@@ -313,6 +317,9 @@ sealed class WinEvents : IDisposable
         if (!m.Success) return ("", null);
         return (m.Value, DateTime.TryParseExact(m.Groups[1].Value, "yyyyMMdd-HHmm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var t) ? t : null);
     }
+
+    /// <summary>Whether a crash report's file version, such as 3.0.1.0, is the version that runs now. Unknown counts as yes.</summary>
+    internal static bool ThisVersion(string file) => !Version.TryParse(file, out var v) || (v.Major, v.Minor, Math.Max(v.Build, 0)) == (Updater.Current.Major, Updater.Current.Minor, Updater.Current.Build);
 
     static string Prop(EventRecord e, int i)
     {

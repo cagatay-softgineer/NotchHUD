@@ -75,13 +75,33 @@ sealed class BenchForm : Form
         middle.BringToFront();
 
         Fill(sample?.results ?? Bench.All());
-        string url = Community.Url(config);
-        bool open = url.Length > 0 || _sample;
-        _share.Enabled = _what.Enabled = _games.Enabled = open;
-        _forget.Enabled = open && config.ShareId.Length > 0;
-        if (!open) _status.Text = "Compare with friends below. Comparing with everyone starts once the NotchHUD server is open.";
+        bool open = Community.Url(config).Length > 0 || _sample;
+        Open(open);
+        if (!open)
+        {
+            _status.Text = NotOpen;
+            // The address comes with the game list, which arrives half a minute after the start: maybe while this window is open.
+            _wait = new System.Windows.Forms.Timer { Interval = 1000, Enabled = true };
+            _wait.Tick += async (_, _) =>
+            {
+                if (Community.Url(_config).Length == 0) return;
+                _wait.Stop();
+                if (_status.Text == L.T(NotOpen) || _status.Text == NotOpen) _status.Text = "";
+                Open(true);
+                await Ask();
+            };
+        }
         else if (!_sample) Load += async (_, _) => await Ask();
-        FormClosed += (_, _) => _stop?.Cancel();
+        FormClosed += (_, _) => { _stop?.Cancel(); _wait?.Dispose(); };
+    }
+
+    const string NotOpen = "Compare with friends below. Comparing with everyone starts once the NotchHUD server is open.";
+    readonly System.Windows.Forms.Timer? _wait;
+
+    void Open(bool open)
+    {
+        _share.Enabled = _what.Enabled = _games.Enabled = open;
+        _forget.Enabled = open && _config.ShareId.Length > 0;
     }
 
     static ListView List(params (string name, int width)[] columns)

@@ -69,15 +69,21 @@ static class Community
     /// <summary>As text of a known length: the server takes nothing it cannot see the end of.</summary>
     static StringContent Body(JsonObject o) => new(o.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
 
+    const string Unreachable = "The server cannot be reached. Check your internet connection, or try again later";
+
+    /// <summary>What an answer means. From 500 up it is the server, or what stands in front of it, that has the trouble.</summary>
+    internal static string Answer(int code) => code is >= 200 and < 300 ? "" : code == 429 ? "The server has heard enough from this PC for now. Try again in an hour"
+        : code >= 500 ? "The server has a problem at the moment. Try again later" : $"The server did not take it (code {code})";
+
     /// <summary>"" when it worked, else why not.</summary>
     public static async Task<string> Send(string url, JsonObject message)
     {
         try
         {
             using var r = await Http.PostAsync(url + "/v1/results", Body(message));
-            return r.IsSuccessStatusCode ? "" : (int)r.StatusCode == 429 ? "The server has heard enough from this PC for now. Try again in an hour" : $"The server did not take it (code {(int)r.StatusCode})";
+            return Answer((int)r.StatusCode);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return "The server cannot be reached: " + Explain.Download(ex).Short; }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return Unreachable; }
     }
 
     public static async Task<string> Forget(string url, string id)
@@ -86,9 +92,9 @@ static class Community
         {
             using var q = new HttpRequestMessage(HttpMethod.Delete, url + "/v1/results") { Content = Body(new JsonObject { ["id"] = id }) };
             using var r = await Http.SendAsync(q);
-            return r.IsSuccessStatusCode ? "" : $"The server did not take it (code {(int)r.StatusCode})";
+            return Answer((int)r.StatusCode);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return "The server cannot be reached: " + Explain.Download(ex).Short; }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return Unreachable; }
     }
 
     public static async Task<Others> Ask(string url, string cpu, string gpu, IEnumerable<string> games)

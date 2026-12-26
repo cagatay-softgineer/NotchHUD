@@ -22,7 +22,7 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <DebugType>none</DebugType>
-    <Version>3.0.0</Version>
+    <Version>3.0.1</Version>
     <!-- Pinned on purpose: sensor names and units change between versions. Try another with -p:SensorLib=0.9.7-pre809 -->
     <SensorLib Condition="'$(SensorLib)' == ''">0.9.6</SensorLib>
   </PropertyGroup>
