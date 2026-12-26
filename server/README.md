@@ -22,6 +22,27 @@ notchhud.example.com {
 }
 ```
 
+Behind Cloudflare's proxy every visitor seems to come from Cloudflare, and all would share one limit. Tell Caddy whom to believe, and let the firewall accept ports 80 and 443 only from [Cloudflare's addresses](https://www.cloudflare.com/ips/):
+
+```
+{
+    servers {
+        trusted_proxies static 173.245.48.0/20 …
+        client_ip_headers CF-Connecting-IP
+    }
+    log {
+        exclude http.log.error
+    }
+}
+notchhud.example.com {
+    reverse_proxy 127.0.0.1:8787 {
+        header_up X-Forwarded-For {client_ip}
+    }
+}
+```
+
+The `log` part keeps addresses out of Caddy's log when a request fails.
+
 Without Docker: `python notchhud_server.py --host 127.0.0.1 --port 8787 --data notchhud.db`. Set `BEHIND_PROXY=1` only when a web server is in front, otherwise anyone could pretend to be another address.
 
 Then put the address into `COMMUNITY` in `tools/make-games.py`, run it, and push `games.json`: every NotchHUD learns it within a day. To try it first, set `CommunityUrl` in your own `config.json`. The app only talks to `https` addresses, and to this PC.
