@@ -90,7 +90,7 @@ class Server(unittest.TestCase):
         c = http.client.HTTPConnection('127.0.0.1', self.s.server_port, timeout=10); c.request(method, path); r = c.getresponse(); body = r.read(); c.close(); return r, body
 
     def test_pages(self):
-        r, page = self.raw('/'); self.assertEqual((r.status, r.headers['Content-Type']), (200, 'text/html; charset=utf-8')); self.assertIn("default-src 'none'", r.headers['Content-Security-Policy']); self.assertIsNone(r.headers['Set-Cookie'])
+        r, page = self.raw('/'); self.assertEqual((r.status, r.headers['Content-Type']), (200, 'text/html; charset=utf-8')); self.assertIn("default-src 'none'", r.headers['Content-Security-Policy']); self.assertIsNone(r.headers['Set-Cookie']); self.assertIn('no-transform', r.headers['Cache-Control'])
         links = re.findall(rb'"([\w-]+\.(?:js|css|png)[?\w]*)"', page); self.assertEqual(len(set(links)), 4)
         for l in links: self.assertEqual(self.raw('/' + l.decode())[0].status, 200, l)
         r, body = self.raw('/', 'HEAD'); self.assertEqual((r.status, body), (200, b'')); self.assertGreater(int(r.headers['Content-Length']), 1000)

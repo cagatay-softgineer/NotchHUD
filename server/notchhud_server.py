@@ -196,7 +196,8 @@ class Gate:
 
 
 TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png'}
-# The website runs its own files and nothing else, and tells nobody where a visitor came from.
+# The website runs its own files and nothing else, and tells nobody where a visitor came from. "no-transform" below
+# keeps Cloudflare from adding its visitor statistics to the page.
 GUARDS = (('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
           ('Referrer-Policy', 'no-referrer'), ('Cross-Origin-Opener-Policy', 'same-origin'), ('Permissions-Policy', 'camera=(), microphone=(), geolocation=()'))
 
@@ -251,7 +252,7 @@ def handler(store, proxy):
 
         def do_GET(self):
             u = urlparse(self.path)
-            if page := site.get(u.path): return self.guard(looks, lambda: self.give(200, *page, 'no-cache' if page[1].startswith('text/html') else 'public, max-age=86400', GUARDS))
+            if page := site.get(u.path): return self.guard(looks, lambda: self.give(200, *page, 'no-cache, no-transform' if page[1].startswith('text/html') else 'public, max-age=86400', GUARDS))
             def work():
                 try: q = parse_qs(u.query, max_num_fields=80)
                 except ValueError: raise Bad('too many fields')
