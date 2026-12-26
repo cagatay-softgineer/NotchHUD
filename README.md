@@ -107,6 +107,13 @@ Hours for each day, the games you played most with their FPS, the smoothest and 
 - **In the browser, too:** [notchhud.dreamywizards.com](https://notchhud.dreamywizards.com) compares two copied results side by side and lists all PCs whose owners agreed, graphics cards, processors and games. No account, no cookies, and a pasted result stays in your browser.
 - The server runs at `https://notchhud.dreamywizards.com` and its code is in [server/](server/README.md). It writes no internet address to its database or a log. Requests reach it through Cloudflare, which sees your address, as it does for every website behind it.
 
+### Help improve NotchHUD, if you like
+NotchHUD asks once, in a quiet moment, whether it may send measurements to its developer. **Nothing is sent before you say yes**, and closing the question means no.
+- **Sent, once a day at most:** your parts with their temperature limits and the sensors that give nothing, memory, graphics driver, versions of Windows and NotchHUD, benchmark scores, how often forecasts came true, and for games in NotchHUD's list a summary: sessions, hours, FPS, stutters and what they went together with, load, temperatures, clock, video memory, throttling, shortage of memory, resolution, how high the settings are and what the limit was. A new report replaces the last one.
+- **Never sent:** your name, files, other programs, games NotchHUD does not know, or when you played.
+- **What it is for:** parts and limits the lists lack, sensors that do not work on some hardware, better advice on settings, and fewer false warnings. It is not shown on the website.
+- *Settings → Advanced* has the switch, *What is sent?* with every letter of it, and *Delete what was sent*. Reports are kept under a random number of their own, apart from results you shared, and are deleted two years after the last one.
+
 ### Languages
 English, Turkish, German and Spanish, for the whole app including spoken alerts (when Windows has a voice for the language). It follows the language of Windows; choose another under *Settings → Appearance*. A language is one file in [lang/](lang): `dotnet run --project tools/texts` lists what a file lacks.
 
@@ -321,7 +328,7 @@ Double-click the tray icon to open **Settings**. Every change applies at once. I
 | **Game mode** | Power plan, refresh rate, sound output and Cockpit theme while a game runs |
 | **Behaviour** | Pre-flight scan, session summary, auto-optimizer, always-on, Minecraft fullscreen fix, recording for the replay, animations, theme motion |
 | **Alerts** | Which alerts to show, voice, how long alerts stay, and the temperature and ping levels where readings turn amber and red |
-| **Advanced** | Theme motion frame rate, update checks, start with Windows, hotkeys, data folder, reset layout |
+| **Advanced** | Theme motion frame rate, update checks, start with Windows, hotkeys, helping to improve NotchHUD, data folder, reset layout |
 
 ### Layout
 
@@ -446,6 +453,7 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 | `Guide.cs` | Why each problem happens and how to fix it. After a change, run `NotchHUD.exe --guide docs/TROUBLESHOOTING.md` |
 | `Explain.cs` | What crash codes, blue screens, driver reports, file and download errors mean |
 | `Problems.cs`, `ProblemsForm.cs` | The list of what went wrong, and its window |
+| `Improve.cs`, `tools/insights.py` | Reports that help improve NotchHUD: the question, what is sent, and what to learn from it |
 | `Live.cs` | Network probe, per-process GPU usage, the *What is happening now* window |
 | `Smart.cs` | Advisor, insights, session records and reports |
 | `Learner.cs`, `LearnedForm.cs` | Learns from the history: normal ranges, forecast scores, lasting changes; and the window that shows it |
@@ -472,7 +480,7 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 
 ## Data and privacy
 
-Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `changes.json`, `hardware.json`, `games.json`, `gamepaths.json`, `applied.json` with copies of changed game settings in `backups`, the last 20 session recordings in `replays`, `bench.json`, `friends.json`, `gamemode.json` while a game mode is on, `told.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). A file that could not be read is put aside as `.unread-…` or `.damaged`, never written over. The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, an empty connection to 1.1.1.1 on port 443 when no ping is answered, and the update check, which reads this repository's latest release, `hardware.json` and `games.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent unless you press *Share my results*, which shows you all of it first. What you switch on yourself adds: the phone view answers devices in your own network, TeamSpeak, Discord and OBS are spoken to on this PC, Discord's login goes to discord.com, and a Twitch chat comes from twitch.tv. Their passwords and keys are encrypted for your Windows account.
+Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `changes.json`, `hardware.json`, `games.json`, `gamepaths.json`, `applied.json` with copies of changed game settings in `backups`, the last 20 session recordings in `replays`, `bench.json`, `friends.json`, `gamemode.json` while a game mode is on, `told.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). A file that could not be read is put aside as `.unread-…` or `.damaged`, never written over. The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, an empty connection to 1.1.1.1 on port 443 when no ping is answered, and the update check, which reads this repository's latest release, `hardware.json` and `games.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent unless you press *Share my results*, or say yes to the question whether you want to help improve NotchHUD; both can show you all of it first. What you switch on yourself adds: the phone view answers devices in your own network, TeamSpeak, Discord and OBS are spoken to on this PC, Discord's login goes to discord.com, and a Twitch chat comes from twitch.tv. Their passwords and keys are encrypted for your Windows account.
 
 To know your games, NotchHUD reads the lists of installed games of the launchers and the graphics settings files of games it knows. It keeps the settings a session was played with in `history.json`.
 

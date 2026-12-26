@@ -40,6 +40,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         public Hist? LastHist;
         public SessionRecord? Previous;
         public Baseline? Usual;
+        public Size Picture;          // the game's window, without its frame
         public Dictionary<string, int[]>? Forecasts; // the advisor's score sheet for this session
         public string Version = "";   // of the game's exe
         public volatile List<Check>? Checks;   // pre-flight results, filled in from a worker thread
@@ -713,7 +714,11 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (!_taskChecked && _tick >= 80) { _taskChecked = true; ThreadPool.QueueUserWorkItem(_ => Autostart.Check()); }
         if (_config.CheckUpdates && _tick >= 120) _updater.RefreshHardwareList();
         if (_updater.TakeHardwareList()) _sensors.HardwareListChanged();
-        if (_tick % 240 == 0 && _session is { Casual: false } playing) ReadGame(playing);
+        if (_tick % 240 == 0 && _session is { Casual: false } playing)
+        {
+            ReadGame(playing);
+            if (_inGame && GetForegroundPid() == playing.Pid && GetClientRect(GetForegroundWindow(), out RECT p) && p.Right >= 320 && p.Bottom >= 200) playing.Picture = new Size(p.Right, p.Bottom);
+        }
 
         // Recognised parts: remember them, and say so when one is new.
         if (!_hardwareChecked && _tick > 40 && _sensors.Cpu is { } cpu && _alert == null)
@@ -737,6 +742,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
 
         TellWeek();
+        HelpImprove(now);
         if (_modeText.Length > 0 && _alert == null && !_panel) { ShowAlert(new Alert("mode", "Game mode", _modeText, Theme.Accent(_config.Accent)), 3500); _modeText = ""; }
 
         // A change noted earlier now has a verdict. It waits for a quiet moment, not the middle of a game.
@@ -1104,6 +1110,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         r.Busy = new Dictionary<string, int>(acc.Busy);
         r.LowMemorySeconds = acc.LowMemorySeconds;
         r.Settings = s.Settings;
+        (r.Width, r.Height) = (s.Picture.Width, s.Picture.Height);
         r.Build = s.Found?.Build ?? "";
         if (kind == "session")
         {
@@ -3515,6 +3522,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW")] static extern IntPtr GetClassLongPtr(IntPtr hWnd, int index);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
 }

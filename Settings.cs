@@ -25,6 +25,7 @@ interface ISettingsHost
     void ShowProblems(string id = "");
     void ToggleCockpit();
     void OpenGames();
+    System.Text.Json.Nodes.JsonObject ImproveMessage(string id);
     void ArrangeCockpit();
     string LinkState(string which);
     string PhoneAddress { get; }
@@ -661,9 +662,9 @@ sealed class SettingsForm : Form
         }
         foreach (var command in Hotkeys.Commands)
         {
-            _content.Controls.Add(new Label { Text = command.Name, Left = 28, Top = _y + 4, Width = 170 });
-            var box = new HotkeyBox(Hotkeys.For(C, command.Id)) { Left = 210, Top = _y, Width = 180 };
-            var warning = new Label { Left = 400, Top = _y + 4, Width = 170, ForeColor = Theme.Get("Ice").Warn, Font = new Font("Segoe UI", 8.5f) };
+            _content.Controls.Add(new Label { Text = command.Name, Left = 28, Top = _y + 4, Width = 226 });
+            var box = new HotkeyBox(Hotkeys.For(C, command.Id)) { Left = 256, Top = _y, Width = 150 };
+            var warning = new Label { Left = 414, Top = _y + 4, Width = 160, ForeColor = Theme.Get("Ice").Warn, Font = new Font("Segoe UI", 8.5f) };
             warnings[command.Id] = warning;
             box.Enter += (_, _) => _host.PauseHotkeys();
             box.Leave += (_, _) => { _host.ApplyHotkeys(); if (!IsDisposed) ShowTaken(); };
@@ -691,20 +692,36 @@ sealed class SettingsForm : Form
         });
         _y += 48;
 
+        Header("HELP IMPROVE NOTCHHUD");
+        Note("Sends measurements of your parts and of games in NotchHUD's list to its developer, once a day at most: no name, no files, no times. A new report replaces the last one.");
+        // Asked here means asked: the question does not come up any more.
+        Check("Send anonymous measurements", C.Improve, v => (C.Improve, C.ImproveAsked) = (v, true));
+        Btn("What is sent?", 28, _y, 160, () => Community.Show(this, _host.ImproveMessage(C.ImproveId)));
+        Btn("Delete what was sent", 196, _y, 210, async () =>
+        {
+            if (MessageBox.Show(this, "Switch this off and delete everything this PC has sent for improving NotchHUD?", "Delete what was sent", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            string trouble = await Improve.Delete(C);
+            if (IsDisposed) return;
+            MessageBox.Show(this, trouble.Length > 0 ? trouble : "Everything this PC sent is deleted", "Delete what was sent");
+            if (!IsDisposed && _page == "Advanced") ShowPage("Advanced");
+        });
+        _y += 40;
+        if (C.ImproveSent != default) Note($"Last sent: {C.ImproveSent:yyyy-MM-dd}");
+
         Header("DATA");
         Btn("Open data folder", 28, _y, 160, () =>
         {
             try { Process.Start(new ProcessStartInfo("explorer.exe", Log.Folder) { UseShellExecute = true }); } catch { }
         });
-        Btn("Problems and fixes…", 416, _y, 150, () => _host.ShowProblems());
-        Btn("Reset this profile's layout", 196, _y, 210, () =>
+        Btn("Problems and fixes…", 28, _y + 40, 210, () => _host.ShowProblems());
+        Btn("Reset this profile's layout", 196, _y, 290, () =>
         {
             if (MessageBox.Show(this, $"Put every layout of \"{_host.ProfileInUse}\" back to the default?", "Reset layout",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             C.Layout = new LayoutSet();
             Changed();
         });
-        _y += 44;
+        _y += 84;
     }
 
     // ------------------------------------------------------------- profiles io

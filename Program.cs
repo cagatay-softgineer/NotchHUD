@@ -261,6 +261,13 @@ sealed class Config
     public bool ShareList { get; set; } = true;      // whether the website may show this PC in its list, sent with the results
     public string ShareId { get; set; } = "";        // random number the results are kept under; needed to delete them
 
+    // Reports for the developer: only after a yes to the question, which is asked once
+    public bool Improve { get; set; }
+    public bool ImproveAsked { get; set; }
+    public string ImproveId { get; set; } = "";      // random number the reports are kept under, not the one of shared results
+    public DateTime ImproveSent { get; set; }
+    public string ImproveMark { get; set; } = "";    // what the last one said, so that the same is not sent again
+
     // Automatic game mode, the weekly report and the language
     public bool GameModeOn { get; set; }
     public ModeSet Mode { get; set; } = new();       // for every game
@@ -298,7 +305,7 @@ sealed class Config
         Mode ??= new();
         GameModes ??= new();
         CockpitPlans ??= new();
-        (CommunityUrl, ShareId) = (CommunityUrl ?? "", ShareId ?? "");
+        (CommunityUrl, ShareId, ImproveId, ImproveMark) = (CommunityUrl ?? "", ShareId ?? "", ImproveId ?? "", ImproveMark ?? "");
         (TeamSpeakKey, DiscordId, DiscordSecret, DiscordToken, ObsPassword, Twitch, PhoneKey) = (TeamSpeakKey ?? "", DiscordId ?? "", DiscordSecret ?? "", DiscordToken ?? "", ObsPassword ?? "", Twitch ?? "", PhoneKey ?? "");
         if (ObsPort is < 1 or > 65535) ObsPort = 4455;
         if (PhonePort is < 1024 or > 65535) PhonePort = 8787;

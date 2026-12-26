@@ -96,6 +96,51 @@ class Server(unittest.TestCase):
         for given, shown in {'AMD Ryzen 7 5800X 8-Core Processor': 'Ryzen 7 5800X', '13th Gen Intel(R) Core(TM) i7-13700K': 'Core i7-13700K', 'Intel(R) Core(TM) i5-9400F CPU @ 2.90GHz': 'Core i5-9400F', 'NVIDIA GeForce RTX 4060 Laptop GPU': 'GeForce RTX 4060 Laptop GPU', 'AMD Radeon(TM) 780M Graphics': 'Radeon 780M',
                              'Radeon RX 570 Series': 'Radeon RX 570', 'AMD Ryzen 5 5600G with Radeon Graphics': 'Ryzen 5 5600G', 'Intel(R) Arc(TM) A770 Graphics': 'Arc A770', 'AMD A10-9700': 'AMD A10-9700', '9800X3D': '', 'my GeForce': '', 'GeForce': 'GeForce'}.items(): self.assertEqual(S.part(given), shown)
 
+    def rep(self, i, **more):
+        return {'id': f'{i:030d}', 'app': '3.1.0', 'windows': 26100, 'cpu': 'AMD Ryzen 7 9800X3D', 'gpu': 'Radeon RX 570 Series', 'ram': 32, 'vram': 4, 'driver': '31.0.21925.1001', 'cpulimit': 95, 'gpulimit': 0, 'missing': ['gpu power'], 'bench': {'single': 1000, 'graphics': 900 + i * 100, 'total': 950},
+                'games': [{'game': 'Counter-Strike 2', 'w': 1920, 'h': 1080, 'quality': 80, 'sessions': 4, 'hours': 6, 'fps': 100 + i * 10, 'low': 60, 'low01': 30, 'stutters': 1.5, 'limit': 'GPU', 'cause': 'full video memory', 'heat': '', 'load': 97, 'cputemp': 70 + i, 'gputemp': 72, 'clock': 5200, 'vram': 3.8, 'throttle': 0, 'lowmem': 0},
+                          {'game': 'My secret game', 'fps': 50}], 'alerts': {'vramsoon': [5, 1]}, **more}
+
+    def seen(self): return S.Store(os.path.join(self.dir, 't.db')).insights()
+
+    def test_reports(self):
+        for i in range(3): self.assertEqual(self.ask('/v1/reports', self.rep(i))[0], 200)
+        self.ask('/v1/reports', self.rep(2)); r = self.seen()
+        self.assertEqual((r['pcs'], r['windows'], r['cpu'][0]['name'], r['cpu'][0]['limits'], r['cpu'][0]['hot'], r['cpu'][0]['missing']), (3, {26100: 3}, 'Ryzen 7 9800X3D', {95: 3}, {'n': 3, 'mid': 71, 'most': 72}, {}))
+        self.assertEqual((r['gpu'][0]['name'], r['gpu'][0]['scores'], r['gpu'][0]['missing'], r['gpu'][0]['limits']), ('Radeon RX 570', {'graphics': 1000}, {'gpu power': 3}, {}))
+        self.assertEqual([g['name'] for g in r['games']], ['Counter-Strike 2'], 'a game that is not on the list is not kept'); self.assertEqual(r['games'][0]['setups'], [{'gpu': 'Radeon RX 570', 'w': 1920, 'h': 1080, 'quality': 'high', 'n': 3, 'fps': 110, 'low': 60, 'load': 97, 'vram': 3.8}])
+        self.assertEqual(r['alerts'], {'vramsoon': {'pcs': 3, 'made': 15, 'came': 3}})
+        self.assertNotIn(b'secret', pathlib.Path(self.dir, 't.db').read_bytes()); self.assertNotIn(f'{2:030d}'.encode(), pathlib.Path(self.dir, 't.db').read_bytes())
+        self.assertEqual((self.site()['pcs'], self.site()['games'], self.ask('/v1/compare?cpu=a&gpu=b')[1]), (0, [], {'cards': []}), 'nothing of it is public')
+        for path in ('/v1/reports', '/v1/insights'): self.assertEqual(self.ask(path)[0], 404, 'and cannot be asked for')
+        self.assertEqual(self.ask('/v1/results', {'id': f'{2:030d}'}, 'DELETE')[1], {'deleted': 0}, 'shared results are something else'); self.assertEqual(self.ask('/v1/reports', {'id': f'{2:030d}'}, 'DELETE')[1], {'deleted': 1})
+        r = self.seen(); self.assertEqual((r['pcs'], r['games'][0]['n'], r['alerts']['vramsoon']['made']), (2, 2, 10), 'all of it went')
+
+    def test_reports_refused(self):
+        g = self.rep(1)['games'][0]
+        for bad in ([], {}, self.rep(1, id='short'), self.rep(1, driver='C:/Users/me'), self.rep(1, missing=['my name']), self.rep(1, missing='cpu clock'), self.rep(1, windows='11'), self.rep(1, cpu=''), self.rep(1, bench={'total': -1}), self.rep(1, vram=float('nan')), self.rep(1, games=[g] * 61), self.rep(1, games=['x']),
+                    self.rep(1, games=[{**g, 'cause': 'chrome being busy'}]), self.rep(1, games=[{**g, 'heat': 'x'}]), self.rep(1, games=[{**g, 'limit': 'x'}]), self.rep(1, games=[{**g, 'quality': 101}]), self.rep(1, games=[{'game': 'Counter-Strike 2'}]), self.rep(1, games=[{**g, 'limit': []}]),
+                    self.rep(1, alerts={'chrome.exe': [1, 1]}), self.rep(1, alerts={'heatsoon': [1]}), self.rep(1, alerts={'heatsoon': [True, 1]}), self.rep(1, alerts=[1])):
+            self.assertEqual(self.ask('/v1/reports', bad)[0], 400, bad)
+        self.assertEqual(self.seen()['pcs'], 0)
+        self.assertEqual(self.ask('/v1/reports', self.rep(1, bench=None, games=None, alerts=None, missing=None))[0], 200, 'parts alone are welcome'); self.assertEqual(self.seen()['games'], [])
+
+    def test_reports_age(self):
+        """A report nobody renewed goes after two years, with its games."""
+        import sqlite3, time
+        for i in range(3): self.ask('/v1/reports', self.rep(i))
+        y, m = time.gmtime()[:2]; c = sqlite3.connect(os.path.join(self.dir, 't.db')); ids = [r[0] for r in c.execute('select id from reports order by id')]
+        for k, back in ((ids[0], 24), (ids[1], 25)): q = divmod(y * 12 + m - 1 - back, 12); c.execute('update reports set month=? where id=?', (f'{q[0]:04d}-{q[1] + 1:02d}', k))
+        c.commit(); c.close(); self.ask('/v1/reports', self.rep(7)); r = self.seen(); self.assertEqual((r['pcs'], r['games'][0]['n']), (3, 3), 'the one of 25 months ago is gone')
+
+    def test_insights_tool(self):
+        """tools/insights.py understands what the server says."""
+        import subprocess
+        for i in range(3): self.ask('/v1/reports', self.rep(i, cpu='AMD Ryzen 10 77X', alerts={'heatsoon': [20, 2]}, bench={'total': 900, 'graphics': 3000}))
+        here = pathlib.Path(__file__).resolve().parent; run = lambda *a: subprocess.run([sys.executable, *map(str, a)], capture_output=True, text=True, encoding='utf-8', check=True).stdout
+        p = pathlib.Path(self.dir, 'i.json'); p.write_text(run(here / 'notchhud_server.py', '--insights', '--data', os.path.join(self.dir, 't.db')), 'utf-8'); text = run(here.parent / 'tools/insights.py', p)
+        for want in ('Reports from 3 PCs. Versions: 3.1.0 (3)', 'AMD Ryzen 10 77X: 3 PCs, reports a limit of 95°', 'Radeon RX 570: no gpu power on 3 of 3 PCs', 'Radeon RX 570: games.json says 85, the benchmark about 255 (3 PCs)', 'heatsoon: came true 6 of 60 times (3 PCs)', 'Radeon RX 570, 1920×1080, high settings: 110 FPS, 1% low 60 (3 PCs)'): self.assertIn(want, text)
+
     def test_site_waits(self):
         a = self.ask('/v1/site')[1]
         for i in range(3): self.ask('/v1/results', self.pc(i))

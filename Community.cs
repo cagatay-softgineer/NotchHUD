@@ -40,13 +40,13 @@ static class Community
     }
 
     static readonly System.Text.RegularExpressions.Regex Odd = new(@"[^\w .,:;'&!?()+\-/@™®·°\[\]]");
-    static string Name(string s) { s = System.Text.RegularExpressions.Regex.Replace(Odd.Replace(s, " "), @"\s+", " ").Trim(); return s.Length > 80 ? s[..80].Trim() : s; }
+    internal static string Name(string s) { s = System.Text.RegularExpressions.Regex.Replace(Odd.Replace(s, " "), @"\s+", " ").Trim(); return s.Length > 80 ? s[..80].Trim() : s; }
 
     /// <summary>Exactly what is sent.</summary>
     public static JsonObject Message(string id, BenchResult? bench, List<SessionRecord>? history, string cpu, string gpu, float ramGB, bool list)
     {
         var m = new JsonObject { ["id"] = id, ["app"] = Updater.CurrentText, ["cpu"] = Name(cpu), ["gpu"] = Name(gpu), ["ram"] = (int)Math.Round(ramGB), ["list"] = list };
-        if (bench != null) m["bench"] = new JsonObject { ["single"] = bench.Single, ["multi"] = bench.Multi, ["memory"] = bench.Memory, ["graphics"] = bench.Graphics, ["drive"] = bench.Drive, ["total"] = bench.Total };
+        if (bench != null) m["bench"] = Scores(bench);
         var games = new JsonArray();
         foreach (var g in (history ?? new()).Where(r => r.Kind == "session" && r.Seconds >= 300 && r.Avg >= 1 && r.Avg <= 2000 && History.SameParts(r, cpu, gpu)).GroupBy(r => r.Exe.ToLowerInvariant()))
         {
@@ -66,31 +66,42 @@ static class Community
         return m;
     }
 
+    internal static JsonObject Scores(BenchResult b) => new() { ["single"] = b.Single, ["multi"] = b.Multi, ["memory"] = b.Memory, ["graphics"] = b.Graphics, ["drive"] = b.Drive, ["total"] = b.Total };
+
+    /// <summary>A window with every letter of a message.</summary>
+    public static void Show(IWin32Window owner, JsonObject message)
+    {
+        using var f = new Form();
+        Dark.Apply(f, "This is all that is sent", new Size(640, 560));
+        f.Controls.Add(new System.Windows.Forms.TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Dark.Back, ForeColor = Dark.Text, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 10f), Text = message.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Replace("\n", "\r\n").Replace("\r\r", "\r") });
+        f.ShowDialog(owner);
+    }
+
     /// <summary>As text of a known length: the server takes nothing it cannot see the end of.</summary>
     static StringContent Body(JsonObject o) => new(o.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
 
-    const string Unreachable = "The server cannot be reached. Check your internet connection, or try again later";
+    internal const string Unreachable = "The server cannot be reached. Check your internet connection, or try again later";
 
     /// <summary>What an answer means. From 500 up it is the server, or what stands in front of it, that has the trouble.</summary>
     internal static string Answer(int code) => code is >= 200 and < 300 ? "" : code == 429 ? "The server has heard enough from this PC for now. Try again in an hour"
         : code >= 500 ? "The server has a problem at the moment. Try again later" : $"The server did not take it (code {code})";
 
     /// <summary>"" when it worked, else why not.</summary>
-    public static async Task<string> Send(string url, JsonObject message)
+    public static async Task<string> Send(string url, JsonObject message, string path = "/v1/results")
     {
         try
         {
-            using var r = await Http.PostAsync(url + "/v1/results", Body(message));
+            using var r = await Http.PostAsync(url + path, Body(message));
             return Answer((int)r.StatusCode);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return Unreachable; }
     }
 
-    public static async Task<string> Forget(string url, string id)
+    public static async Task<string> Forget(string url, string id, string path = "/v1/results")
     {
         try
         {
-            using var q = new HttpRequestMessage(HttpMethod.Delete, url + "/v1/results") { Content = Body(new JsonObject { ["id"] = id }) };
+            using var q = new HttpRequestMessage(HttpMethod.Delete, url + path) { Content = Body(new JsonObject { ["id"] = id }) };
             using var r = await Http.SendAsync(q);
             return Answer((int)r.StatusCode);
         }

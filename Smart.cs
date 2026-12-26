@@ -69,6 +69,10 @@ public sealed class SessionRecord
 
     // From 3.0 on.
     public string Build { get; set; } = "";       // Steam's number for the version, or the mods of a Minecraft pack
+
+    // From 3.1 on: size of the game's picture in pixels, 0 when unknown.
+    public int Width { get; set; }
+    public int Height { get; set; }
 }
 
 /// <summary>What is normal for one game on this PC, learned from earlier sessions.</summary>

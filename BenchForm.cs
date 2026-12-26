@@ -241,13 +241,7 @@ sealed class BenchForm : Form
         return Community.Message(id, Last, _games.Checked ? History.Snapshot() : null, _cpu, _gpu, _ram, _list.Checked);
     }
 
-    void What()
-    {
-        using var f = new Form();
-        Dark.Apply(f, "This is all that is sent", new Size(640, 560));
-        f.Controls.Add(new System.Windows.Forms.TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Dark.Back, ForeColor = Dark.Text, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 10f), Text = Message(false).ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Replace("\n", "\r\n").Replace("\r\r", "\r") });
-        f.ShowDialog(this);
-    }
+    void What() => Community.Show(this, Message(false));
 
     async void Share()
     {

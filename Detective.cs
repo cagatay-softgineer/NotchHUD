@@ -137,6 +137,9 @@ sealed class Detective
 
     const string Busy = " being busy";
 
+    /// <summary>The kind of cause, without the name of a program that may be in it.</summary>
+    public static string Plain(string cause) => cause.EndsWith(Busy) ? Apps : cause == Timer || Names.Contains(cause) ? cause : "";
+
     /// <summary>What can be done about it, or "".</summary>
     public static string Advice(string cause) => cause switch
     {

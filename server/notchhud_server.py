@@ -10,16 +10,31 @@ that number a PC can delete everything it sent. Nothing is shown about fewer tha
 owner agreed to be in the public list: their parts, memory size and scores.
 
 The website in site/ shows the groups, rounded, and that list to everybody.
+
+Apart from that, PCs whose owner agreed to help improve NotchHUD send one report each: parts, sensors that give nothing,
+scores, and a summary for each known game. A new report takes the place of the last, so there is no record of when
+somebody played. Nothing on the website comes from them. For the developer they are added up with
+
+    python notchhud_server.py --insights --data /data/notchhud.db
 """
 import argparse, collections, contextlib, hashlib, json, os, pathlib, re, sqlite3, statistics, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+MONTHS = 24                    # a report nobody renewed is deleted after so many months
 LEAST = 3                      # PCs a group needs before anything about it is told
 BODY = 64 * 1024
 SCORES = ('single', 'multi', 'memory', 'graphics', 'drive', 'total')
 NAME = re.compile(r"^[\w .,:;'&!?()+\-/@™®·°\[\]]{1,80}$")
 GOAL_LIMITS = ('GPU', 'CPU', 'Cap', '')
+# The only words a report may hold besides the names of parts and games, so that nothing else can slip in.
+SENSORS = ('cpu temperature', 'cpu clock', 'cpu power', 'gpu temperature', 'gpu load', 'gpu memory', 'gpu clock', 'gpu power')
+CAUSES = ('', 'full video memory', 'reading from the disk', 'one CPU core at its limit', 'background apps', 'low system memory', 'throttling', 'the first minutes after loading',
+          'background polling (stutters on a timer)', 'Java tidying up its memory', 'a driver holding a core', 'another program using the disk')
+THROTTLES = ('', 'CPU heat', 'GPU heat', 'GPU power limit')
+# What a report says about a game: its name there, the least and the most. -1 stands for "not known".
+PLAYED = (('w', 0, 16384), ('h', 0, 16384), ('quality', -1, 100), ('sessions', 1, 1000), ('hours', 0, 100_000), ('fps', 1, 2000), ('low', 0, 2000), ('low01', 0, 2000), ('stutters', 0, 6000), ('load', 0, 100),
+          ('cputemp', 0, 150), ('gputemp', 0, 150), ('clock', 0, 10_000), ('vram', 0, 1024), ('throttle', 0, 100), ('lowmem', 0, 100))
 HERE = pathlib.Path(__file__).resolve().parent
 WIDE = 5                       # PCs a group needs before the website also shows how far apart they lie
 ROWS = 2000                    # PCs the public list holds at most, the fastest first
@@ -36,6 +51,9 @@ MAKES = re.compile(r'\b(?:ryzen|threadripper|athlon|epyc|radeon|geforce|quadro|t
 SCHEMA = '''
 create table if not exists pcs (id text primary key, day text not null, app text, cpu text not null, gpu text not null, ram integer, single integer, multi integer, memory integer, graphics integer, drive integer, total integer, listed integer not null default 0);
 create table if not exists games (id text not null references pcs(id) on delete cascade, game text not null, width integer, height integer, fps real not null, low real, held text, hours real, primary key (id, game));
+create table if not exists reports (id text primary key, month text not null, app text, windows integer, cpu text not null, gpu text not null, ram integer, vram real, driver text, cpulimit integer, gpulimit integer, missing text not null, single integer, multi integer, memory integer, graphics integer, drive integer, total integer);
+create table if not exists reports_games (id text not null references reports(id) on delete cascade, game text not null, held text, cause text, heat text, ''' + ', '.join(f'{n} real' for n, *_ in PLAYED) + ''', primary key (id, game));
+create table if not exists reports_alerts (id text not null references reports(id) on delete cascade, alert text not null, made integer, came integer, primary key (id, alert));
 create index if not exists pcs_gpu on pcs(gpu); create index if not exists pcs_cpu on pcs(cpu); create index if not exists games_game on games(game);
 '''
 
@@ -77,6 +95,31 @@ def check(d):
     return hashlib.sha256(key.encode()).hexdigest(), pc, games
 
 
+def check_report(d):
+    """The same for a report. Its numbers have names of their own, so one cannot be matched with a shared result."""
+    if not isinstance(d, dict): raise Bad('not an object')
+    key = d.get('id')
+    if not isinstance(key, str) or not re.fullmatch(r'[a-z0-9]{24,64}', key): raise Bad('id')
+    b, driver, missing, played, alerts = d.get('bench') or {}, d.get('driver', ''), d.get('missing') or [], d.get('games') or [], d.get('alerts') or {}
+    if not isinstance(b, dict): raise Bad('bench')
+    if not isinstance(driver, str) or not re.fullmatch(r'[\d.]{0,30}', driver): raise Bad('driver')
+    if not isinstance(missing, list) or any(m not in SENSORS for m in missing): raise Bad('missing')
+    if not isinstance(played, list) or len(played) > 60: raise Bad('games')
+    if not isinstance(alerts, dict) or len(alerts) > 20: raise Bad('alerts')
+    pc = {'app': name(d.get('app', '?'), 'app')[:20], 'windows': int(number(d.get('windows', 0), 'windows', 0, 1_000_000)), 'cpu': name(d.get('cpu'), 'cpu'), 'gpu': name(d.get('gpu'), 'gpu'), 'ram': int(number(d.get('ram', 0), 'ram', 0, 4096)),
+          'vram': float(number(d.get('vram', 0), 'vram', 0, 1024)), 'driver': driver, 'cpulimit': int(number(d.get('cpulimit', 0), 'cpulimit', 0, 150)), 'gpulimit': int(number(d.get('gpulimit', 0), 'gpulimit', 0, 150)), 'missing': ','.join(sorted(set(missing)))}
+    for s in SCORES: pc[s] = int(number(b.get(s, 0), s, 0, 200_000))
+    games = {}
+    for g in played:
+        if not isinstance(g, dict): raise Bad('game')
+        words = tuple(g.get(k, '') for k in ('limit', 'cause', 'heat'))
+        if words[0] not in GOAL_LIMITS or words[1] not in CAUSES or words[2] not in THROTTLES: raise Bad('words')
+        games[name(g.get('game'), 'game')] = (*words, *(float(number(g.get(k, None if k == 'fps' else lo), k, lo, hi)) for k, lo, hi in PLAYED))
+    for k, v in alerts.items():
+        if not re.fullmatch(r'[a-z]{2,20}', k) or not isinstance(v, list) or len(v) != 2 or any(type(x) is not int or not 0 <= x <= 1_000_000 for x in v): raise Bad('alerts')
+    return hashlib.sha256(key.encode()).hexdigest(), pc, games, alerts
+
+
 def spread(values):
     """Where the PCs lie: the middle, the middle half and the middle four fifths."""
     v = sorted(x for x in values if x)
@@ -108,6 +151,7 @@ class Store:
         with self.open() as c:
             c.executescript(SCHEMA)
             if 'listed' not in [r['name'] for r in c.execute('pragma table_info(pcs)')]: c.execute('alter table pcs add column listed integer not null default 0')
+            self.tidy(c)
 
     @contextlib.contextmanager
     def open(self):
@@ -126,6 +170,57 @@ class Store:
 
     def forget(self, key):
         with self.gate, self.open() as c: return c.execute('delete from pcs where id=?', (hashlib.sha256(key.encode()).hexdigest(),)).rowcount
+
+    def tidy(self, c):
+        y, m = divmod(time.gmtime().tm_year * 12 + time.gmtime().tm_mon - 1 - MONTHS, 12)
+        c.execute('delete from reports where month<?', (f'{y:04d}-{m + 1:02d}',))
+
+    def report(self, key, pc, games, alerts):
+        with self.gate, self.open() as c:
+            self.tidy(c)
+            c.execute('delete from reports where id=?', (key,))
+            pc = {'id': key, 'month': time.strftime('%Y-%m', time.gmtime()), **pc}
+            c.execute(f"insert into reports ({', '.join(pc)}) values ({', '.join('?' * len(pc))})", tuple(pc.values()))
+            # A game the server does not know is left out: its name could say more than was meant.
+            c.executemany(f"insert into reports_games values ({', '.join('?' * (5 + len(PLAYED)))})", [(key, g, *v) for g, v in games.items() if g in self.known])
+            c.executemany('insert into reports_alerts values (?,?,?,?)', [(key, k, *v) for k, v in alerts.items()])
+
+    def unreport(self, key):
+        with self.gate, self.open() as c: return c.execute('delete from reports where id=?', (hashlib.sha256(key.encode()).hexdigest(),)).rowcount
+
+    def insights(self):
+        """The reports added up by part, by game and by warning, each with how many PCs it comes from. Which lines belong to one PC is not in it."""
+        def middle(rows, k, step=1):
+            v = [r[k] for r in rows if r[k] and r[k] > 0]
+            return round(statistics.median(v) / step) * step if v else 0
+        def counted(values): return dict(collections.Counter(v for v in values if v).most_common(12))
+        with self.open() as c:
+            pcs = [dict(r) for r in c.execute('select * from reports')]
+            games = [dict(r) for r in c.execute('select g.*, r.cpu, r.gpu from reports_games g join reports r on r.id=g.id')]
+            alerts = c.execute('select alert, count(*) n, sum(made) made, sum(came) came from reports_alerts group by alert').fetchall()
+        of = collections.defaultdict(list)
+        for g in games: of[g['id']].append(g)
+        out = {'pcs': len(pcs), 'app': counted(r['app'] for r in pcs), 'windows': counted(r['windows'] for r in pcs)}
+        for kind, scores in (('cpu', ('single', 'multi', 'memory')), ('gpu', ('graphics',))):
+            groups = collections.defaultdict(list)
+            for r in pcs: groups[part(r[kind]) or r[kind]].append(r)
+            out[kind] = []
+            for k, rows in sorted(groups.items(), key=lambda x: (-len(x[1]), x[0])):
+                # The hottest game of each PC, so that one who plays much does not count for more.
+                hot = sorted(max(t) for r in rows if (t := [g[kind + 'temp'] for g in of[r['id']] if g[kind + 'temp'] > 0]))
+                out[kind].append({'name': k, 'raw': sorted({r[kind] for r in rows})[:4], 'n': len(rows), 'limits': counted(r[kind + 'limit'] for r in rows), 'missing': counted(m for r in rows for m in r['missing'].split(',') if m.startswith(kind)),
+                                  'hot': {'n': len(hot), 'mid': round(statistics.median(hot)), 'most': round(hot[-1])} if hot else {}, 'scores': {s: middle(rows, s) for s in scores}, 'tested': sum(1 for r in rows if r['total']),
+                                  **({'vram': middle(rows, 'vram'), 'drivers': counted(r['driver'] for r in rows)} if kind == 'gpu' else {})})
+        groups = collections.defaultdict(list)
+        for g in games: groups[g['game']].append(g)
+        out['games'] = []
+        for k, rows in sorted(groups.items(), key=lambda x: (-len(x[1]), x[0])):
+            setups = collections.defaultdict(list)
+            for g in rows: setups[part(g['gpu']) or g['gpu'], int(g['w']), int(g['h']), 'unknown' if g['quality'] < 0 else 'low' if g['quality'] < 34 else 'medium' if g['quality'] < 67 else 'high'].append(g)
+            out['games'].append({'name': k, 'n': len(rows), 'hours': round(sum(g['hours'] for g in rows)), 'limits': counted(g['held'] for g in rows), 'causes': counted(g['cause'] for g in rows), 'stutters': round(statistics.median(g['stutters'] for g in rows), 1),
+                                 'setups': [{'gpu': a, 'w': w, 'h': h, 'quality': q, 'n': len(v), 'fps': middle(v, 'fps'), 'low': middle(v, 'low'), 'load': middle(v, 'load'), 'vram': round(statistics.median(g['vram'] for g in v), 1)} for (a, w, h, q), v in sorted(setups.items(), key=lambda x: (-len(x[1]), x[0]))][:40]})
+        out['alerts'] = {r['alert']: {'pcs': r['n'], 'made': r['made'], 'came': r['came']} for r in alerts}
+        return out
 
     def compare(self, cpu, gpu):
         with self.open() as c:
@@ -277,17 +372,18 @@ def handler(store, proxy):
 
         def do_POST(self):
             def work():
-                if self.path != '/v1/results': return self.say(404, {'error': 'nothing here'})
-                store.put(*check(self.body()))
+                if self.path == '/v1/results': store.put(*check(self.body()))
+                elif self.path == '/v1/reports': store.report(*check_report(self.body()))
+                else: return self.say(404, {'error': 'nothing here'})
                 self.say(200, {'ok': True})
             self.guard(writes, work)
 
         def do_DELETE(self):
             def work():
-                if self.path != '/v1/results': return self.say(404, {'error': 'nothing here'})
+                if self.path not in ('/v1/results', '/v1/reports'): return self.say(404, {'error': 'nothing here'})
                 key = self.body().get('id')
                 if not isinstance(key, str): raise Bad('id')
-                self.say(200, {'deleted': store.forget(key)})
+                self.say(200, {'deleted': (store.forget if self.path == '/v1/results' else store.unreport)(key)})
             self.guard(writes, work)
 
     return Handler
@@ -302,7 +398,11 @@ def serve(port, data, host='0.0.0.0', proxy=False):
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
     p.add_argument('--port', type=int, default=8080); p.add_argument('--host', default='0.0.0.0'); p.add_argument('--data', default='notchhud.db')
+    p.add_argument('--insights', action='store_true', help='print the reports added up, as JSON, and stop')
     a = p.parse_args()
+    if a.insights:
+        print(json.dumps(Store(a.data).insights(), ensure_ascii=True))
+        raise SystemExit
     # Behind a proxy the address of the visitor is in a header, which anyone could write otherwise.
     s = serve(a.port, a.data, a.host, os.environ.get('BEHIND_PROXY') == '1')
     print(f'listening on {a.host}:{a.port}', flush=True)
