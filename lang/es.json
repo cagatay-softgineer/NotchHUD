@@ -2558,6 +2558,7 @@
   "{0} stutters a minute are normal here, so alerts start at {1} in 10 s": "Aquí son normales {0} tirones por minuto, así que avisa desde {1} en 10 s",
   "{0} stutters in {1} min": "{0} tirones en {1} min",
   "{0} stutters mostly during {1}": "{0} tirones, sobre todo por {1}",
+  "{0} stutters so far. Where they come from can be told after five minutes of play and a few more of them.": "{0} tirones hasta ahora. Tras cinco minutos de juego y unos cuantos más se podrá decir de dónde vienen.",
   "{0} stutters this session with no clear cause": "{0} tirones en esta sesión sin causa clara",
   "{0} stutters this session with no clear cause. They may come from {1}, which was there nearly all the time. {2}": "{0} tirones en esta sesión sin causa clara. Quizá por algo presente casi todo el tiempo: {1}. {2}",
   "{0} stutters this session with no clear outside cause, so likely the game itself.": "{0} tirones esta sesión sin causa externa clara, así que seguramente es el propio juego.",

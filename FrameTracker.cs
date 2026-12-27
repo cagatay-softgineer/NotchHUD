@@ -35,7 +35,16 @@ public sealed class Hist
 {
     const int N = 4096;
     const float PerMs = 20f; // 0.05 ms buckets, up to ~205 ms
-    readonly int[] _b = new int[N];
+    const int Long = 2048;   // then buckets of 1 ms, up to ~2.2 s: a few long stutters decide the lows
+    readonly int[] _b = new int[N + Long];
+
+    static int Bucket(float ft)
+    {
+        float i = ft * PerMs;
+        return i < N ? (int)Math.Max(0, i) : (int)Math.Min(N + Long - 1, N + (ft - N / PerMs));
+    }
+
+    double Ms(int i) => i < N ? (i + 0.5) / PerMs : i < N + Long - 1 ? N / PerMs + i - N + 0.5 : Math.Max(MaxMs, N / PerMs + Long);
 
     public long Count;
     public double SumMs;
@@ -48,8 +57,7 @@ public sealed class Hist
 
     public void Add(float ft, int stutters)
     {
-        int i = (int)(ft * PerMs);
-        _b[i >= N ? N - 1 : i]++;
+        _b[Bucket(ft)]++;
         Count++;
         SumMs += ft;
         if (ft > MaxMs) MaxMs = ft;
@@ -64,7 +72,7 @@ public sealed class Hist
             LoadingMs = LoadingMs, CutsceneMs = CutsceneMs, MenuMs = MenuMs,
             Loads = Loads, Cutscenes = Cutscenes, Freezes = Freezes,
         };
-        Array.Copy(_b, h._b, N);
+        Array.Copy(_b, h._b, _b.Length);
         return h;
     }
 
@@ -76,13 +84,13 @@ public sealed class Hist
     {
         if (Count == 0 || SumMs <= 0) return 0;
         double enough = SumMs * share, sum = 0;
-        for (int i = 0; i < N; i++)
+        for (int i = 0; i < _b.Length; i++)
         {
-            double ms = (i + 0.5) / PerMs;
+            double ms = Ms(i);
             sum += _b[i] * ms;
             if (sum >= enough) return (float)(1000 / ms);
         }
-        return 1000 * PerMs / N; // held up by frames longer than the last bucket
+        return (float)(1000 / Ms(_b.Length - 1));
     }
 
     /// <summary>Average of the slowest fraction of frames, as FPS.</summary>
@@ -91,12 +99,11 @@ public sealed class Hist
         if (Count == 0) return 0;
         long k = Math.Max(1, (long)Math.Ceiling(Count * fraction)), left = k;
         double sum = 0;
-        for (int i = N - 1; i >= 0 && left > 0; i--)
+        for (int i = _b.Length - 1; i >= 0 && left > 0; i--)
         {
             long take = Math.Min(left, _b[i]);
             if (take == 0) continue;
-            double ms = i == N - 1 ? Math.Max(MaxMs, (i + 0.5) / PerMs) : (i + 0.5) / PerMs;
-            sum += take * ms;
+            sum += take * Ms(i);
             left -= take;
         }
         return sum > 0 ? (float)(k * 1000.0 / sum) : 0;
@@ -710,11 +717,7 @@ public sealed class FrameTracker : IDisposable
             {
                 var sorted = spikes[..ns];
                 sorted.Sort();
-                double isum = 0, isq = 0;
-                int ni = ns - 1;
-                for (int i = 1; i < ns; i++) { double d = sorted[i] - sorted[i - 1]; isum += d; isq += d * d; }
-                double im = isum / ni, icv = Math.Sqrt(Math.Max(0, isq / ni - im * im)) / im;
-                if (icv < 0.15 && im >= 250) s.SpikePeriodMs = (float)im;
+                s.SpikePeriodMs = Period(sorted);
             }
         }
 
@@ -748,6 +751,20 @@ public sealed class FrameTracker : IDisposable
                 dst[k] = p.Ft[(int)((p.Count - n + k) & (p.Cap - 1))];
             return n;
         }
+    }
+
+    /// <summary>
+    /// The distance in ms of stutters that come on a timer, 0 when they do not. A few can look even by chance,
+    /// so the fewer there are, the more even they have to be.
+    /// </summary>
+    internal static float Period(ReadOnlySpan<double> sorted)
+    {
+        int n = sorted.Length - 1;
+        if (n < 5) return 0;
+        double sum = 0, squares = 0;
+        for (int i = 1; i <= n; i++) { double d = sorted[i] - sorted[i - 1]; sum += d; squares += d * d; }
+        double mean = sum / n, uneven = Math.Sqrt(Math.Max(0, squares / n - mean * mean)) / mean;
+        return mean >= 250 && uneven < (n >= 11 ? 0.10 : n >= 7 ? 0.06 : 0.04) ? (float)mean : 0;
     }
 
     static float LowFps(float[] sorted, int n, double fraction)

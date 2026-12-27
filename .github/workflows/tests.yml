@@ -96,3 +96,24 @@ jobs:
           path: results
           if-no-files-found: ignore
           retention-days: 7
+
+  # A game whose frame rate and stutters are known, played for some minutes with NotchHUD as administrator.
+  session:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Play a game and compare
+        shell: powershell
+        run: ./tests/tools/session.ps1
+      - name: Keep the numbers and pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: session
+          path: results
+          if-no-files-found: ignore
+          retention-days: 7

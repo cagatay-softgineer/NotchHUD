@@ -206,7 +206,7 @@ sealed partial class NotchWindow
             VramUsed = m.VramUsedMB, VramTotal = m.VramTotalMB, RamUsed = m.RamUsedGB, RamTotal = m.RamTotalGB,
             CpuWarn = _config.CpuWarn, CpuHot = _config.CpuHot, GpuWarn = _config.GpuWarn, GpuHot = _config.GpuHot, PingWarn = _config.PingWarn, PingHot = _config.PingHot,
             CpuLoads = _trends[0], GpuLoads = _trends[1], CpuTemps = _trends[2], GpuTemps = _trends[3], Pings = _trends[4],
-            Ping = _net.LastMs, PingJitter = jitter, PingLoss = loss, RouterPing = _net.Router.Samples > 0 ? _net.Router.Get().avg : float.NaN, Down = _net.DownMbit, Up = _net.UpMbit,
+            Ping = _net.LastMs, PingJitter = jitter, PingLoss = _net.Blocked ? float.NaN : loss, RouterPing = _net.Router.Samples > 0 ? _net.Router.Get().avg : float.NaN, Down = _net.DownMbit, Up = _net.UpMbit,
             Programs = _programs, Games = _gameLines, Track = _config.NowPlaying ? _media.Now : Track.None, Voice = VoiceNow(), Stream = StreamNow(), Extra = ExtraCards(), Error = _frames.Error is { } e ? "FPS cannot be measured: " + e : "",
         };
         if (_alert != null && Environment.TickCount64 < _alertUntil) d.Alert = _alert;

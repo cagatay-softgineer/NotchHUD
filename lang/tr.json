@@ -2565,6 +2565,7 @@
   "{0} stutters a minute are normal here, so alerts start at {1} in 10 s": "Burada dakikada {0} takılma normal, bu yüzden uyarılar 10 sn'de {1} takılmada başlar",
   "{0} stutters in {1} min": "{1} dakikada {0} takılma",
   "{0} stutters mostly during {1}": "{0} takılma, çoğu {1} sırasında",
+  "{0} stutters so far. Where they come from can be told after five minutes of play and a few more of them.": "Şimdiye kadar {0} takılma. Nereden geldiği, beş dakikalık oyundan ve birkaç takılmadan sonra söylenebilir.",
   "{0} stutters this session with no clear cause": "Bu oturumda net bir nedeni olmayan {0} takılma",
   "{0} stutters this session with no clear cause. They may come from {1}, which was there nearly all the time. {2}": "Bu oturumda net bir nedeni olmayan {0} takılma. Neredeyse hep süren şu durum yüzünden olabilir: {1}. {2}",
   "{0} stutters this session with no clear outside cause, so likely the game itself.": "Bu oturumda belirgin bir dış neden olmadan {0} takılma; büyük olasılıkla oyunun kendisi.",

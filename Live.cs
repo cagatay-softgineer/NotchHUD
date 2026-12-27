@@ -77,6 +77,10 @@ sealed class NetProbe : IDisposable
     volatile bool _netAnswered, _routerAnswered; // has ever replied: silence from one that never did means nothing
     volatile int _way;                           // with no ping at all: 0 not known, 1 the internet works, 2 it does not
 
+    /// <summary>Silence that says nothing about the connection: pings are blocked here, or none was ever answered and the reason is not known yet.</summary>
+    public bool Blocked => IsBlocked(_way, _netAnswered);
+    internal static bool IsBlocked(int way, bool answered) => way == 1 || way == 0 && !answered;
+
     /// <summary>The PC was asleep: what was measured before says nothing about now.</summary>
     public void Woke()
     {
