@@ -438,7 +438,7 @@ powershell -ExecutionPolicy Bypass -File tests/run.ps1
 
 What changed in each version is in the [changelog](CHANGELOG.md), what may come next in the [backlog](docs/BACKLOG.md).
 
-The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files to the release with their names unchanged, because the updater finds its download by the end of the file name.
+The script ends by running the three finished programs once and stops at any error. The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files to the release with their names unchanged, because the updater finds its download by the end of the file name.
 
 | File | Contents |
 |---|---|

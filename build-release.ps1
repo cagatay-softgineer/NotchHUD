@@ -49,4 +49,25 @@ if (-not $iscc) { throw 'Inno Setup 6 not found (winget install JRSoftware.InnoS
 & $iscc /Q "/DMyVersion=$version" "/DSourceDir=$work\setup" "/DOutputDir=$dist" installer\NotchHUD.iss
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
 
+# What people download has to run: each of the three programs draws a picture of every window, without
+# administrator rights and without touching anybody's settings. Any error ends the build.
+Write-Host "== trying the finished programs"
+Expand-Archive "$dist\NotchHUD-$version-win-x64.zip" "$work\try"
+$env:__COMPAT_LAYER = 'RunAsInvoker'
+$tries = [ordered]@{ zip = "$work\try\NotchHUD.exe"; portable = "$dist\NotchHUD-$version-portable.exe"; setup = "$work\setup\NotchHUD.exe" }
+$running = foreach ($name in $tries.Keys) {
+    $p = Start-Process $tries[$name] -ArgumentList '--preview', "`"$work\pictures-$name`"" -PassThru -RedirectStandardError "$work\$name.err"
+    $null = $p.Handle # keeps the exit code readable
+    [pscustomobject]@{ Name = $name; Process = $p; File = $tries[$name] }
+}
+$env:__COMPAT_LAYER = $null
+foreach ($r in $running) {
+    if (-not $r.Process.WaitForExit(180000)) { $r.Process.Kill(); throw "the $($r.Name) program did not finish" }
+    $pictures = @(Get-ChildItem "$work\pictures-$($r.Name)" -Filter *.png -ErrorAction SilentlyContinue | Where-Object Length -gt 0).Count
+    if ($r.Process.ExitCode -ne 0 -or $pictures -lt 90) { throw "the $($r.Name) program failed ($($r.Process.ExitCode), $pictures pictures): $(Get-Content "$work\$($r.Name).err" -Raw)" }
+    $is = (Get-Item $r.File).VersionInfo.ProductVersion
+    if (-not $is.StartsWith($version)) { throw "the $($r.Name) program says it is version $is" }
+    '{0,-10} {1} pictures, version {2}' -f $r.Name, $pictures, $is
+}
+
 Get-ChildItem $dist | ForEach-Object { '{0,-36} {1,7:N1} MB' -f $_.Name, ($_.Length / 1MB) }
