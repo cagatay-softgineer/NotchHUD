@@ -1,0 +1,110 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace SampleGame;
+
+/// <summary>
+/// SampleGame seconds fps truth.json [--small]: shows pictures with Direct3D 11 at a steady rate. Now and then, never at the
+/// same distance, it stops to compile shaders with Direct3D 12 for a tenth of a second or more. It notes the moment of
+/// every picture and writes down what a perfect measurement would say. --small: a little window out of sight, to try it out.
+/// </summary>
+static unsafe class Program
+{
+    [DllImport("d3d11.dll")] static extern int D3D11CreateDeviceAndSwapChain(nint adapter, int type, nint software, uint flags, nint levels, uint n, uint sdk, byte* desc, out nint chain, out nint device, out int level, out nint context);
+    [DllImport("d3d12.dll")] static extern int D3D12CreateDevice(nint adapter, int level, in Guid riid, out nint device);
+    [DllImport("d3dcompiler_47.dll", CharSet = CharSet.Ansi)] static extern int D3DCompile(byte[] code, nint size, string? name, nint defines, nint include, string entry, string target, uint flags1, uint flags2, out nint blob, out nint errors);
+    [DllImport("winmm.dll")] static extern int timeBeginPeriod(int ms);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint window);
+
+    static void* Slot(nint o, int i) => (*(void***)o)[i];
+    static void Check(int r, string what) { if (r < 0) throw new InvalidOperationException($"{what}: 0x{r:x8}"); }
+
+    [STAThread]
+    static int Main(string[] a)
+    {
+        int seconds = int.Parse(a[0]), fps = int.Parse(a[1]);
+        bool small = a.Contains("--small");
+        timeBeginPeriod(1);
+        var area = small ? new Rectangle(-3000, -3000, 320, 200) : Screen.PrimaryScreen!.Bounds;
+        using var window = new Quiet(small) { Text = "Sample Game", FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = area, ShowInTaskbar = !small };
+        window.Show();
+        if (!small) { window.Activate(); SetForegroundWindow(window.Handle); }
+
+        // a picture to show, on the graphics card or, where there is none, by the processor
+        byte* d = stackalloc byte[72];
+        new Span<byte>(d, 72).Clear();
+        (*(int*)d, *(int*)(d + 4), *(int*)(d + 16)) = (area.Width, area.Height, 87); // size, colours
+        (*(int*)(d + 28), *(int*)(d + 36), *(int*)(d + 40)) = (1, 0x20, 2);          // no smoothing, to draw on, two pictures
+        (*(nint*)(d + 48), *(int*)(d + 56), *(int*)(d + 60)) = (window.Handle, 1, 4); // in the window, handed over as it is
+        nint chain = 0, device = 0, context = 0;
+        int made = -1;
+        foreach (int type in new[] { 1, 5 })
+            if ((made = D3D11CreateDeviceAndSwapChain(0, type, 0, 0, 0, 0, 7, d, out chain, out device, out _, out context)) >= 0) break;
+        Check(made, "Direct3D 11");
+        Guid texture = new("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
+        nint buffer, view;
+        Check(((delegate* unmanaged<nint, uint, Guid*, nint*, int>)Slot(chain, 9))(chain, 0, &texture, &buffer), "picture");
+        Check(((delegate* unmanaged<nint, nint, void*, nint*, int>)Slot(device, 9))(device, buffer, null, &view), "view");
+        bool twelve = D3D12CreateDevice(0, 0xb000, new Guid("189819f1-1db6-4b57-be54-1821339b85f7"), out nint compiler) >= 0;
+
+        var random = new Random(11);
+        var salt = new Random();
+        var frames = new List<double>(seconds * fps + 1000);
+        var stutters = new List<double>();
+        double step = 1000.0 / fps, next = 0, stutterAt = 25_000;
+        var clock = Stopwatch.StartNew();
+        float* colour = stackalloc float[4];
+        while (clock.Elapsed.TotalSeconds < seconds && !window.IsDisposed)
+        {
+            Application.DoEvents();
+            double now = clock.Elapsed.TotalMilliseconds;
+            if (now >= stutterAt && now < seconds * 1000 - 5000)
+            {
+                double from = now, atLeast = 110 + random.Next(120);
+                do { if (twelve) Compile(compiler, salt); } while (twelve && clock.Elapsed.TotalMilliseconds - from < atLeast);
+                while (clock.Elapsed.TotalMilliseconds - from < atLeast) Thread.Sleep(1);
+                stutters.Add(clock.Elapsed.TotalMilliseconds - from);
+                stutterAt = clock.Elapsed.TotalMilliseconds + 4000 + random.Next(9000);
+                next = clock.Elapsed.TotalMilliseconds;
+            }
+            // to the moment of the next picture: asleep for most of it, then awake
+            next += step;
+            double left = next - clock.Elapsed.TotalMilliseconds;
+            if (left < -step) next = clock.Elapsed.TotalMilliseconds;
+            if (left > 2.5) Thread.Sleep((int)(left - 2));
+            while (clock.Elapsed.TotalMilliseconds < next) Thread.SpinWait(20);
+            (colour[0], colour[1], colour[2], colour[3]) = (.05f, .1f + .1f * (float)Math.Sin(next / 700), .2f, 1);
+            ((delegate* unmanaged<nint, nint, float*, void>)Slot(context, 50))(context, view, colour);
+            frames.Add(clock.Elapsed.TotalMilliseconds);
+            Check(((delegate* unmanaged<nint, uint, uint, int>)Slot(chain, 8))(chain, 0, 0), "show");
+        }
+
+        var times = frames.Zip(frames.Skip(1), (x, y) => y - x).ToList();
+        var worst = times.OrderDescending().ToList();
+        double Low(double share) { int n = Math.Max(1, (int)Math.Ceiling(times.Count * share)); return 1000 / worst.Take(n).Average(); }
+        File.WriteAllText(a[2], string.Create(CultureInfo.InvariantCulture, $$"""{ "seconds": {{frames[^1] / 1000:0.0}}, "frames": {{frames.Count}}, "avg": {{1000 / times.Average():0.00}}, "low1": {{Low(.01):0.00}}, "low01": {{Low(.001):0.00}}, "stops": {{stutters.Count}}, "stutters": {{times.Count(t => t > step * 2.5 && t > step + 12)}}, "longest": {{worst[0]:0.0}}, "compiles": {{(twelve ? "true" : "false")}} }"""));
+        return 0;
+    }
+
+    /// <summary>One pipeline that nobody has made before, so that no store of finished ones can answer.</summary>
+    static void Compile(nint device, Random salt)
+    {
+        var body = new StringBuilder("RWStructuredBuffer<float> o : register(u0); [RootSignature(\"UAV(u0)\")] [numthreads(8,8,1)] void m(uint3 i : SV_DispatchThreadID) { float x = i.x, y = i.y;");
+        for (int k = 0; k < 60; k++) body.Append(CultureInfo.InvariantCulture, $"[branch] if (x > {salt.NextDouble():0.0000}) x = sin(x * {salt.NextDouble():0.0000}) + cos(y + {salt.NextDouble():0.0000}); y = sqrt(abs(x * y)) + {salt.NextDouble():0.0000};");
+        byte[] code = Encoding.ASCII.GetBytes(body.Append("o[i.x] = x + y; }").ToString());
+        Check(D3DCompile(code, code.Length, null, 0, 0, "m", "cs_5_1", 0, 0, out nint blob, out _), "shader");
+        nint* desc = stackalloc nint[7];
+        new Span<nint>(desc, 7).Clear();
+        desc[1] = (nint)((delegate* unmanaged<nint, void*>)Slot(blob, 3))(blob);
+        desc[2] = ((delegate* unmanaged<nint, nint>)Slot(blob, 4))(blob);
+        nint pipeline;
+        Guid iid = new("765a30f3-f624-4c6f-a828-ace948622445");
+        int r = ((delegate* unmanaged<nint, void*, Guid*, nint*, int>)Slot(device, 11))(device, desc, &iid, &pipeline);
+        if (r >= 0) Marshal.Release(pipeline);
+        Marshal.Release(blob);
+    }
+
+    sealed class Quiet(bool small) : Form { protected override bool ShowWithoutActivation => small; }
+}
