@@ -270,6 +270,23 @@ static class LearnTestsMain
         // driver change named
         Put(Mk(24, k => k < 12 ? J(100) : J(70), (k, r) => r.Driver = k < 12 ? "1.0" : "2.0"));
         Is(Learner.Lessons(History.Snapshot()).Any(l => l.Kind == "shift" && l.Level == 1 && l.Text.Contains("graphics driver 1.0 → 2.0")), "driver named");
+        // two rounds at once: an old one that takes long may not overwrite the new one
+        {
+            var many = Enumerable.Range(0, 60).SelectMany(k => Mk(12, _ => J(100), (_, r) => { r.Exe = "g" + k; r.ThrottleSeconds = 60; r.ThrottleWhat = "GPU power limit"; })).ToList();
+            var few = Mk(12, _ => J(100), (_, r) => { r.ThrottleSeconds = 60; r.ThrottleWhat = "GPU heat"; });
+            int wrong = 0;
+            for (int i = 0; i < 20; i++)
+            {
+                using var began = new ManualResetEventSlim();
+                var slow = Task.Run(() => { began.Set(); Learner.StudyNow(many); });
+                began.Wait();
+                Thread.Sleep(2);
+                Learner.StudyNow(few);
+                slow.Wait();
+                if (Learner.PowerLimitIsNormal) wrong++;
+            }
+            Is(wrong == 0, $"the newer round counts, {wrong} of 20 times it did not");
+        }
         // power
         Put(Mk(12, _ => J(100), (k, r) =>
         {

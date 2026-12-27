@@ -78,11 +78,17 @@ static class Learner
         });
     }
 
+    static readonly object Order = new();
+    static int _turn, _shown;
+
     public static List<Lesson> StudyNow(List<SessionRecord> all)
     {
+        // The window asks for a round of its own while one may be going on: the one that began last has the last word.
+        int turn = Interlocked.Increment(ref _turn);
         var sw = Stopwatch.StartNew();
         var lessons = Lessons(all);
-        _study = new Study(lessons, WidthFrom(all), PowerIsNormal(all));
+        var study = new Study(lessons, WidthFrom(all), PowerIsNormal(all));
+        lock (Order) if (turn > _shown) (_shown, _study) = (turn, study);
         foreach (var c in Changes.All())
             if (!c.Told && Changes.Judge(c, all, Changes.All()) is { State: >= 2 } v)
             {
