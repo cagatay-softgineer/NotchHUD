@@ -12,8 +12,9 @@ static class Program
         if (args.Length >= 2 && args[0] == "--preview")
         {
             ApplicationConfiguration.Initialize();
+            // End with an error, not with a dialog somebody has to close. Before the colours: setting those can already make a window.
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             Application.SetColorMode(SystemColorMode.Dark);
-            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException); // end with an error, not with a dialog somebody has to close
             Config.ReadOnly = true;
             L.Use(args.Length > 2 ? args[2] : "en");
             NotchWindow.RenderPreviews(args[1]);

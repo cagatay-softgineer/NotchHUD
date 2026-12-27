@@ -91,11 +91,11 @@ static class ComboMain
     internal static int Main(string[] a)
     {
         ApplicationConfiguration.Initialize();
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.SetColorMode(SystemColorMode.Dark);
         if (!Log.Folder.Contains("NotchHUD-tests"))
             return 9;
         var ex = new List<string>();
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => ex.Add(e.Exception.GetType().Name + ": " + e.Exception.Message);
         using var sf = new SettingsForm(new ComboHost());
         sf.Show();
