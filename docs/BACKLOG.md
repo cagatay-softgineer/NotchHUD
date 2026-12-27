@@ -11,7 +11,6 @@ Value and effort: 1 (small) to 5 (large). Risk is the risk of breaking something
 | 3 | Send the two new causes in the anonymous report | The server refuses words it does not know, so the app leaves "compiling shaders" and "a burst of work" out until the new server version runs | 2 | 1 | Server first, app second | waiting for the server |
 | 4 | Import and export of recordings in the format of PresentMon and CapFrameX | People who compare benchmarks use these tools | 2 | 3 | Recordings hold seconds, not single frames | idea |
 | 5 | Dark date field in *Did it help?* | The field for the date is the last white spot; Windows has no dark one | 1 | 2 | Editing by keyboard must keep working | planned |
-| 6 | A look at the phone page and the website for the same details as the windows | Contrast, disabled controls, narrow screens | 2 | 2 | None | next |
 
 ## Not planned
 
