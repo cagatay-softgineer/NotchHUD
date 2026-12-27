@@ -70,8 +70,8 @@ static class FitTestsMain
             Settings();
             // English that is left on the windows. Dates and names in the samples have none of these words.
             if (lang != "en")
-                foreach (var (from, to) in L.Shown.Where(x => !x.Key.Contains("Shadows to low"))) // a note of the player
-                    Is(WordsTestsMain.Left(to, lang).Length == 0, $"{lang}: English left in '{to}' ({from})");
+                foreach (var (from, to) in L.Shown.Where(x => !x.Key.Contains("Shadows to low") && !x.Key.Contains("Recommended graphics"))) // a note of the player, and the words of a publisher
+                    Is(WordsTestsMain.Left(from, to, lang).Length == 0, $"{lang}: English left in '{to}' ({from})");
         }
         Console.WriteLine($"{ok} passed, {bad} failed");
         return bad;

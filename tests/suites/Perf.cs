@@ -12,6 +12,7 @@ static class PerfMain
         Application.SetColorMode(SystemColorMode.Dark);
         Directory.CreateDirectory(Log.Folder);
         int sec = a.Length > 0 ? int.Parse(a[0]) : 12;
+        if (a.Length > 1) L.Use(a[1]); // perf 12 tr
         NotchWindow.Calibrate();
         foreach (var sc in new[]
         {

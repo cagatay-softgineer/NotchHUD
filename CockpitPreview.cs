@@ -52,7 +52,7 @@ static class CockpitPreview
             Game = d.Game, Goal = "Balanced", Target = 90, Level = 1, Measured = true, Known = true, Verdict = "80 FPS, short of the goal of 90. The graphics card is the limit", Basis = "Measured on this PC: 80 FPS on average in 5 sessions, graphics card 96% busy",
             Items = new()
             {
-                new("Textures", "Very high", "High", -1, "Video memory was 96% full"), new("Grass", "Ultra", "Very high", -1, "Costs the most speed"), new("Reflections", "High", "Normal", -1, "Costs a fair amount of speed"), new("V-Sync", "On", "Off", 2, "Adds delay"),
+                new("Textures", "Very high", "High", -1, "Video memory was 96% full"), new("Grass", "Ultra", "Very high", -1, "Costs the most speed"), new("Reflections", "High", "Normal", -1, "Costs a fair amount of speed"), new("V-Sync", "On", "Off", 2, "Adds delay between mouse and picture"),
                 new("Shadows", "Normal", "Normal", 0, ""), new("Post effects", "Normal", "Normal", 0, ""), new("Water", "High", "High", 0, ""), new("Texture filtering", "16x", "16x", 0, ""), new("Population density", "Full", "Full", 0, ""), new("Anti-aliasing", "TAA", "TAA", 0, ""), new("Particles", "High", "High", 0, ""),
             },
         };
