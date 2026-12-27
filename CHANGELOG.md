@@ -5,7 +5,7 @@ What changed in each version. Downloads and full notes are on the [releases page
 ## 3.4.7 (2026-12-27)
 
 ### Fixed
-- **English left over in Turkish, German and Spanish.** The note after a session ("3.4 times as often while the game compiles shaders"), what NotchHUD has learned, numbered steps under *Problems and fixes* and recommendations for games were partly English, although most translations were there. Some were not found inside longer sentences, eleven were missing.
+- **English left over in Turkish, German and Spanish.** The note after a session ("3.4 times as often while the game compiles shaders"), what NotchHUD has learned, numbered steps under *Problems and fixes* and recommendations for games were partly English, although most translations were there. Some were not found inside longer sentences, eighteen were missing.
 - Heads of columns were cut off in the history in these languages, and hours and minutes in charts were not translated.
 - A session with a single stutter is no longer explained at length.
 
