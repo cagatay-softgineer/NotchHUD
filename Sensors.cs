@@ -226,7 +226,7 @@ public sealed class Sensors : IDisposable
             hw.Update();
             var temps = Of(hw, SensorType.Temperature);
             Log.Write($"hw {hw.HardwareType} '{hw.Name}': " +
-                      string.Join(", ", temps.Select(t => $"{t.Name}={t.Value:0.#}")));
+                      string.Join(", ", (hw.HardwareType == HardwareType.Storage ? temps.Concat(Of(hw, SensorType.Level)) : temps).Select(t => $"{t.Name}={t.Value:0.#}")));
 
             if (hw.HardwareType == HardwareType.Cpu && _cpuHw == null)
             {
@@ -523,7 +523,8 @@ public sealed class Sensors : IDisposable
                 if (temp is not > 0) temp = null;
                 if (temp is float tv)
                     list.Add(new HealthItem("drive-temp:" + hw.Name, "Storage", hw.Name + " temperature", $"{tv:0}°C",
-                        Level(tv, 60, 70), "add airflow over the drive or a heatsink"));
+                        DriveHeat(tv, Of(hw, SensorType.Temperature).FirstOrDefault(x => x.Name.StartsWith("Warning", StringComparison.OrdinalIgnoreCase))?.Value), "add airflow over the drive or a heatsink"));
+                float? least = Of(hw, SensorType.Level).FirstOrDefault(x => x.Name.Contains("Spare", StringComparison.OrdinalIgnoreCase) && x.Name.Contains("Threshold", StringComparison.OrdinalIgnoreCase))?.Value;
 
                 foreach (var s in Of(hw, SensorType.Level))
                 {
@@ -538,6 +539,11 @@ public sealed class Sensors : IDisposable
                     if (!life && !spare) continue;
                     if (used) v = Math.Max(0, 100 - v);
                     int lvl = v <= 10 ? 2 : v <= 25 ? 1 : 0;
+                    if (!life)
+                    {
+                        if (Spare(v, least) is not int of) continue;
+                        lvl = of;
+                    }
                     list.Add(new HealthItem($"drive-{(life ? "life" : "spare")}:{hw.Name}", "Storage",
                         $"{hw.Name} {(life ? "life left" : "spare capacity")}", $"{v:0}%", lvl,
                         "back up the drive and plan a replacement"));
@@ -601,6 +607,29 @@ public sealed class Sensors : IDisposable
         }
         catch { _spotify = null; }
         NowPlaying = track;
+    }
+
+    // ------------------------------------------------ what a drive says about itself
+
+    /// <summary>
+    /// How hot a drive is: 2 from the warning temperature it states itself, 1 from ten degrees below. NVMe drives are made
+    /// for 70° and more. One that states nothing believable is judged by general limits.
+    /// </summary>
+    internal static int DriveHeat(float now, float? warning)
+    {
+        var (warm, hot) = warning is >= 60 and <= 100 ? (warning.Value - 10, warning.Value) : (60f, 70f);
+        return now >= hot ? 2 : now >= warm ? 1 : 0;
+    }
+
+    /// <summary>
+    /// How bad it is about the spare blocks, against the minimum that the drive states. Null when it does not report them:
+    /// virtual drives and some enclosures give 0 for both.
+    /// </summary>
+    internal static int? Spare(float left, float? least)
+    {
+        if (left <= 0 && least is not > 0) return null;
+        float min = least is > 0 and <= 50 ? least.Value : 10;
+        return left <= min ? 2 : left <= min + 15 ? 1 : 0;
     }
 
     // ------------------------------------------------ background processes

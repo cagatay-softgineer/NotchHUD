@@ -79,5 +79,6 @@ Check ((Get-Content "$results\log.txt" -Raw) -notmatch 'like clockwork') 'irregu
 if ($truth.cutscene) { $line = @($s.Events | Where-Object { $_ -match 'Cutscene ended' })[0]; Check ($line -match 'at (29|30|31) FPS') "the cutscene ran at 30 FPS: $line" }
 Check (@(Get-ChildItem "$data\replays" -Filter *.json.gz -ErrorAction SilentlyContinue).Count -eq 1) 'a recording for stutter replay'
 Check ((Get-Content "$results\log.txt" -Raw) -notmatch 'Exception|Unhandled') 'no error in the log'
+Check (-not @($s.Events | Where-Object { $_ -match 'spare capacity' }).Count) 'no drive is called worn out that only reports nothing'
 if ($bad) { throw "$bad checks failed" }
 'all passed'

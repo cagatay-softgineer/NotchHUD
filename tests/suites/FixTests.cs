@@ -137,6 +137,11 @@ static class FixTestsMain
             Is(h.Link.Length == 0 || h.LinkText.Length > 0, "link " + h.Id);
         }
 
+        // drives are judged by what they state about themselves
+        Is(Sensors.DriveHeat(72, 81) == 1 && Sensors.DriveHeat(70, 81) == 0 && Sensors.DriveHeat(81, 81) == 2, "an NVMe drive that is made for 81 degrees");
+        Is(Sensors.DriveHeat(70, null) == 2 && Sensors.DriveHeat(61, 0) == 1 && Sensors.DriveHeat(59, 200) == 0, "one that states nothing believable");
+        Is(Sensors.Spare(0, 0) == null && Sensors.Spare(0, null) == null, "spare blocks not reported");
+        Is(Sensors.Spare(0, 10) == 2 && Sensors.Spare(10, 10) == 2 && Sensors.Spare(4, null) == 2 && Sensors.Spare(20, 10) == 1 && Sensors.Spare(100, 10) == 0 && Sensors.Spare(8, 5) == 1, "spare blocks against the minimum");
         Is(Guide.Find("fan:N9/Fan #2")?.Id == "fan" && Guide.Find("nope") == null && Guide.Find("drive-temp:Samsung")?.Id == "drive-temp", "found by key");
         Is(Guide.ToMarkdown().Split("**Why:**").Length == Guide.All.Length + 1, "document holds all");
         // every alert key and id in the source has an entry

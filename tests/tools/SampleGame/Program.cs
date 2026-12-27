@@ -58,7 +58,15 @@ static unsafe class Program
 
         var random = new Random(11);
         var salt = new Random();
-        // The same program under another name: works for twelve seconds out of forty.
+        // The same program under another name: works for eight to fifteen seconds now and then, not to a rhythm.
+        var shifts = new List<(double From, double To)>();
+        for (double t = 15_000 + new Random(4).Next(5000); busy && t < seconds * 1000;)
+        {
+            var dice = new Random((int)t);
+            double end = t + 8000 + dice.Next(7000);
+            shifts.Add((t, end));
+            t = end + 12_000 + dice.Next(28_000);
+        }
         using var work = new EventWaitHandle(false, EventResetMode.ManualReset, Signal);
         if (busy)
         {
@@ -83,7 +91,8 @@ static unsafe class Program
         {
             Application.DoEvents();
             double now = clock.Elapsed.TotalMilliseconds;
-            bool working = busy && now % 40_000 is > 15_000 and < 27_000;
+            var shift = shifts.Find(s => now > s.From && now < s.To);
+            bool working = shift.To > 0;
             if (busy) { if (working) work.Set(); else work.Reset(); }
             int at = Array.FindIndex(scenes, s => now >= s.From * 1000 && now < s.To * 1000);
             if (at >= 0 && scenes[at].Fps == 0)
@@ -95,7 +104,7 @@ static unsafe class Program
             else if (at >= 0) skip = true;
             double pace = at >= 0 && scenes[at].Fps > 0 ? 1000.0 / scenes[at].Fps : step;
             // Stutters keep away from where a scene begins or ends: which side they belong to would be a matter of opinion.
-            if (now >= stutterAt && (!busy || working && now % 40_000 > 17_000) && now < seconds * 1000 - 5000 && !scenes.Any(s => now > s.From * 1000 - 4000 && now < s.To * 1000 + 4000))
+            if (now >= stutterAt && (!busy || working && now > shift.From + 1500) && now < seconds * 1000 - 5000 && !scenes.Any(s => now > s.From * 1000 - 4000 && now < s.To * 1000 + 4000))
             {
                 double from = now, atLeast = 110 + random.Next(120);
                 if (level != null)
