@@ -38,22 +38,22 @@ jobs:
         run: dotnet run --project tools/texts
       - name: Tests
         shell: powershell
-        run: |
-          [IO.File]::AppendAllText($env:GITHUB_ENV, "LOGS=$env:TEMP\NotchHUD-tests\logs`n")
-          ./tests/run.ps1 -Java "$env:JAVA_HOME_8_X64\bin\java.exe,$env:JAVA_HOME_17_X64\bin\java.exe,$env:JAVA_HOME_21_X64\bin\java.exe"
+        run: ./tests/run.ps1 -Java "$env:JAVA_HOME_8_X64\bin\java.exe,$env:JAVA_HOME_17_X64\bin\java.exe,$env:JAVA_HOME_21_X64\bin\java.exe"
       - name: Pictures of every window
-        shell: pwsh
+        shell: powershell
         run: |
           $env:__COMPAT_LAYER = 'RunAsInvoker'
-          Start-Process bin/Release/net10.0-windows/win-x64/NotchHUD.exe -ArgumentList '--preview', "$pwd\previews" -Wait
-          if ((Get-ChildItem previews -Filter *.png).Count -lt 90) { throw 'previews are missing' }
+          Start-Process bin/Release/net10.0-windows/win-x64/NotchHUD.exe -ArgumentList '--preview', "$pwd\results\previews" -Wait
+          if (@(Get-ChildItem results/previews -Filter *.png).Count -lt 90) { throw 'previews are missing' }
+      - name: Collect logs
+        if: always()
+        shell: powershell
+        run: Copy-Item "$env:TEMP\NotchHUD-tests\logs" results\logs -Recurse -Force -ErrorAction SilentlyContinue; exit 0
       - name: Keep logs and pictures
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: results
-          path: |
-            previews
-            ${{ env.LOGS }}
+          path: results
           if-no-files-found: ignore
           retention-days: 7
