@@ -519,6 +519,8 @@ public sealed class Sensors : IDisposable
                                 && !x.Name.Contains("Limit", StringComparison.OrdinalIgnoreCase)
                                 && !x.Name.Contains("Threshold", StringComparison.OrdinalIgnoreCase))
                     .ToList();
+                int own = list.Count; // two drives of the same model have the same name
+                float worst = 100;
                 float? temp = (First(temps, "Composite") ?? temps.FirstOrDefault())?.Value;
                 if (temp is not > 0) temp = null;
                 if (temp is float tv)
@@ -544,8 +546,17 @@ public sealed class Sensors : IDisposable
                         if (Spare(v, least) is not int of) continue;
                         lvl = of;
                     }
+                    // The library gives the same life twice, as what is left and as what is used. One line is enough: the worse one.
+                    string value = $"{v:0}%";
+                    int twin = life ? list.FindIndex(own, h => h.Key == "drive-life:" + hw.Name) : -1;
+                    if (twin >= 0)
+                    {
+                        if (v < worst) (list[twin], worst) = (list[twin] with { Value = value, Level = lvl }, v);
+                        continue;
+                    }
+                    if (life) worst = v;
                     list.Add(new HealthItem($"drive-{(life ? "life" : "spare")}:{hw.Name}", "Storage",
-                        $"{hw.Name} {(life ? "life left" : "spare capacity")}", $"{v:0}%", lvl,
+                        $"{hw.Name} {(life ? "life left" : "spare capacity")}", value, lvl,
                         "back up the drive and plan a replacement"));
                 }
             }

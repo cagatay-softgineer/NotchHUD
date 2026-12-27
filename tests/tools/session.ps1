@@ -80,5 +80,7 @@ if ($truth.cutscene) { $line = @($s.Events | Where-Object { $_ -match 'Cutscene 
 Check (@(Get-ChildItem "$data\replays" -Filter *.json.gz -ErrorAction SilentlyContinue).Count -eq 1) 'a recording for stutter replay'
 Check ((Get-Content "$results\log.txt" -Raw) -notmatch 'Exception|Unhandled') 'no error in the log'
 Check (-not @($s.Events | Where-Object { $_ -match 'spare capacity' }).Count) 'no drive is called worn out that only reports nothing'
+$health = @([IO.File]::ReadAllLines("$results\log.txt") | Where-Object { $_ -match ' health: ' })[-1]
+if ($health) { $names = @(($health -replace '^.* health: ', '') -split ' \| ' | ForEach-Object { ($_ -split '=')[0] } | Where-Object { $_ -match 'life left' }); Check ($names.Count -eq @($names | Select-Object -Unique).Count) "the life of a drive is listed once ($($names.Count))" }
 if ($bad) { throw "$bad checks failed" }
 'all passed'
