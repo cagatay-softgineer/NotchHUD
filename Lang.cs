@@ -28,8 +28,9 @@ static class L
 {
     public static readonly (string Code, string Name)[] Languages = { ("en", "English"), ("tr", "Türkçe"), ("de", "Deutsch"), ("es", "Español") };
 
+    /// <param name="Core">The longest piece between what is filled in.</param>
     /// <param name="Number">Something counted, such as "{0} games" or "{0} of {1}": only numbers may fill it, or a channel called "Friday games" and Call of Duty would be translated too.</param>
-    sealed record Pattern(Regex Match, string To, string Head, string Tail, int Weight, int Holes, bool Number, int Follows = -1);
+    sealed record Pattern(Regex Match, string To, string Head, string Tail, int Weight, int Holes, bool Number, int Follows = -1, string Core = "");
 
     sealed class Book
     {
@@ -45,6 +46,9 @@ static class L
     public static string Code { get; private set; } = "en";
     /// <summary>For the tests: what was asked for and is not in the language file.</summary>
     internal static HashSet<string>? Missed = null;
+#if TESTS
+    internal static long Searched, SearchTicks; // texts that were not remembered yet, and the time it took to look them up
+#endif
     /// <summary>For the tests: what was shown since the language was chosen, and how.</summary>
     internal static KeyValuePair<string, string>[] Shown => _cache.ToArray();
     /// <summary>Names of days and months for ToString.</summary>
@@ -129,7 +133,7 @@ static class L
             rx.Append(Regex.Escape(from[at..])).Append('$');
             string head = from[..holes[0].Index];
             var p = new Pattern(new Regex(rx.ToString(), RegexOptions.CultureInvariant | RegexOptions.Singleline, TimeSpan.FromMilliseconds(40)), to, head, from[at..], weight, holes.Count,
-                (holes.Count == 1 || from == "{0} of {1}") && Counted.Contains(Hole.Replace(from, "").Trim()), Tip.Match(from) is { Success: true } t ? t.Value[3] - '0' : -1);
+                (holes.Count == 1 || from == "{0} of {1}") && Counted.Contains(Hole.Replace(from, "").Trim()), Tip.Match(from) is { Success: true } t ? t.Value[3] - '0' : -1, Hole.Split(from).Where((_, i) => i % 2 == 0).MaxBy(x => x.Length)!);
             string key = Word(head);
             if (key.Length == 0) b.Open.Add(p);
             else if (b.ByHead.TryGetValue(key, out var list)) list.Add(p);
@@ -157,7 +161,14 @@ static class L
         if (book == null || s.Length < 2) return s;
         var cache = _cache;
         if (cache.TryGetValue(s, out string? known)) return known;
+#if TESTS
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         string? found = Find(book, s, 0);
+#if TESTS
+        Interlocked.Increment(ref Searched);
+        Interlocked.Add(ref SearchTicks, System.Diagnostics.Stopwatch.GetTimestamp() - began);
+#endif
         if (found == null) Missed?.Add(s);
         string result = found ?? s;
         if (cache.Count > 20_000) cache.Clear();
@@ -243,7 +254,8 @@ static class L
     {
         foreach (var p in list)
         {
-            if (s.Length <= p.Head.Length + p.Tail.Length || !s.StartsWith(p.Head, StringComparison.Ordinal) || !s.EndsWith(p.Tail, StringComparison.Ordinal)) continue;
+            if (s.Length <= p.Head.Length + p.Tail.Length || !s.StartsWith(p.Head, StringComparison.Ordinal) || !s.EndsWith(p.Tail, StringComparison.Ordinal)
+                || !s.Contains(p.Core, StringComparison.Ordinal)) continue; // its longest words are not there: no need to look closer
             Match m;
             try { m = p.Match.Match(s); } catch (RegexMatchTimeoutException) { continue; }
             if (!m.Success || p.Number && !m.Groups.Cast<Group>().Skip(1).All(g => g.Value.Length <= 12 && g.Value.Any(char.IsDigit))) continue;

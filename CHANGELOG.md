@@ -2,6 +2,16 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.4.8 (2026-12-27)
+
+### Fixed
+- **The saved report of the PC check is in the language of the app.** Until now the web page was always in English. The text copied for a forum stays English on purpose.
+- More English was left over in Turkish, German and Spanish than 3.4.7 claimed: explanations of crashes and blue screens, and links in the PC check. Verdicts such as *It helped: average FPS +48%, at least +32%, GPU peak −9°* had become partly English with 3.4.7.
+- With a full history of 1,000 sessions its window took two seconds to open in these languages, and the notch stood still meanwhile. Finding a translation is 13 times faster now.
+
+### Development
+- The search for English left over no longer uses a list of words. A word counts when it is in the original and in what is shown, but nowhere else in the language. It also covers the guide, crashes, blue screens, game settings and the PC check. The suite `cost` measures what translating takes.
+
 ## 3.4.7 (2026-12-27)
 
 ### Fixed

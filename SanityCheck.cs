@@ -73,12 +73,13 @@ public sealed class SanityReport
 
     public string ToHtml()
     {
-        static string H(string s) => WebUtility.HtmlEncode(s);
+        static string As(string s) => WebUtility.HtmlEncode(s); // as Windows calls it
+        static string H(string s) => WebUtility.HtmlEncode(L.T(s)); // names of parts and drivers are not in the language file and stay as they are
         var sb = new StringBuilder();
         sb.Append("""
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NotchHUD sanity check</title>
+<html lang="LANGUAGE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NotchHUD: TITLE</title>
 <style>
 :root{color-scheme:light dark;--bg:#f6f6f8;--card:#fff;--ink:#1b1b1f;--dim:#666a73;--line:#e2e2e8;--bad:#d6334a;--warn:#c98200;--ok:#1f9d55;--link:#2f6fd6}
 @media(prefers-color-scheme:dark){:root{--bg:#18181b;--card:#222226;--ink:#ececf0;--dim:#9a9ca6;--line:#34343a;--bad:#ff6b7f;--warn:#f2b441;--ok:#4cc97f;--link:#7aa7ff}}
@@ -94,11 +95,11 @@ th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);verti
 .f .d{color:var(--dim)}.f .x{margin-top:4px}a{color:var(--link)}.uns{color:var(--bad);font-weight:600}
 details summary{cursor:pointer;color:var(--dim);margin:8px 0}footer{margin-top:40px;color:var(--dim);font-size:13px}
 </style></head><body><main>
-""");
-        sb.Append($"<h1>Sanity check</h1><div class=\"sub\">{H(When.ToString("dddd d MMMM yyyy, HH:mm"))} · NotchHUD v{H(Updater.CurrentText)} · took {Took.TotalSeconds:0} s</div>");
-        sb.Append($"<div class=\"verdict\">{H(Verdict)}<div class=\"counts\"><span class=\"pill p2\">{Count(2)} fix</span><span class=\"pill p1\">{Count(1)} look</span><span class=\"pill p0\">{Count(0)} fine</span></div></div>");
+""".Replace("LANGUAGE", L.Code).Replace("TITLE", H("Sanity check")));
+        sb.Append($"<h1>{H("Sanity check")}</h1><div class=\"sub\">{H(When.ToString("dddd d MMMM yyyy, HH:mm", L.Dates))} · NotchHUD v{H(Updater.CurrentText)} · {H($"took {Took.TotalSeconds:0} s")}</div>");
+        sb.Append($"<div class=\"verdict\">{H(Verdict)}<div class=\"counts\"><span class=\"pill p2\">{H($"{Count(2)} to fix")}</span><span class=\"pill p1\">{H($"{Count(1)} to look at")}</span><span class=\"pill p0\">{H($"{Count(0)} fine")}</span></div></div>");
 
-        sb.Append("<h2>System</h2><table>");
+        sb.Append($"<h2>{H("System")}</h2><table>");
         foreach (var (n, v) in System) sb.Append($"<tr><th style=\"width:180px\">{H(n)}</th><td>{H(v)}</td></tr>");
         sb.Append("</table>");
 
@@ -107,31 +108,31 @@ details summary{cursor:pointer;color:var(--dim);margin:8px 0}footer{margin-top:4
             var group = Findings.Where(f => f.Level == level).ToList();
             if (group.Count == 0) continue;
             string heading = level == 2 ? "Fix these" : level == 1 ? "Worth a look" : "Fine";
-            if (level == 0) sb.Append($"<details><summary>{group.Count} checks passed</summary>");
-            else sb.Append($"<h2 class=\"p{level}\">{heading}</h2>");
+            if (level == 0) sb.Append($"<details><summary>{H($"{group.Count} checks passed")}</summary>");
+            else sb.Append($"<h2 class=\"p{level}\">{H(heading)}</h2>");
             foreach (var f in group)
             {
                 sb.Append($"<div class=\"f l{level}\"><div class=\"c\">{H(f.Category)}</div><div class=\"t\">{H(f.Title)}</div>");
                 if (f.Detail.Length > 0) sb.Append($"<div class=\"d\">{H(f.Detail)}</div>");
-                if (f.Fix.Length > 0) sb.Append($"<div class=\"x\"><b>Fix:</b> {H(f.Fix)}</div>");
+                if (f.Fix.Length > 0) sb.Append($"<div class=\"x\"><b>{H("Fix")}:</b> {H(f.Fix)}</div>");
                 if (f.Link.Length > 0) sb.Append($"<div class=\"x\"><a href=\"{H(f.Link)}\" target=\"_blank\" rel=\"noopener\">{H(f.LinkText.Length > 0 ? f.LinkText : f.Link)}</a></div>");
                 sb.Append("</div>");
             }
             if (level == 0) sb.Append("</details>");
         }
 
-        sb.Append($"<h2>Drivers ({Drivers.Count})</h2><table><tr><th>Class</th><th>Device</th><th>Provider</th><th>Version</th><th>Date</th><th></th></tr>");
+        sb.Append($"<h2>{H("Drivers")} ({Drivers.Count})</h2><table><tr><th>{H("Class")}</th><th>{H("Device")}</th><th>{H("Provider")}</th><th>{H("Version")}</th><th>{H("Date")}</th><th></th></tr>");
         foreach (var d in Drivers.OrderBy(d => d.Class).ThenBy(d => d.Device))
-            sb.Append($"<tr><td>{H(d.Class)}</td><td>{H(d.Device)}</td><td>{H(d.Provider)}</td><td>{H(d.Version)}</td><td>{d.Date:yyyy-MM-dd}</td><td>{(d.Signed ? "" : "<span class=\"uns\">unsigned</span>")}</td></tr>");
+            sb.Append($"<tr><td>{As(d.Class)}</td><td>{As(d.Device)}</td><td>{As(d.Provider)}</td><td>{As(d.Version)}</td><td>{d.Date:yyyy-MM-dd}</td><td>{(d.Signed ? "" : "<span class=\"uns\">" + H("unsigned") + "</span>")}</td></tr>");
         sb.Append("</table>");
 
         if (Skipped.Count > 0)
         {
-            sb.Append("<h2>Checks that could not run</h2><ul>");
+            sb.Append($"<h2>{H("Checks that could not run")}</h2><ul>");
             foreach (var s in Skipped) sb.Append($"<li>{H(s)}</li>");
             sb.Append("</ul>");
         }
-        sb.Append("<footer>Made by NotchHUD on this PC. Nothing was sent anywhere; links open only when you click them.</footer></main></body></html>");
+        sb.Append($"<footer>{H("Made by NotchHUD on this PC. Nothing was sent anywhere; links open only when you click them.")}</footer></main></body></html>");
         return sb.ToString();
     }
 

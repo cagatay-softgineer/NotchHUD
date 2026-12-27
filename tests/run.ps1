@@ -32,11 +32,11 @@ $suites = [ordered]@{
 if ($Online) { $suites.patch = @('https://notchhud.dreamywizards.com') }
 if ($Java) { $suites.replay = @($Java[-1]); $suites.java = @((Join-Path $PSScriptRoot 'data'), $(if ($Tape) { $Tape } else { '-' })) + $Java }
 else { $suites.replay = @(); Write-Host 'no Java found: its pauses are not measured (-Java)' }
-$suites.cause = @(); $suites.words = @()
+$suites.cause = @(); $suites.words = @(); $suites.cost = @("20")
 if ($Only) { foreach ($n in @($suites.Keys)) { if ($Only -notcontains $n -and $Only -notcontains $n.TrimEnd('1', '2', '3')) { $suites.Remove($n) } } }
 
 $todo = New-Object System.Collections.Queue; $suites.Keys | ForEach-Object { $todo.Enqueue($_) }
-$running = @(); $failed = @(); $alone = 'java', 'replay', 'cause' # these measure time
+$running = @(); $failed = @(); $alone = 'java', 'replay', 'cause', 'cost' # these measure time
 $python = Start-Process python -ArgumentList '-m unittest test_server' -WorkingDirectory (Join-Path $root 'server') -NoNewWindow -PassThru -RedirectStandardError (Join-Path $out 'server.log') -RedirectStandardOutput (Join-Path $out 'server.out')
 $null = $python.Handle
 function Quote($a) { '"' + $a + '"' }

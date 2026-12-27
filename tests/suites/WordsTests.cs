@@ -11,14 +11,29 @@ namespace NotchHUD;
 /// </summary>
 static class WordsTestsMain
 {
-    // Words that no sentence in the other languages has.
-    static readonly HashSet<string> English = new(StringComparer.OrdinalIgnoreCase) { "the", "is", "of", "it", "and", "with", "while", "would", "this", "that", "from", "for", "your", "are", "has", "have", "been", "than", "when", "which", "there", "by", "to", "does", "was", "were", "more", "most", "less", "about", "stutter", "stutters", "session", "sessions", "faster", "slower", "lower", "loading", "heat", "often", "times", "full", "busy", "your", "game", "games", "froze", "limit", "power", "load", "background", "nearly", "being", "drop", "running", "using", "average", "above", "below", "usual" };
+    static readonly Regex Word = new(@"(?<![\p{L}'’._]|\p{L}-)\p{L}{2,}(?![\p{L}'’_]|\.exe)", RegexOptions.Compiled);
+    static readonly Dictionary<string, (HashSet<string> English, HashSet<string> Own)> Books = new();
 
-    /// <summary>The words left in English, or "". Names in quotes and of programs may have any.</summary>
-    internal static string Left(string shown, string code = "")
+    /// <summary>Every word that the language file translates, and every word it has itself.</summary>
+    static (HashSet<string> English, HashSet<string> Own) Book(string code)
     {
-        var words = Regex.Matches(shown, @"(?<![\p{L}'’.])\p{L}+(?![\p{L}'’])").Select(m => m.Value).Where(w => English.Contains(w) && !(w is "Is" or "IT") && !(code == "de" && w.ToLowerInvariant() is "was" or "limit") && !(code == "es" && w.ToLowerInvariant() is "has")).Distinct().ToArray();
-        return string.Join(",", words);
+        if (Books.TryGetValue(code, out var b)) return b;
+        using var s = typeof(L).Assembly.GetManifestResourceStream($"lang.{code}.json")!;
+        var text = System.Text.Json.JsonDocument.Parse(s).RootElement.GetProperty("text").EnumerateObject().ToList();
+        HashSet<string> All(IEnumerable<string> of) => of.SelectMany(t => Word.Matches(t)).Select(m => m.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Books[code] = (All(text.Where(t => t.Name != t.Value.GetString()).Select(t => t.Name)), All(text.Select(t => t.Value.GetString()!)));
+    }
+
+    // Names in the samples.
+    static readonly HashSet<string> Names = new(StringComparer.OrdinalIgnoreCase) { "Sample", "Racer", "Trader", "Space", "Block", "World", "Builder", "Arena", "Night", "Hunt", "Older", "Old", "New", "Card", "Shadows", "down", "browser", "Racing", "Drive", "Artist", "Friend", "Friends", "Statistics", "Server", "Graphics", "Pci", "Bus",
+        "Competitive", "Case", "fan", "Texture", "pack", "Foliage", "Low", "High", "Audio", "Headset", "Definition", "Device", "Glass", "Ice", "Mint", "Rose", "Violet", "White", "Aurora", "Amber", "Matrix", "Stealth", "Tactical", "Daylight", "Do", "Per", "Phosphor", "up", "watch", "desktop", "Ctrl" };
+
+    /// <summary>The words left in English, or "": they are in the original and in what is shown, but nowhere else in the language.</summary>
+    internal static string Left(string from, string shown, string code)
+    {
+        var (english, own) = Book(code);
+        var original = Word.Matches(from).Select(m => m.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return string.Join(",", Word.Matches(shown).Select(m => m.Value).Where(w => original.Contains(w) && english.Contains(w) && !own.Contains(w) && !w.StartsWith("DISPLAY") && !Names.Contains(w)).Distinct());
     }
 
     /// <summary>Every text inside a result, however deep.</summary>
@@ -27,13 +42,13 @@ static class WordsTestsMain
         if (o == null || depth > 6) return;
         if (o is string s) { if (s.Contains(' ')) into.Add(s); return; }
         var type = o.GetType();
-        if (type.IsPrimitive || type.IsEnum || o is DateTime or System.Drawing.Color or SessionRecord) return;
+        if (type.IsPrimitive || type.IsEnum || o is DateTime or System.Drawing.Color or SessionRecord or GameInfo or FoundGame) return;
         if (o is IEnumerable list) { foreach (object? x in list) Collect(x, into, depth + 1); return; }
         if (type.Namespace is not ("NotchHUD" or "System")) return;
         foreach (var f in type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)) Collect(f.GetValue(o), into, depth + 1);
     }
 
-    static SessionRecord Record(Random r, int day, string exe, string game)
+    internal static SessionRecord Record(Random r, int day, string exe, string game)
     {
         T Of<T>(params T[] x) => x[r.Next(x.Length)];
         string[] causes = { "", Detective.Vram, Detective.Disk, Detective.Core, Detective.Apps, Detective.Memory, Detective.Throttle, Detective.Loading, Detective.Java, Detective.Drivers, Detective.OtherDisk, Detective.Shaders, Detective.Burst, Detective.Timer, "cloudsync being busy" };
@@ -44,7 +59,7 @@ static class WordsTestsMain
         {
             Game = game, Exe = exe, Start = DateTime.Now.Date.AddDays(day - 60).AddHours(20), Kind = r.Next(6) == 0 ? "benchmark" : "session", Seconds = Of(200, 700, 2400, 5400, 11000),
             Avg = avg, Low1 = avg * (.25f + .6f * r.NextSingle()), Low01 = avg * .2f, Stutters = Of(0, 1, 12, 90, 700), Smoothness = r.Next(101),
-            StutterCause = cause, StutterLift = cause == Detective.Timer ? 0 : 3.4f, StutterShare = 45, StutterAlso = r.Next(3) == 0 ? Of(causes) : "", StutterAlsoShare = 14,
+            StutterCause = cause, StutterLift = cause is Detective.Timer or "" ? 0 : 3.4f, StutterShare = 45, StutterAlso = r.Next(3) == 0 ? Of(causes) : "", StutterAlsoShare = 14,
             StutterMaybe = r.Next(3) == 0 ? Of(causes) : "", StutterUnsure = r.Next(3) == 0 ? Of(causes) : "", Java = Of("", "8 G1 6", "17 G1 8", "21 G1 8", "24 G1 4", "21 ZGC 8"),
             MaxCpuTemp = Of(0, 70, 88, 97), MaxGpuTemp = Of(0, 65, 84, 93), AvgGpuLoad = 30 + r.Next(70), PeakVramMB = Of(0, 3000, 7900), VramTotalMB = 8192, Limit = Of("", "GPU", "CPU", "Cap"),
             ThrottleSeconds = Of(0, 5, 90, 1200), ThrottleWhat = Of("CPU heat", "GPU heat", "GPU power limit"), MaxCpuClockMHz = 5200, AvgPing = Of(0, 24, 90, 160), MaxPing = 240, PingLoss = Of(0, 1, 4),
@@ -55,6 +70,8 @@ static class WordsTestsMain
             Forecasts = r.Next(2) == 0 ? new() { [r.Next(2) == 0 ? "cpu-rising" : "vram-rising"] = new[] { 3, r.Next(4) } } : new(),
         };
     }
+
+    static SanityReport? _check;
 
     [STAThread]
     internal static int Main(string[] a)
@@ -70,7 +87,7 @@ static class WordsTestsMain
             var all = new List<SessionRecord>();
             for (int k = 0; k < 60; k++) { int g = r.Next(3); all.Add(Record(r, k, new[] { "racer", "trader", "Minecraft" }[g], new[] { "Racer", "Trader", "Block World" }[g])); }
             if (round % 3 == 0) foreach (var x in all) (x.Limit, x.Kind) = (new[] { "GPU", "CPU", "Cap" }[round / 3 % 3], "session"); // a clear picture
-            if (round % 4 == 1) foreach (var x in all) (x.StutterCause, x.StutterShare, x.Stutters) = (all[0].StutterCause, 60, 80);
+            if (round % 4 == 1) foreach (var x in all) (x.StutterCause, x.StutterLift, x.StutterShare, x.Stutters) = (all[0].StutterCause, all[0].StutterLift, 60, 80);
             if (round % 5 == 2) foreach (var x in all) (x.Avg, x.Low1, x.MaxGpuTemp) = x.Start < all[30].Start ? (100, 60, 70) : (150, 90, 84);
             History.Remove(History.All().ToList());
             History.All().AddRange(all);
@@ -95,6 +112,7 @@ static class WordsTestsMain
                     foreach (var (avg, jitter, loss, router) in new[] { (30f, 3f, 0f, 1f), (160f, 5f, 0f, 1f), (30f, 60f, 0f, 90f), (30f, 5f, 20f, 1f), (float.NaN, 0f, 100f, 1f), (float.NaN, 0f, 100f, float.NaN), (170f, 80f, 15f, 120f) })
                         using (var n = new NetProbe()) Collect(n.Judge(avg, jitter, loss, router, float.IsNaN(router) ? 100 : 0, way, answered, connected), said);
         Collect(Problems.Snapshot(), said);
+        Fixed(said, rig);
 
         int bad = 0;
         L.Use("de");
@@ -104,17 +122,55 @@ static class WordsTestsMain
         foreach (string code in new[] { "tr", "de", "es" })
         {
             L.Use(code);
-            var left = said.Select(s => (s, t: L.T(s))).Select(x => (x.s, x.t, l: Left(x.t, code))).Where(x => x.l.Length > 0).ToList();
+            if (a.FirstOrDefault(x => x.EndsWith(".txt")) is { } file) File.WriteAllLines(Path.ChangeExtension(file, code + ".txt"), said.Order(StringComparer.Ordinal).Select(s => s.Replace("\n", "|") + " => " + L.T(s).Replace("\n", "|"))); // to compare two versions
+            var left = said.Select(s => (s, t: L.T(s))).Select(x => (x.s, x.t, l: Left(x.s, x.t, code))).Where(x => x.l.Length > 0).ToList();
             // One line for each piece that stayed English, wherever it was.
-            foreach (var x in left.SelectMany(x => Regex.Split(x.t, @"(?<=[.:]) | · |[()\n]").Where(p => Left(p, code).Length > 0).Select(p => (p, x.s))).GroupBy(x => Regex.Replace(x.p, @"[\d.½]+", "#")).OrderByDescending(g => g.Count()).Take(a.Contains("all") ? 400 : 15))
+            foreach (var x in left.SelectMany(x => Regex.Split(x.t, @"(?<=[.:]) | · |[()\n]").Where(p => Left(x.s, p, code).Length > 0).Select(p => (p, x.s))).GroupBy(x => Regex.Replace(x.p, @"[\d.½]+", "#")).OrderByDescending(g => g.Count()).Take(a.Contains("all") ? 400 : 15))
                 Console.WriteLine($"FAIL {code} {x.Count(),5}× {x.First().p}   in: {x.First().s}");
             bad += left.Count;
+            // The page that is saved: all of it but the list of drivers.
+            if (a.FirstOrDefault(x => x.EndsWith(".html")) is { } save) File.WriteAllText(Path.ChangeExtension(save, code + ".html"), _check!.ToHtml());
+            // What stands around the findings is the same on every PC. The findings name its parts, so they are only listed.
+            string html = _check!.ToHtml();
+            foreach (Match m in Regex.Matches(html, @"<(title|h1|h2|b|summary|footer|span)\b[^>]*>([^<]+)<|class=""sub"">([^<]+)<"))
+                if (Left(m.Value, System.Net.WebUtility.HtmlDecode(m.Groups[2].Value + m.Groups[3].Value), code) is { Length: > 0 } words) { bad++; Console.WriteLine($"FAIL {code} page of the PC check [{words}]: {m.Value}"); }
+            foreach (var f in _check.Findings)
+                foreach (string t in new[] { f.Title, f.Detail, f.Fix, f.LinkText })
+                    if (Left(t, L.T(t), code).Length > 0) Console.WriteLine($"     {code} a name, or a gap: {L.T(t)}");
         }
         L.Use("en");
         double each = time.Elapsed.TotalMilliseconds / (3 * said.Count);
         Console.WriteLine($"{each:0.000} ms to translate one");
         Console.WriteLine($"{said.Count} sentences in three languages, {bad} with English left over, {(bad == 0 ? 3 * said.Count : 3 * said.Count - bad)} passed, {bad} failed");
         return bad == 0 ? 0 : 1;
+    }
+
+    /// <summary>The guide, what Windows' own codes mean, advice for every game on the list, and a check of this PC.</summary>
+    static void Fixed(HashSet<string> said, Rig rig)
+    {
+        Collect(Guide.All, said);
+        string[] codes = { "c0000006", "c0000017", "c000007b", "c0000005", "c0000409", "c000001d", "c0000374", "e0434352", "80000003", "c0000135", "c0000142", "c00000fd", "40000015", "887a0005", "887a0006", "12345678", "" };
+        string[] modules = { "nvwgf2umx.dll", "amdxx64.dll", "atidxx64.dll", "igd10iumd64.dll", "ntdll.dll", "KERNELBASE.dll", "RTSSHooks64.dll", "GameOverlayRenderer64.dll", "DiscordHook64.dll", "racer.exe", "UnityPlayer.dll", "jvm.dll", "d3d12.dll", "vulkan-1.dll", "mod.dll_unloaded", "unknown", "" };
+        foreach (string code in codes) foreach (string module in modules) Collect(Explain.Crash("racer.exe", code, module), said);
+        foreach (uint stop in new uint[] { 0, 0x0A, 0x1A, 0x1E, 0x3B, 0x50, 0x7E, 0x7F, 0x9F, 0xA0, 0xC2, 0xC5, 0xD1, 0xEF, 0xF4, 0x101, 0x109, 0x116, 0x117, 0x119, 0x124, 0x133, 0x139, 0x13A, 0x154, 0x1000007E, 0xDEAD }) Collect(Explain.Stop(stop), said);
+        foreach (string code in new[] { "141", "117", "1a1", "1a8", "193", "144", "", "zz" }) foreach (string cat in new[] { "", "0", "LiveKernelEvent" }) Collect(Explain.Hang(code, cat), said);
+        foreach (Exception ex in new Exception[] { new UnauthorizedAccessException("x"), new IOException("x", unchecked((int)0x80070070)), new IOException("x", unchecked((int)0x80070020)), new DirectoryNotFoundException("x"), new PathTooLongException("x"), new InvalidOperationException("x"), new System.Net.Http.HttpRequestException("x"), new System.Net.Http.HttpRequestException("x", null, System.Net.HttpStatusCode.Forbidden), new System.Net.Http.HttpRequestException("x", null, System.Net.HttpStatusCode.NotFound), new System.Net.Http.HttpRequestException("x", null, System.Net.HttpStatusCode.InternalServerError), new TaskCanceledException("x") })
+        { Collect(Explain.File(ex), said); Collect(Explain.Download(ex), said); Collect(Explain.Tracing(ex), said); }
+        Collect(Explain.Tracing(null), said);
+        Collect(Explain.CutShort(DateTime.Now, Array.Empty<Explain.LogEntry>(), ""), said);
+        // every game on the list, never played and played well or badly
+        foreach (var info in GameList.Current.Games)
+            foreach (string gpu in new[] { "NVIDIA GeForce GTX 1060", "NVIDIA GeForce RTX 5090", "Radeon RX 570 Series", "Some Card" })
+                foreach (float fps in new[] { 0f, 35, 80, 300 })
+                {
+                    string exe = info.Exe.FirstOrDefault() ?? "x";
+                    var r = rig with { Gpu = gpu };
+                    var played = fps == 0 ? new() : Enumerable.Range(0, 3).Select(k => new SessionRecord { Game = "Racer", Exe = exe, Start = DateTime.Now.AddDays(k - 5), Seconds = 3000, Avg = fps, Low1 = fps * .6f, Limit = k > 0 && fps > 200 ? "CPU" : "GPU", AvgGpuLoad = 96, PeakVramMB = 8100, VramTotalMB = 8192, Cpu = r.Cpu, Gpu = gpu, Smoothness = 60 }).ToList();
+                    foreach (string goal in new[] { "Looks", "FPS" }) Collect(GameAdvisor.For(new FoundGame { Name = "Racer", Key = exe, Info = info, Installed = true }, null, r, played, goal), said);
+                }
+        said.RemoveWhere(s => Regex.IsMatch(s, "^(Minimum|Recommended) (graphics|processor|memory)")); // the publisher's own words
+        var report = _check = SanityCheck.Run(null, false, x => said.Add(x));
+        Console.WriteLine($"check of this PC: {report.Findings.Count} findings, {report.Skipped.Count} skipped");
     }
 
     /// <summary>A few minutes of play in which everything goes wrong at some time: what the notch says about it.</summary>
