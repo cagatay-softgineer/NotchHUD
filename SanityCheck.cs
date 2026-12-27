@@ -761,7 +761,7 @@ static class SanityCheck
 
         try
         {
-            using var p = Process.Start(new ProcessStartInfo("powercfg", "/getactivescheme") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true });
+            using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "powercfg.exe"), "/getactivescheme") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true });
             string output = p?.StandardOutput.ReadToEnd() ?? "";
             p?.WaitForExit(4000);
             int paren = output.IndexOf('(');

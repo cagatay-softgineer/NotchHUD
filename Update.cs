@@ -205,6 +205,87 @@ sealed class Updater
         return null;
     }
 
+    internal static readonly string PowerShell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+
+    /// <summary>
+    /// Where a new version is unpacked and started from. NotchHUD runs as administrator: in a folder of the user, any program
+    /// could exchange the file between the check and the start, and would run as administrator too.
+    /// </summary>
+    internal static string WorkFolder => IsAdmin()
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "NotchHUD", "update")
+        : Path.Combine(Log.Folder, "update");
+
+    /// <summary>Up to version 3.4.2 it was here; the first start after an update from one of those finds its message there.</summary>
+    internal static string OldWorkFolder => Path.Combine(Log.Folder, "update");
+
+    static bool IsAdmin()
+    {
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return new System.Security.Principal.WindowsPrincipal(me).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+    }
+
+    static readonly System.Security.Principal.SecurityIdentifier
+        Admins = new(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null), Machine = new(System.Security.Principal.WellKnownSidType.LocalSystemSid, null);
+
+    /// <summary>An empty folder that only administrators can write to, when this program is one.</summary>
+    internal static string Prepare(string work)
+    {
+        if (IsAdmin())
+        {
+            var root = new DirectoryInfo(Path.GetDirectoryName(work)!);
+            // Somebody else may have made a folder of this name, to have a say in what happens in it.
+            if (root.Exists && !OnlyAdmins(root)) root.Delete(true);
+            var rights = new System.Security.AccessControl.DirectorySecurity();
+            rights.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            rights.SetOwner(Admins);
+            foreach (var who in new[] { Admins, Machine })
+                rights.AddAccessRule(new(who, System.Security.AccessControl.FileSystemRights.FullControl,
+                    System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+            FileSystemAclExtensions.Create(root, rights); // does nothing when it is there, so look again
+            root.Refresh();
+            if (!OnlyAdmins(root)) throw new InvalidDataException("the folder for the update could not be protected");
+        }
+        if (Directory.Exists(work)) Directory.Delete(work, true);
+        Directory.CreateDirectory(work);
+        return work;
+    }
+
+    /// <summary>A real folder that belongs to the administrators and that nobody else may change.</summary>
+    internal static bool OnlyAdmins(DirectoryInfo folder)
+    {
+        if (!folder.Exists || folder.Attributes.HasFlag(FileAttributes.ReparsePoint)) return false;
+        var rights = folder.GetAccessControl();
+        if (rights.GetOwner(typeof(System.Security.Principal.SecurityIdentifier)) is not System.Security.Principal.SecurityIdentifier owner || owner != Admins && owner != Machine) return false;
+        return rights.AreAccessRulesProtected && rights.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)).Cast<System.Security.AccessControl.FileSystemAccessRule>()
+            .All(r => r.AccessControlType == System.Security.AccessControl.AccessControlType.Deny || r.IdentityReference.Equals(Admins) || r.IdentityReference.Equals(Machine));
+    }
+
+    /// <summary>What puts the new version in place once this one has ended, leaves a message and starts it.</summary>
+    internal static string Script(Kind kind, string download, string? files, string target, string exe, string work, int pid, string tag)
+    {
+        // PowerShell takes the curly ones for quotation marks as well, and a folder may be called Bob’s Games.
+        static string Q(string s) => "'" + System.Text.RegularExpressions.Regex.Replace(s, "['\u2018-\u201B]", "$0$0") + "'";
+        string replace = kind switch
+        {
+            Kind.Zip => $"  Copy-Item -Path (Join-Path {Q(files!)} '*') -Destination {Q(target)} -Recurse -Force",
+            Kind.Portable => $"  Copy-Item -LiteralPath {Q(download)} -Destination {Q(exe)} -Force",
+            _ => $"  $p = Start-Process -FilePath {Q(download)} -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru\r\n" +
+                 "  if ($p.ExitCode -ne 0) { throw \"setup exited with code $($p.ExitCode)\" }",
+        };
+        return string.Join("\r\n", new[]
+        {
+            "$ErrorActionPreference = 'Stop'",
+            $"$log = {Q(Path.Combine(work, "install.log"))}",
+            $"try {{ Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{ }}",
+            "Start-Sleep -Milliseconds 500",
+            "try {",
+            replace,
+            $"  {Q("installed " + tag)} | Out-File $log",
+            "} catch { $_ | Out-File $log }",
+            $"Start-Process -FilePath {Q(exe)}",
+        });
+    }
+
     /// <summary>
     /// Downloads and unpacks the new version, then calls <paramref name="exit"/>
     /// on the UI thread so the installer script can replace the files.
@@ -218,9 +299,7 @@ sealed class Updater
         {
             try
             {
-                string work = Path.Combine(Log.Folder, "update");
-                if (Directory.Exists(work)) Directory.Delete(work, true);
-                Directory.CreateDirectory(work);
+                string work = Prepare(WorkFolder);
                 string download = Path.Combine(work, "download" + (InstallKind == Kind.Zip ? ".zip" : ".exe"));
                 await using (var src = await Http.GetStreamAsync(url))
                 await using (var dst = File.Create(download))
@@ -246,43 +325,25 @@ sealed class Updater
 
                 string target = AppContext.BaseDirectory.TrimEnd('\\');
                 string exe = Environment.ProcessPath ?? Path.Combine(target, "NotchHUD.exe");
-                string Q(string s) => "'" + s.Replace("'", "''") + "'";
-
-                // The step that puts the new version in place once NotchHUD has exited.
-                string replace;
+                string? files = null;
                 if (InstallKind == Kind.Zip)
                 {
-                    string files = Path.Combine(work, "files");
+                    files = Path.Combine(work, "files");
                     ZipFile.ExtractToDirectory(download, files);
                     if (!File.Exists(Path.Combine(files, "NotchHUD.exe")))
                         throw new InvalidDataException("the download does not contain NotchHUD.exe");
-                    replace = $"  Copy-Item -Path (Join-Path {Q(files)} '*') -Destination {Q(target)} -Recurse -Force";
                 }
-                else if (InstallKind == Kind.Portable)
-                    replace = $"  Copy-Item -Path {Q(download)} -Destination {Q(exe)} -Force";
-                else
-                    replace = $"  $p = Start-Process -FilePath {Q(download)} -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru\r\n" +
-                              "  if ($p.ExitCode -ne 0) { throw \"setup exited with code $($p.ExitCode)\" }";
-
                 string script = Path.Combine(work, "install.ps1");
-                File.WriteAllText(script, string.Join("\r\n", new[]
-                {
-                    "$ErrorActionPreference = 'Stop'",
-                    $"$log = {Q(Path.Combine(work, "install.log"))}",
-                    $"try {{ Wait-Process -Id {Environment.ProcessId} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{ }}",
-                    "Start-Sleep -Milliseconds 500",
-                    "try {",
-                    replace,
-                    $"  'installed {tag}' | Out-File $log",
-                    "} catch { $_ | Out-File $log }",
-                    $"Start-Process -FilePath {Q(exe)}",
-                }));
+                // With its mark at the front Windows PowerShell reads it as UTF-8; folders can have any letters in their names.
+                File.WriteAllText(script, Script(InstallKind, download, files, target, exe, work, Environment.ProcessId, tag), new System.Text.UTF8Encoding(true));
 
                 File.WriteAllText(Path.Combine(work, "expected.txt"), tag); // read at the next start, to tell whether it worked
                 Log.Write($"update: installing {tag} ({InstallKind}) into {target}");
                 Process.Start(new ProcessStartInfo
                 {
-                    FileName = "powershell.exe",
+                    // The whole path: by its name alone Windows would look for it in other folders first.
+                    FileName = PowerShell,
+                    WorkingDirectory = work,
                     Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\"",
                     UseShellExecute = false,
                     CreateNoWindow = true,

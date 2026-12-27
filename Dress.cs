@@ -130,7 +130,27 @@ static class Dress
                 c.Width = (int)(meant * k);
             }
         }
-        l.HandleCreated += (_, _) => Later();
+        // To a screen with another scaling the window goes along, and again without the columns.
+        System.Windows.Forms.Form? home = null;
+        void Moved(object? sender, DpiChangedEventArgs e)
+        {
+            if (l.OwnWidths || e.DeviceDpiOld <= 0 || e.DeviceDpiOld == e.DeviceDpiNew) return;
+            // Once the window has its new size.
+            l.BeginInvoke(() =>
+            {
+                foreach (ColumnHeader c in l.Columns)
+                {
+                    int meant = c.Tag is int own ? own : c.Width;
+                    c.Tag = null;
+                    c.Width = (int)Math.Round(meant * (e.DeviceDpiNew / (double)e.DeviceDpiOld));
+                }
+                Fit();
+            });
+        }
+        void Settle() { if (home != null || l.FindForm() is not { } f) return; home = f; f.DpiChanged += Moved; }
+        l.Disposed += (_, _) => { if (home != null) home.DpiChanged -= Moved; };
+        l.HandleCreated += (_, _) => { Settle(); Later(); };
+        Settle();
         if (l.IsHandleCreated) Later();
         l.ClientSizeChanged += (_, _) => Fit(); // a scroll bar that comes or goes changes it too
         l.GotFocus += (_, _) => Repaint(l);

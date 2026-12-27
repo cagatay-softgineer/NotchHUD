@@ -2,6 +2,21 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.4.3 (2026-12-27)
+
+### Security
+- **Updates are unpacked where only administrators can write.** NotchHUD runs as administrator, but the downloaded installer waited in a folder of the user: malware that was already running without rights could have exchanged it after the check and gained rights. The folder is now `C:\ProgramData\NotchHUD`, made for each update and checked to belong to administrators alone.
+- PowerShell and other tools of Windows are started by their whole path.
+
+### Fixed
+- An update could fail when the folder of NotchHUD has a curly apostrophe in its name.
+- Columns of lists follow when an open window moves to a screen with another scaling, and back.
+- Opening *What it has learned* right after a session could leave an older result in use until the next session.
+- The uninstaller removes the folder of updates.
+
+### Development
+- Every push installs the real setup on a clean machine, starts NotchHUD with administrator rights, looks at its log, runs the setup over it again, quits and uninstalls it.
+
 ## 3.4.2 (2026-12-27)
 
 ### Fixed

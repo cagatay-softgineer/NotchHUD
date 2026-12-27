@@ -57,16 +57,20 @@ Name: "{autodesktop}\NotchHUD"; Filename: "{app}\NotchHUD.exe"; Tasks: desktopic
 
 [Run]
 ; Same scheduled task NotchHUD's own "Start with Windows" setting creates (runs elevated at sign-in, no UAC prompt).
-Filename: "schtasks.exe"; Parameters: "/Create /TN ""NotchHUD"" /TR ""\""{app}\NotchHUD.exe\"""" /SC ONLOGON /RL HIGHEST /F"; Flags: runhidden; Tasks: autostart
+Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN ""NotchHUD"" /TR ""\""{app}\NotchHUD.exe\"""" /SC ONLOGON /RL HIGHEST /F"; Flags: runhidden; Tasks: autostart
 Filename: "{tmp}\PawnIO_setup.exe"; Parameters: "-install -silent"; StatusMsg: "Installing the PawnIO sensor driver..."; Flags: waituntilterminated; Tasks: pawnio
 ; NotchHUD requires admin, so it must inherit setup's elevated token. Without runascurrentuser a
 ; postinstall entry runs as the original, non-elevated user and Windows refuses to start it.
 Filename: "{app}\NotchHUD.exe"; Description: "Start NotchHUD now"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
-Filename: "schtasks.exe"; Parameters: "/Delete /TN ""NotchHUD"" /F"; Flags: runhidden; RunOnceId: "RemoveTask"
-Filename: "taskkill.exe"; Parameters: "/IM NotchHUD.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
-Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""NotchHUD phone view"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""NotchHUD"" /F"; Flags: runhidden; RunOnceId: "RemoveTask"
+Filename: "{sys}\taskkill.exe"; Parameters: "/IM NotchHUD.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""NotchHUD phone view"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule"
+
+[UninstallDelete]
+; Where updates are unpacked. Settings and history in the user's folder stay.
+Type: filesandordirs; Name: "{commonappdata}\NotchHUD"
 
 [Code]
 // Ask a running NotchHUD to quit (it saves the current session), then make sure it is gone.
@@ -78,10 +82,10 @@ begin
   for I := 1 to 20 do
   begin
     Sleep(250);
-    Exec('cmd.exe', '/C tasklist /FI "IMAGENAME eq NotchHUD.exe" | find /I "NotchHUD.exe" >nul', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{cmd}'), ExpandConstant('/C {sys}\tasklist.exe /FI "IMAGENAME eq NotchHUD.exe" | {sys}\find.exe /I "NotchHUD.exe" >nul'), ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
     if ResultCode <> 0 then Exit;
   end;
-  Exec('taskkill.exe', '/IM NotchHUD.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM NotchHUD.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 // PawnIO is the driver the sensor library uses to read CPU temperature.

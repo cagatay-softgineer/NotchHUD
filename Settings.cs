@@ -725,7 +725,7 @@ sealed class SettingsForm : Form
         Header("DATA");
         Btn("Open data folder", 28, _y, 160, () =>
         {
-            try { Process.Start(new ProcessStartInfo("explorer.exe", Log.Folder) { UseShellExecute = true }); } catch { }
+            try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), Log.Folder) { UseShellExecute = true }); } catch { }
         });
         Btn("Problems and fixes…", 28, _y + 40, 210, () => _host.ShowProblems());
         Btn("Reset this profile's layout", 196, _y, 290, () =>
