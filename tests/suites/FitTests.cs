@@ -59,7 +59,7 @@ static class FitTestsMain
                     }
                 }
                 f.Size = usual;
-                if (Dark.Base == 96 && lang == "en") Moved(f, name);
+                if (Dark.Base == 96 && lang == "en" && f.DeviceDpi == 96) Moved(f, name);
             };
             string dir = Path.Combine(Log.Folder, lang);
             NotchWindow.RenderPreviews(dir);
