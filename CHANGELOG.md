@@ -2,7 +2,7 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 3.4.4 (2026-12-27)
 
 ### Fixed
 - **1% and 0.1% lows of a session were too low after several long stutters.** All frames longer than 0.2 s counted as long as the longest of them. Sessions already in the history keep their numbers, so the first new ones can look a little better than old ones.
