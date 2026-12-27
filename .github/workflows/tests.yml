@@ -32,6 +32,9 @@ jobs:
             8
             17
             21
+      - name: A screen of usual size
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: Build the app
         run: dotnet build NotchHUD.csproj -c Release -warnaserror
       - name: Texts and translations
@@ -48,7 +51,6 @@ jobs:
       - name: Every window on a screen with 150 % scaling
         shell: powershell
         run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
           powershell -File tests/tools/scaling.ps1 -Steps 2
           $env:__COMPAT_LAYER = 'RunAsInvoker'
           Start-Process bin/Release/net10.0-windows/win-x64/NotchHUD.exe -ArgumentList '--preview', "$pwd\results\previews-150" -Wait
