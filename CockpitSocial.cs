@@ -17,7 +17,10 @@ sealed partial class CockpitView
         if (t.Title.Length == 0) { Tell("Play something in Spotify, a browser or any player, and it shows up here.", Body(17), T.Label, r); return; }
         bool wide = r.Width > U(420) && r.Height < U(150);
         float buttons = U(132), text = wide ? r.Width - buttons - U(24) : r.Width;
-        Raw(t.Title, Strong(22), T.Ink, r.X, r.Y + U(20), text);
+        // The cover at the top left, as high as the title and the artist; beside them the rest of the width.
+        float art = U(54), lx = r.X + art + U(14), line = Math.Max(U(40), text - art - U(14));
+        Cover(new RectangleF(r.X, r.Y + U(2), art, art), d.Cover);
+        Raw(t.Title, Strong(22), T.Ink, lx, r.Y + U(20), line);
         float y = r.Y + U(62), bottom = wide ? r.Bottom : r.Bottom - U(44);
         bool bar = t.Length > 0 && y + U(26) < r.Bottom;
         // Lyrics were asked for, so on a short card they come before the progress bar, the buttons and the artist;
@@ -29,11 +32,11 @@ sealed partial class CockpitView
             bar &= room >= LyricBar + (room >= LyricThree ? LyricThree : LyricOne);
             if (room < LyricOne)
             {
-                LyricBand(new RectangleF(r.X, r.Y + U(28), text, U(26)), d, 1);
+                LyricBand(new RectangleF(lx, r.Y + U(28), line, U(26)), d, 1);
                 y = bottom = r.Bottom;
             }
         }
-        if (y < r.Bottom) Raw(t.Artist.Length > 0 && t.App.Length > 0 ? $"{t.Artist} · {t.App}" : t.Artist + t.App, Body(17), T.Soft, r.X, r.Y + U(46), text);
+        if (y < r.Bottom) Raw(t.Artist.Length > 0 && t.App.Length > 0 ? $"{t.Artist} · {t.App}" : t.Artist + t.App, Body(17), T.Soft, lx, r.Y + U(46), line);
         if (bar)
         {
             int at = t.PositionNow(d.Now);
@@ -55,6 +58,56 @@ sealed partial class CockpitView
         _g.FillPolygon(b, new PointF[] { new(cx + U(38), cy - k), new(cx + U(38), cy + k), new(cx + U(38) + k * 1.4f, cy) });
         _g.FillRectangle(b, cx + U(38) + k * 1.5f, cy - k, U(3), k * 2);
         Spot(cx - U(46), "previous"); Spot(cx, "toggle"); Spot(cx + U(46), "next");
+    }
+
+    Bitmap? _cover;
+    byte[]? _coverOf;
+
+    /// <summary>The cover with rounded corners; a note in its place while there is none, so that the text stays where it is.</summary>
+    void Cover(RectangleF box, byte[]? bytes)
+    {
+        if (!ReferenceEquals(bytes, _coverOf))
+        {
+            _coverOf = bytes;
+            _cover?.Dispose();
+            _cover = Picture(bytes, (int)Math.Ceiling(box.Width * 2));
+        }
+        using var p = Round(box, U(8));
+        if (_cover is { } pic)
+        {
+            var state = _g.Save();
+            _g.SetClip(p, CombineMode.Intersect);
+            _g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            // Not square, as video pictures are: filled from the middle.
+            float k = Math.Max(box.Width / pic.Width, box.Height / pic.Height), w = pic.Width * k, h = pic.Height * k;
+            _g.DrawImage(pic, box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h);
+            _g.Restore(state);
+            using var edge = new Pen(Rule(30), 1);
+            _g.DrawPath(edge, p);
+            return;
+        }
+        using (var b = new SolidBrush(Rule(16))) _g.FillPath(b, p);
+        var f = Strong(24);
+        SayOn(_g, "♪", f, T.Accent, box.X + box.Width / 2 - _g.MeasureString("♪", f, PointF.Empty, _line).Width / 2, box.Y + box.Height / 2 + Ascent(f) / 2 - U(2));
+    }
+
+    /// <summary>A picture from a player's bytes, made small once. Null when they are not a picture.</summary>
+    internal static Bitmap? Picture(byte[]? bytes, int size)
+    {
+        if (bytes is not { Length: > 0 }) return null;
+        try
+        {
+            using var ms = new MemoryStream(bytes);
+            using var img = Image.FromStream(ms, false, true);
+            float k = Math.Min(1, size / (float)Math.Max(img.Width, img.Height));
+            int w = Math.Max(1, (int)(img.Width * k)), h = Math.Max(1, (int)(img.Height * k));
+            var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using var g = Graphics.FromImage(bmp);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(img, 0, 0, w, h);
+            return bmp;
+        }
+        catch (Exception ex) when (ex is ArgumentException or OutOfMemoryException or System.Runtime.InteropServices.ExternalException) { return null; }
     }
 
     float LyricThree => U(4) + U(26) * 3;

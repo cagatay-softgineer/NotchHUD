@@ -83,7 +83,7 @@ Switch on **Settings → Phone** and point the phone's camera at the code. The C
 
 ### Music, voice chat and streams
 Three more cards for the Cockpit and the phone, set up under **Settings → Connections**:
-- **Music and video** from any player Windows knows: Spotify, Spotifast, browsers, video players. With buttons.
+- **Music and video** from any player Windows knows: Spotify, Spotifast, browsers, video players. With the cover at the top left and buttons.
 - **Lyrics** (switch on in Settings, Connections): the line before, the one sung now and the next, in time with the song. While no game runs they take the clock's place on the main card in big letters, karaoke style: the word sung now lights up in the theme's colour with a line growing under it, the words sung stay bright and the ones to come are dim (when a song times only its lines, the words are guessed to go by evenly). The clock comes back when the music pauses. While a game runs they show on the music card. A new line slides in, a line too long for the card scrolls along while it is sung, and where every word is timed the words light up one by one. With motion switched off nothing slides, and a long line shows in two halves. They come from [LRCLIB](https://lrclib.net), a free and open lyrics database; only songs with timed lyrics show them.
 - **TeamSpeak 5 and 6:** who is in your channel and who speaks. Switch on *Remote Apps* in TeamSpeak and allow NotchHUD once.
 - **Discord:** the same, through an application of your own, because Discord tells this to nobody else. The page explains the four steps.
@@ -268,6 +268,7 @@ While a game is in front, NotchHUD raises its CPU priority. It also puts browser
 
   Switch themes from **Settings** or the tray menu's **Theme** submenu.
 - **Theme motion:** living themes (Aurora, Holo, Synthwave, Matrix, Phosphor, Nebula, Inferno) redraw about 20 times a second once the notch has settled, so they never compete with the game. Turn it off with *Theme motion* in Settings.
+- **Performance:** *Settings → Performance* chooses how hard NotchHUD itself works. **Balanced** is how it always ran; **Light** uses the least processor and graphics card time; **Smooth** moves most smoothly. Or set each on its own: how often the notch shows new readings (1, 2 or 4 a second), the top frame rate of its animations and of theme motion, how often the sensors are read (every 1, 2 or 5 seconds), the top frame rate of the Cockpit's moving lyrics, and how often the Cockpit shows new readings while a game runs. FPS, frame times and stutters are measured the same whatever is chosen.
 - **Layout:** position (left, centre or right), size and opacity can all be changed.
 - **Animation:** spring animations and counting numbers, which can be turned off.
 
@@ -332,7 +333,8 @@ Double-click the tray icon to open **Settings**. Every change applies at once. I
 | **Game mode** | Power plan, refresh rate, sound output and Cockpit theme while a game runs |
 | **Behaviour** | Pre-flight scan, session summary, auto-optimizer, always-on, Minecraft fullscreen fix, recording for the replay, animations, theme motion |
 | **Alerts** | Which alerts to show, voice, how long alerts stay, and the temperature and ping levels where readings turn amber and red |
-| **Advanced** | Theme motion frame rate, update checks, start with Windows, hotkeys, helping to improve NotchHUD, data folder, reset layout |
+| **Performance** | How hard NotchHUD works: Light, Balanced or Smooth, or each number on its own (see below) |
+| **Advanced** | Update checks, start with Windows, hotkeys, helping to improve NotchHUD, data folder, reset layout |
 
 ### Layout
 

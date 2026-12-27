@@ -65,9 +65,28 @@ static class CockpitPreview
         d.Extra = new() { "media", "voice", "stream" };
         d.Track = new Track("Night Drive", "Sample Artist", "Spotify", true, 254, 97, d.Now);
         d.Lyrics = Lyrics.Parse("[01:30.00]Streetlights counting down the miles\n[01:35.50]Radio low, the engine hums\n[01:41.20]We chase the morning, nowhere near");
+        d.Cover = SampleCover();
         d.Voice = new VoiceRoom("TeamSpeak", "Friday games", new List<Speaker> { new("Ada", false, false, false, true), new("Bora", true, false, false, false), new("Cem", false, true, false, false), new("Deniz", true, false, false, false), new("Eda", false, false, true, false) }, "");
         d.Stream = new StreamState(true, true, 3725, true, 3600, 6012, 0.8f, 60, "samplechannel", 14, new List<ChatLine> { new("viewer_one", "that corner was close"), new("Mert", "nice lap!"), new("driftfan", "what settings do you play on?") }, "");
         return d;
+    }
+
+    /// <summary>A made-up cover: a sunset over a road, as a PNG like the ones players give.</summary>
+    internal static byte[] SampleCover()
+    {
+        using var bmp = new Bitmap(300, 300);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var sky = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, 300, 300), Color.FromArgb(40, 20, 90), Color.FromArgb(240, 110, 80), 90f)) g.FillRectangle(sky, 0, 0, 300, 300);
+            using (var sun = new SolidBrush(Color.FromArgb(255, 210, 90))) g.FillEllipse(sun, 90, 110, 120, 120);
+            using (var ground = new SolidBrush(Color.FromArgb(25, 15, 40))) g.FillRectangle(ground, 0, 190, 300, 110);
+            using var road = new SolidBrush(Color.FromArgb(70, 60, 90));
+            g.FillPolygon(road, new[] { new Point(140, 190), new Point(160, 190), new Point(260, 300), new Point(40, 300) });
+        }
+        using var ms = new MemoryStream();
+        bmp.Save(ms, ImageFormat.Png);
+        return ms.ToArray();
     }
 
     /// <summary>

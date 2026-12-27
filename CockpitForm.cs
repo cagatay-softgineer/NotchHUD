@@ -24,7 +24,8 @@ sealed class CockpitForm : Form
 
     /// <summary>The arrangement for a kind of screen, and where a new one goes. Set by the notch.</summary>
     public Func<string, string?>? Own;
-    public Action<string, string, bool>? Keep;  // kind of screen, arrangement ("" = the standard one), for this game only
+    public Action<string, string, bool>? Keep;
+    public int SingFps = 30;                    // top frame rate of moving lyrics without a game, from Settings, Performance; half that in one  // kind of screen, arrangement ("" = the standard one), for this game only
     public string GameName = "";
     public bool OwnForGame;
     public bool Editing => _editor != null;
@@ -108,7 +109,7 @@ sealed class CockpitForm : Form
         _lively = motion;
         if (motion && d.Lyrics != null && d.Track.Playing)
         {
-            _sing.Interval = 1000 / (d.InGame ? Math.Clamp(fps / 2, 8, 15) : Math.Clamp(fps, 15, 30));
+            _sing.Interval = 1000 / (d.InGame ? Math.Clamp(SingFps / 2, 5, 30) : Math.Clamp(SingFps, 10, 60));
             if (!_sing.Enabled) _sing.Start();
         }
         else _sing.Stop();

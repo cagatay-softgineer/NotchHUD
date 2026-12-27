@@ -196,6 +196,7 @@ sealed partial class NotchWindow
         if (phone && second) _phone!.Feed(data, Theme.Get(theme));
         if (!CockpitOpen) return;
         _cockpit!.GameName = game;
+        _cockpit.SingFps = _config.CockpitFps;
         _cockpit.OwnForGame = new[] { "wide", "small", "tall" }.Any(k => game.Length > 0 && _config.CockpitPlans.ContainsKey(PlanKey(k, true)));
         _cockpit.Feed(data, theme, _config.Motion && _config.Animate, _config.MotionFps, second, $"{_plans}|{game}");
     }
@@ -216,7 +217,7 @@ sealed partial class NotchWindow
             CpuWarn = _config.CpuWarn, CpuHot = _config.CpuHot, GpuWarn = _config.GpuWarn, GpuHot = _config.GpuHot, PingWarn = _config.PingWarn, PingHot = _config.PingHot,
             CpuLoads = _trends[0], GpuLoads = _trends[1], CpuTemps = _trends[2], GpuTemps = _trends[3], Pings = _trends[4],
             Ping = _net.LastMs, PingJitter = jitter, PingLoss = _net.Blocked ? float.NaN : loss, RouterPing = _net.Router.Samples > 0 ? _net.Router.Get().avg : float.NaN, Down = _net.DownMbit, Up = _net.UpMbit,
-            Programs = _programs, Games = _gameLines, Track = _config.NowPlaying ? _media.Now : Track.None, Voice = VoiceNow(), Stream = StreamNow(), Extra = ExtraCards(), Error = _frames.Error is { } e ? "FPS cannot be measured: " + e : "",
+            Programs = _programs, Games = _gameLines, Track = _config.NowPlaying ? _media.Now : Track.None, Cover = _config.NowPlaying ? _media.Cover : null, Voice = VoiceNow(), Stream = StreamNow(), Extra = ExtraCards(), Error = _frames.Error is { } e ? "FPS cannot be measured: " + e : "",
         };
         if (_config.Lyrics && d.Track.Title.Length > 0) d.Lyrics = _lyrics.For(d.Track);
         if (_alert != null && Environment.TickCount64 < _alertUntil) d.Alert = _alert;

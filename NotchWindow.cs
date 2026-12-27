@@ -213,6 +213,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
         catch { }
         _frames.Start();
+        _sensors.Every = _config.SensorSec;
         _sensors.Start();
         _events.Start();
         _net.Start();
@@ -683,7 +684,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
         if (second) Trends();
         CoverNotch(steady: true);
-        FeedCockpit(second);
+        // How often new readings are drawn is chosen in Settings, Performance; they are measured four times a second all the same.
+        if (_tick % (4 / Math.Clamp(_inGame ? _config.CockpitGameRate : _config.UpdateRate, 1, 4)) == 0) FeedCockpit(second);
         if (!OnScreen)
         {
             // Nothing is drawn that would take an old alert down, and while one stands no other can follow.
@@ -692,7 +694,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
         UpdateLayout(now);
         if (_tick % 240 == 0) _drawn = 0; // once a minute regardless, should anything have disturbed the window
-        Render();
+        if (_tick % (4 / Math.Clamp(_config.UpdateRate, 1, 4)) == 0 || _alert != null) Render();
         if (second) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
@@ -1271,6 +1273,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
     const float Ear = 7;
     int AmbientMs => 1000 / Math.Clamp(_config.MotionFps, 5, 60);
+    /// <summary>Between pictures while the notch opens, closes or counts: the top frame rate of Settings, Performance.</summary>
+    int AnimMs => Math.Max(15, 1000 / Math.Clamp(_config.AnimFps, 15, 60));
 
     /// <summary>The screen chosen in Settings, or the primary one.</summary>
     Screen TargetScreen =>
@@ -1369,7 +1373,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (first) { _w = v == View.Boot ? S(30) : tw; _h = th; } // the boot sequence opens out from a dot
         if (Math.Abs(_tw - _w) > 0.5f || Math.Abs(_th - _h) > 0.5f || _fade < 1 || v == View.Boot)
         {
-            _animTimer.Interval = 15;
+            _animTimer.Interval = AnimMs;
             _animTimer.Start();
         }
         else if (Ambient && !_animTimer.Enabled)
@@ -1781,9 +1785,9 @@ sealed partial class NotchWindow : Form, ISettingsHost
                 if (Ambient) _animTimer.Interval = AmbientMs;
                 else _animTimer.Stop();
             }
-            else _animTimer.Interval = 30; // only a number or the stutter flash is changing
+            else _animTimer.Interval = Math.Max(30, AnimMs); // only a number or the stutter flash is changing
         }
-        else _animTimer.Interval = 15;
+        else _animTimer.Interval = AnimMs;
         Render();
     }
 
@@ -3327,6 +3331,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     {
         Persist();
         Learner.Enabled = _config.Learn;
+        _sensors.Every = _config.SensorSec;
         UseLinks();
         _drawn = 0;
         if (_speaks != L.Code)

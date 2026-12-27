@@ -233,6 +233,34 @@ sealed class Config
 
     public int AlertTime { get; set; } = 100;        // how long alerts stay up, percent of normal
     public int MotionFps { get; set; } = 20;         // redraw rate of living themes once the notch has settled
+
+    // How hard NotchHUD itself works. FPS is measured the same whatever is chosen here.
+    public string Speed { get; set; } = "Balanced";  // Light, Balanced, Smooth, or Custom when the numbers below are set one by one
+    public int UpdateRate { get; set; } = 4;         // the notch drawn with new readings 1, 2 or 4 times a second
+    public int SensorSec { get; set; } = 1;          // temperatures, clocks and loads read every 1, 2 or 5 seconds
+    public int AnimFps { get; set; } = 60;           // top frame rate of the notch opening, closing and counting
+    public int CockpitFps { get; set; } = 30;        // top frame rate of the Cockpit's moving lyrics without a game; half that in one
+    public int CockpitGameRate { get; set; } = 4;    // the Cockpit drawn with new readings 1, 2 or 4 times a second while a game runs
+
+    /// <summary>The choices of the Performance page, each a whole set of the numbers above.</summary>
+    public static readonly (string Name, int Update, int Sensor, int Anim, int Motion, int Cockpit, int Game)[] Speeds =
+    {
+        ("Light", 2, 2, 30, 10, 15, 1),
+        ("Balanced", 4, 1, 60, 20, 30, 4),
+        ("Smooth", 4, 1, 60, 40, 60, 4),
+    };
+
+    /// <summary>Sets every number to those of a choice; "Custom" leaves them.</summary>
+    public void UseSpeed(string name)
+    {
+        var s = Speeds.FirstOrDefault(x => x.Name == name);
+        if (s.Name == null) { Speed = "Custom"; return; }
+        (Speed, UpdateRate, SensorSec, AnimFps, MotionFps, CockpitFps, CockpitGameRate) = (s.Name, s.Update, s.Sensor, s.Anim, s.Motion, s.Cockpit, s.Game);
+    }
+
+    /// <summary>The choice the numbers now make up, or "Custom".</summary>
+    public string SpeedOf() =>
+        Speeds.FirstOrDefault(x => (x.Update, x.Sensor, x.Anim, x.Motion, x.Cockpit, x.Game) == (UpdateRate, SensorSec, AnimFps, MotionFps, CockpitFps, CockpitGameRate)).Name ?? "Custom";
     public Dictionary<string, string> Hotkeys { get; set; } = new(); // command id -> keys, only the ones changed; "" = none
 
     // Parts seen at the last start, to notice a new processor or graphics card.
@@ -333,6 +361,12 @@ sealed class Config
         GameProfiles.RemoveAll(g => g == null || g.Key.Length == 0 || FindProfile(g.Profile) == null);
         AlertTime = Math.Clamp(AlertTime, 50, 300);
         MotionFps = Math.Clamp(MotionFps, 5, 60);
+        if (UpdateRate is not (1 or 2 or 4)) UpdateRate = 4;
+        if (SensorSec is not (1 or 2 or 5)) SensorSec = 1;
+        if (CockpitGameRate is not (1 or 2 or 4)) CockpitGameRate = 4;
+        AnimFps = Math.Clamp(AnimFps, 15, 60);
+        CockpitFps = Math.Clamp(CockpitFps, 10, 60);
+        Speed = SpeedOf();
     }
 
     public Profile? FindProfile(string name) =>

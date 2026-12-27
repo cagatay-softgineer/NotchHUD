@@ -19,6 +19,12 @@ public sealed class Sensors : IDisposable
     List<ISensor> _cpuThreads = new();
     System.Threading.Timer? _timer;
     int _busy, _gpuTries, _polls;
+
+    /// <summary>
+    /// The processor and graphics card are read on every this many polls (of a second each). In between, the last
+    /// readings stand, and everything that counts seconds goes on counting.
+    /// </summary>
+    public int Every { get; set; } = 1;
     double _costFast, _costSlow, _costDrives; // milliseconds spent reading, for the log
 
     public volatile float CpuTemp = float.NaN;
@@ -358,8 +364,11 @@ public sealed class Sensors : IDisposable
             _polls++;
             ReopenIfLost();
             long t0 = Stopwatch.GetTimestamp();
-            _cpuHw?.Update();
-            _gpuHw?.Update();
+            if (Every <= 1 || _polls % Every == 1 || _polls <= 5)
+            {
+                _cpuHw?.Update();
+                _gpuHw?.Update();
+            }
             _costFast += Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
             if (_gpuHw != null && _gpuTries < 6 && (_gpu == null || _gpuLoad == null || _vramUsed == null))
                 PickGpuSensors();

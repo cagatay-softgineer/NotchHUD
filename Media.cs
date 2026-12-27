@@ -23,6 +23,10 @@ sealed class MediaWatch : IDisposable
     public volatile bool Enabled = true;
     /// <summary>Windows answers. Without it the title of Spotify's window has to do.</summary>
     public volatile bool Works;
+    /// <summary>The picture of what plays, as the player gave it (a JPEG or PNG); null when it has none.</summary>
+    public volatile byte[]? Cover;
+    string _coverOf = "";
+    int _coverLooks;
 
     readonly AutoResetEvent _wake = new(false);
     volatile string _command = "";
@@ -72,7 +76,7 @@ sealed class MediaWatch : IDisposable
 
     // Positions in the interfaces of Windows.Media.Control. The first six belong to IUnknown and IInspectable.
     const int Request = 6, CurrentSession = 6, SourceApp = 6, Properties = 7, Timeline = 8, Playback = 9, Next = 16, Previous = 17, Toggle = 20;
-    const int GetTitle = 6, GetArtist = 9, GetAlbum = 10, GetStatus = 7, GetEnd = 7, GetPosition = 10, GetUpdated = 11;
+    const int GetTitle = 6, GetArtist = 9, GetAlbum = 10, GetThumbnail = 15, GetStatus = 7, GetEnd = 7, GetPosition = 10, GetUpdated = 11, OpenRead = 6;
 
     static IntPtr Manager()
     {
@@ -91,7 +95,7 @@ sealed class MediaWatch : IDisposable
     void Look(IntPtr manager, string command)
     {
         IntPtr s = Get(manager, CurrentSession);
-        if (s == IntPtr.Zero) { Now = Track.None; return; }
+        if (s == IntPtr.Zero) { Now = Track.None; Cover = null; _coverOf = ""; return; }
         IntPtr props = IntPtr.Zero, play = IntPtr.Zero, line = IntPtr.Zero;
         try
         {
@@ -113,9 +117,62 @@ sealed class MediaWatch : IDisposable
             if (at.Year < 2020) at = DateTime.Now;
             string title = Text(props, GetTitle);
             Now = title.Length == 0 ? Track.None : new Track(title, Text(props, GetArtist), App(Text(s, SourceApp)), playing, (int)(end / 10_000_000), position / 1e7f, at, Text(props, GetAlbum));
+            LookAtCover(props, Now);
         }
         finally { foreach (IntPtr p in new[] { props, play, line, s }) if (p != IntPtr.Zero) Marshal.Release(p); }
     }
+
+    /// <summary>
+    /// The cover, read when the song changes and twice more in the seconds after: players often send the
+    /// new picture a moment after the new title.
+    /// </summary>
+    void LookAtCover(IntPtr props, Track t)
+    {
+        string key = t.Title + "\n" + t.Artist + "\n" + t.Album;
+        if (key != _coverOf) { (_coverOf, _coverLooks) = (key, 0); Cover = null; }
+        if (t.Title.Length == 0 || _coverLooks > 4) return;
+        if (_coverLooks++ % 2 != 0) return;
+        try
+        {
+            if (ReadCover(props) is { Length: > 0 } bytes && !(Cover is { } old && old.AsSpan().SequenceEqual(bytes))) Cover = bytes;
+        }
+        catch (Exception ex) { if (_coverLooks == 1) Log.Write("media: no cover, " + ex.Message); }
+    }
+
+    /// <summary>The bytes of the picture behind the media properties' Thumbnail. Null when there is none.</summary>
+    static byte[]? ReadCover(IntPtr props)
+    {
+        IntPtr thumb = Get(props, GetThumbnail);
+        if (thumb == IntPtr.Zero) return null;
+        try
+        {
+            IntPtr stream = Wait(Get(thumb, OpenRead));
+            if (stream == IntPtr.Zero) return null;
+            try
+            {
+                var id = new Guid("0000000c-0000-0000-C000-000000000046"); // IStream
+                Check(CreateStreamOverRandomAccessStream(stream, ref id, out IntPtr com));
+                try
+                {
+                    var read = Method<ReadBytes>(com, 3);
+                    using var all = new MemoryStream();
+                    var buffer = new byte[65536];
+                    while (all.Length < 8 << 20)
+                    {
+                        Check(read(com, buffer, buffer.Length, out int n));
+                        if (n <= 0) break;
+                        all.Write(buffer, 0, n);
+                    }
+                    return all.Length > 0 && all.Length < 8 << 20 ? all.ToArray() : null;
+                }
+                finally { Marshal.Release(com); }
+            }
+            finally { Marshal.Release(stream); }
+        }
+        finally { Marshal.Release(thumb); }
+    }
+
+    delegate int ReadBytes(IntPtr self, [Out] byte[] buffer, int count, out int read);
 
     /// <summary>"Spotify.exe" and "Microsoft.ZuneMusic_8wekyb3d8bbwe!App" as people know them.</summary>
     internal static string App(string id)
@@ -179,4 +236,5 @@ sealed class MediaWatch : IDisposable
     [DllImport("combase.dll")] static extern int WindowsDeleteString(IntPtr h);
     [DllImport("combase.dll")] static extern IntPtr WindowsGetStringRawBuffer(IntPtr h, out uint length);
     [DllImport("combase.dll")] static extern int RoGetActivationFactory(IntPtr name, ref Guid id, out IntPtr factory);
+    [DllImport("shcore.dll")] static extern int CreateStreamOverRandomAccessStream(IntPtr stream, ref Guid id, out IntPtr com);
 }

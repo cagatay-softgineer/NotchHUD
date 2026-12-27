@@ -2,6 +2,16 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.7.0 (2026-12-27)
+
+### New
+- **Performance settings.** A new page in Settings chooses how hard NotchHUD itself works: **Light** uses the least processor and graphics card time, **Balanced** is how it always ran, **Smooth** moves most smoothly. Each number can also be set on its own, which makes it Custom: how often the notch shows new readings (1, 2 or 4 a second), the top frame rate of its animations (15 to 60) and of theme motion, how often temperatures, clocks and loads are read (every 1, 2 or 5 seconds), the top frame rate of the Cockpit's moving lyrics, and how often the Cockpit shows new readings while a game runs. FPS, frame times and stutters are measured the same whatever is chosen. The theme motion frame rate moved here from Advanced.
+- **The cover of what plays** at the top left of the Cockpit's music card, as the player gives it to Windows (Spotify, Spotifast, browsers, video players). It is read again in the seconds after a new song starts, as players often send the picture a moment after the title; a note stands in its place while there is none.
+
+### Development
+- Suite `game1`–`game3`: the three choices and Custom, repairing bad numbers, reading a cover and making it small, and that a new cover draws the music card again.
+- The preview's sample song has a made-up cover.
+
 ## 3.6.0 (2026-12-27)
 
 ### New

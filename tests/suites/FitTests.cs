@@ -106,7 +106,10 @@ static class FitTestsMain
         using var f = new SettingsForm(new ComboHost()) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
         f.Show();
         float k = Dark.Grown(f);
-        foreach (string page in new[] { "Appearance", "Layout", "Profiles", "Cockpit", "Phone", "Connections", "Game mode", "Behaviour", "Alerts", "Advanced" })
+        // Every page the window has, so that a new one is looked at too.
+        var pages = (string[])typeof(SettingsForm).GetField("Pages", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        Is(pages.Contains("Performance") && pages.Length >= 11, "the pages are found: " + string.Join(", ", pages));
+        foreach (string page in pages)
         {
             f.Open(page);
             Application.DoEvents();

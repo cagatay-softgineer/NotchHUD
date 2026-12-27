@@ -341,6 +341,42 @@ static class GameTestsMain
         c = JsonSerializer.Deserialize<Config>("{}")!;
         c.Upgrade();
         Is(!c.Cockpit && c.CockpitTheme == "", "off until asked for");
+        // ---- how hard NotchHUD works
+        Is(c.Speed == "Balanced" && (c.UpdateRate, c.SensorSec, c.AnimFps, c.MotionFps, c.CockpitFps, c.CockpitGameRate) == (4, 1, 60, 20, 30, 4), "Balanced to begin with, as NotchHUD always ran");
+        c.UseSpeed("Light");
+        Is(c.Speed == "Light" && c.UpdateRate == 2 && c.SensorSec == 2 && c.AnimFps == 30 && c.CockpitGameRate == 1 && c.SpeedOf() == "Light", "Light sets every number");
+        c.MotionFps = 33;
+        Is(c.SpeedOf() == "Custom", "one number of its own makes it Custom");
+        c.UseSpeed("Custom");
+        Is(c.MotionFps == 33 && c.UpdateRate == 2, "and Custom keeps the numbers");
+        c = JsonSerializer.Deserialize<Config>("{\"UpdateRate\":3,\"SensorSec\":0,\"AnimFps\":500,\"CockpitFps\":1,\"CockpitGameRate\":9,\"Speed\":\"Turbo\"}")!;
+        c.Upgrade();
+        Is((c.UpdateRate, c.SensorSec, c.AnimFps, c.CockpitFps, c.CockpitGameRate) == (4, 1, 60, 10, 4) && c.Speed == "Custom", $"bad numbers repaired: {c.UpdateRate} {c.SensorSec} {c.AnimFps} {c.CockpitFps} {c.CockpitGameRate} {c.Speed}");
+        c = JsonSerializer.Deserialize<Config>("{\"UpdateRate\":1,\"SensorSec\":5,\"AnimFps\":15,\"MotionFps\":5,\"CockpitFps\":10,\"CockpitGameRate\":1}")!;
+        c.Upgrade();
+        Is(c.Speed == "Custom" && c.UpdateRate == 1 && c.SensorSec == 5, "the slowest numbers are kept");
+        // ---- the cover of what plays
+        using (var pic = CockpitView.Picture(CockpitPreview.SampleCover(), 108)) Is(pic is { Width: 108, Height: 108 }, "a cover is read and made small");
+        Is(CockpitView.Picture(new byte[] { 1, 2, 3, 4 }, 108) == null && CockpitView.Picture(null, 108) == null, "and bytes that are no picture are none");
+        using (var wide = new Bitmap(640, 360))
+        {
+            using var ms = new MemoryStream();
+            wide.Save(ms, System.Drawing.Imaging.ImageFormat.Jpeg);
+            using var pic = CockpitView.Picture(ms.ToArray(), 108);
+            Is(pic is { Width: 108, Height: 60 }, "a video's picture keeps its shape");
+        }
+        using (var cv = new CockpitView())
+        {
+            var cd = CockpitPreview.Social(CockpitPreview.Sample(true));
+            cv.Setup(new Size(1920, 1080), "Glass", true, null, cd.Extra);
+            using var pic = new Bitmap(1920, 1080, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            cv.Draw(pic, cd, true, true, 0);
+            Is(cv.Draw(pic, cd, false, false, 0, "media").Count == 0, "the music card rests with the same cover");
+            cd.Cover = CockpitPreview.SampleCover();
+            Is(cv.Draw(pic, cd, false, false, 0, "media").Count == 1, "and is drawn again with a new one");
+            cd.Cover = null;
+            Is(cv.Draw(pic, cd, false, false, 0, "media").Count == 1, "or with none, which shows a note");
+        }
         Is(Hotkeys.Commands.Select(h => h.Default).Distinct().Count() == Hotkeys.Commands.Length, "no shortcut twice");
         // ---- the Cockpit in every theme and size
         var sizes = new[]

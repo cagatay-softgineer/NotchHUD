@@ -38,7 +38,7 @@ interface ISettingsHost
 /// </summary>
 sealed class SettingsForm : Form
 {
-    static readonly string[] Pages = { "Appearance", "Layout", "Profiles", "Cockpit", "Phone", "Connections", "Game mode", "Behaviour", "Alerts", "Advanced" };
+    static readonly string[] Pages = { "Appearance", "Layout", "Profiles", "Cockpit", "Phone", "Connections", "Game mode", "Behaviour", "Alerts", "Performance", "Advanced" };
     static readonly Color Side = Color.FromArgb(18, 18, 21);
     static readonly Color Hover = Color.FromArgb(34, 34, 39);
 
@@ -161,6 +161,7 @@ sealed class SettingsForm : Form
             case "Game mode": GameModePage(); break;
             case "Behaviour": BehaviourPage(); break;
             case "Alerts": AlertsPage(); break;
+            case "Performance": PerformancePage(); break;
             default: AdvancedPage(); break;
         }
         _content.Controls.Add(new Label { Left = 0, Top = _y + 10, Width = 1, Height = 1 }); // bottom padding when scrolling
@@ -646,12 +647,49 @@ sealed class SettingsForm : Form
         Pair("Ping (ms)", 10, 1000, C.PingWarn, C.PingHot, (a, b) => { C.PingWarn = a; C.PingHot = b; });
     }
 
-    void AdvancedPage()
+    /// <summary>How hard NotchHUD works: a choice of three, and every number of it on its own.</summary>
+    void PerformancePage()
     {
-        Header("PERFORMANCE");
-        Slider("Theme motion frame rate", 5, 60, C.MotionFps, v => C.MotionFps = v, v => $"{v} fps");
+        string[] speeds = { "Light", "Balanced", "Smooth", "Custom" };
+        ComboBox? speed = null;
+        bool quiet = false;
+        // A number set on its own turns the choice into Custom, or into the one it now matches.
+        void Own(Action set) { set(); C.Speed = C.SpeedOf(); if (speed != null) { quiet = true; speed.SelectedItem = C.Speed; quiet = false; } }
+        Combo("Performance", speeds, C.Speed, v =>
+        {
+            if (quiet || v == "Custom") return;
+            C.UseSpeed(v);
+            BeginInvoke(() => ShowPage("Performance")); // the numbers below show the new choice
+        });
+        speed = _content.Controls.OfType<ComboBox>().Last();
+        Note("Light uses the least processor and graphics card time, Smooth moves most smoothly. Balanced is how NotchHUD has always run. FPS, frame times and stutters are measured the same in all of them: only how often NotchHUD reads and draws changes.");
+
+        string[] rates = { "4 a second", "2 a second", "1 a second" };
+        int Rate(string v) => v[0] - '0';
+        string RateText(int n) => $"{n} a second";
+
+        Header("THE NOTCH");
+        Combo("New readings shown", rates, RateText(C.UpdateRate), v => Own(() => C.UpdateRate = Rate(v)));
+        Slider("Animation frame rate", 15, 60, C.AnimFps, v => Own(() => C.AnimFps = v), v => $"{v} fps");
+        Note("The top frame rate while the notch opens, closes and counts to a new number. It rests in between.");
+        Slider("Theme motion frame rate", 5, 60, C.MotionFps, v => Own(() => C.MotionFps = v), v => $"{v} fps");
         Note("Living themes redraw at this rate once the notch has settled. Lower uses less CPU.");
 
+        Header("SENSORS");
+        string[] reads = { "every second", "every 2 seconds", "every 5 seconds" };
+        string ReadText(int n) => n == 1 ? "every second" : $"every {n} seconds";
+        Combo("Read the sensors", reads, ReadText(C.SensorSec), v => Own(() => C.SensorSec = v == "every second" ? 1 : v[6] - '0'));
+        Note("Temperatures, clocks, loads and power. Reading them less often saves processor time; alerts for heat and slowing down then come a little later.");
+
+        Header("THE COCKPIT");
+        Slider("Moving lyrics", 10, 60, C.CockpitFps, v => Own(() => C.CockpitFps = v), v => $"{v} fps");
+        Note("The top frame rate of the lyrics while they move, without a game. While a game runs it is half that.");
+        Combo("While a game runs", rates, RateText(C.CockpitGameRate), v => Own(() => C.CockpitGameRate = Rate(v)));
+        Note("How often the Cockpit is drawn with new readings while you play. Without a game it follows the notch.");
+    }
+
+    void AdvancedPage()
+    {
         Header("SYSTEM");
         Check("Check GitHub for updates", C.CheckUpdates, v => C.CheckUpdates = v);
         var auto = new CheckBox { Text = "Start with Windows", Left = 28, Top = _y, Width = 500, Checked = Autostart.IsEnabled() };
