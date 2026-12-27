@@ -559,6 +559,12 @@ static class Learner
         foreach (var (name, pick, ratio, least, bad, unit) in Metrics)
         {
             var s = long5.Where(r => pick(r) > 0).ToList();
+            // Lows are measured better since 3.4.4, which is no change in the game: only one kind at a time.
+            if (name == "The 1% low")
+            {
+                bool now = s.Count(r => r.TrueLows) >= MinShift;
+                s = s.Where(r => r.TrueLows == now).ToList();
+            }
             if (s.Count < MinShift) continue;
             var x = s.Select(r => (double)pick(r)).ToArray();
             var (split, p) = Split(x);
@@ -649,7 +655,7 @@ static class Learner
         const int Rounds = 4000, Least = 5;
         // Only sessions that recorded what else was going on, of games played often enough to have a normal.
         var groups = use.Where(r => r.Seconds >= 300 && (r.Busy != null || r.Events is { Count: > 0 }))
-            .GroupBy(r => (r.Exe.ToLowerInvariant(), r.Game)).Select(g => g.ToList()).Where(g => g.Count >= 3)
+            .GroupBy(r => (r.Exe.ToLowerInvariant(), r.Game, r.TrueLows)).Select(g => g.ToList()).Where(g => g.Count >= 3)
             .Select(g => g.Select(r => (r, with: Around(r))).ToList()).ToList();
         var names = groups.SelectMany(g => g).SelectMany(x => x.with).GroupBy(n => n, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Count() >= Least).Select(g => g.Key).ToList();

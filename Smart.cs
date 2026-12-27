@@ -48,6 +48,9 @@ public sealed class SessionRecord
 
     // From 1.8 on, for the learner. Null or empty in older records.
     public string App { get; set; } = "";         // NotchHUD version
+    /// <summary>Until 3.4.4 every frame above 0.2 s counted as long as the longest one: lows after long stutters are too low in older records.</summary>
+    [JsonIgnore] public bool TrueLows => Version.TryParse(App, out var v) && v >= FirstTrueLows;
+    static readonly Version FirstTrueLows = new(3, 4, 4);
     public string Driver { get; set; } = "";      // graphics driver
     public string GameVersion { get; set; } = "";
     public string Windows { get; set; } = "";     // build number

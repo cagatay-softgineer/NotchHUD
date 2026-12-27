@@ -2,9 +2,10 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 3.4.5 (2026-12-27)
 
 ### Fixed
+- Lows of 3.4.4 and later are no longer compared with older ones, which could be too low after long stutters. Otherwise a new driver or setting could have been praised for what was only measured better. This covers *Did it help?*, *What it has learned* and comparing two sessions, where the change now reads *measured differently*.
 - The timeline of a session names the frame rate of a cutscene without the moment in which the game speeds up again. A cutscene at 30 FPS was noted with 37.
 
 ### Development
