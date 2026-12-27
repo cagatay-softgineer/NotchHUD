@@ -20,6 +20,7 @@ static class ShareTestMain
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.Dark);
         Config.ReadOnly = false;
         const BindingFlags P = BindingFlags.NonPublic | BindingFlags.Instance;
         foreach (string lang in new[]

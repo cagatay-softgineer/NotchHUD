@@ -121,6 +121,7 @@ static class ImproveTestMain
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.Dark);
         WindowsFormsSynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         if (!Log.Folder.Contains("NotchHUD-tests"))
             return 9;

@@ -12,6 +12,7 @@ static class Program
         if (args.Length >= 2 && args[0] == "--preview")
         {
             ApplicationConfiguration.Initialize();
+            Application.SetColorMode(SystemColorMode.Dark);
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException); // end with an error, not with a dialog somebody has to close
             Config.ReadOnly = true;
             L.Use(args.Length > 2 ? args[2] : "en");
@@ -23,6 +24,7 @@ static class Program
         if (args.Length >= 2 && args[0] == "--sanity")
         {
             ApplicationConfiguration.Initialize();
+            Application.SetColorMode(SystemColorMode.Dark);
             var report = SanityCheck.Run(null, online: !args.Contains("--offline"), null);
             string path = Path.GetFullPath(args[1]);
             File.WriteAllText(path, path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ? report.ToText() : report.ToHtml(),
@@ -55,6 +57,7 @@ static class Program
         try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
 
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.Dark);
         Application.Run(new NotchWindow());
     }
 

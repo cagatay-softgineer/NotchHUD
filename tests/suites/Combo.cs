@@ -91,6 +91,7 @@ static class ComboMain
     internal static int Main(string[] a)
     {
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.Dark);
         if (!Log.Folder.Contains("NotchHUD-tests"))
             return 9;
         var ex = new List<string>();

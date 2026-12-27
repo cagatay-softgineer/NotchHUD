@@ -1,0 +1,178 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace NotchHUD;
+
+/// <summary>The shared look of lists and buttons: it must not change what a click, a key or a tick does.</summary>
+static class DressTestsMain
+{
+    static int ok, bad;
+    static void Is(bool c, string what)
+    {
+        if (c) ok++;
+        else { bad++; Console.WriteLine("FAIL " + what); }
+    }
+
+    [DllImport("user32.dll")] static extern nint SendMessageW(IntPtr h, int m, nint a, nint b);
+    [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, int m, nint a, nint b);
+    [DllImport("user32.dll")] static extern uint GetGuiResources(IntPtr p, uint f);
+    static void Pump(int ms = 60) { var w = Stopwatch.StartNew(); do { Application.DoEvents(); Thread.Sleep(5); } while (w.ElapsedMilliseconds < ms); }
+    /// <summary>The release waits in the queue before the press: a list looks for it there, else it would wait for the real mouse.</summary>
+    static void Press(Control c, nint at) { PostMessageW(c.Handle, 0x202, 0, at); SendMessageW(c.Handle, 0x201, 1, at); Pump(); }
+    static nint At(int x, int y) => (nint)((y << 16) | (x & 0xffff));
+    static Bitmap Shot(Control c) { var b = new Bitmap(c.Width, c.Height); c.DrawToBitmap(b, new Rectangle(0, 0, c.Width, c.Height)); return b; }
+    static bool Has(Bitmap b, Rectangle r, Func<Color, bool> want)
+    {
+        for (int y = Math.Max(0, r.Top); y < Math.Min(b.Height, r.Bottom); y++) for (int x = Math.Max(0, r.Left); x < Math.Min(b.Width, r.Right); x++) if (want(b.GetPixel(x, y))) return true;
+        return false;
+    }
+    static bool Bright(Color c) => c.R > 200 && c.G > 200 && c.B > 200;
+
+    static T Find<T>(Control c) where T : Control => c.Controls.OfType<T>().FirstOrDefault() ?? c.Controls.Cast<Control>().Select(Find<T>).FirstOrDefault(x => x != null)!;
+
+    /// <summary>The replay's bar of reasons: right numbers, and a click that filters the list and nothing else.</summary>
+    static void Breakdown()
+    {
+        var t = new Recording { Game = "G", Start = DateTime.Now, App = "9" };
+        for (int i = 0; i < 1500; i++)
+        {
+            int k = i % 50 == 25 ? i / 50 % 5 : -1; // 30 moments: 6 of each
+            t.Add(new Second { At = i, Fps = 100, Worst = k >= 0 ? 80 + i / 50 : 12, Stutters = k >= 0 ? 1 : 0, Cpu = k == 2 ? 60 : 20, Own = k == 2 ? 58 : 18, Core = 50, Gpu = 95, Vram = 50, Ram = 40, CpuClock = 5000, Pause = k == 0 ? 70 : 0, Shaders = k == 1 ? 75 : 0, Disk = k == 3 ? 40 : 0 });
+        }
+        var n = Replay.Count(Replay.Moments(t));
+        Is(n.SequenceEqual(new[] { 6, 6, 6, 6, 0, 0, 0, 6 }), "families: " + string.Join(" ", n));
+        using var f = new ReplayForm(new(), null, t) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
+        f.Show();
+        Pump(200);
+        var bar = Find<ReplayForm.Reasons>(f);
+        var list = f.Controls.OfType<Panel>().SelectMany(p => p.Controls.OfType<ListView>()).First(l => l.Columns[2].Text == "Most likely");
+        Is(list.Items.Count == 30 && list.SelectedIndices.Count == 1, "all of them at first: " + list.Items.Count);
+        void Click(int x, int y) { Press(bar, At(x, y)); Pump(); }
+        int row = bar.LogicalToDeviceUnits(32);
+        Shot(bar).Dispose(); // a window outside the screens is never painted, and the names lie where they were painted
+        Click(bar.LogicalToDeviceUnits(40), row);
+        Is(bar.Chosen == 0 && list.Items.Count == 6 && list.Items.Cast<ListViewItem>().All(i => i.SubItems[2].Text.Contains("Java")), "only Java after a click: " + list.Items.Count);
+        list.Items[2].Selected = true;
+        Pump();
+        Is(Find<ReplayForm.Reasons>(f).Chosen == 0 && list.SelectedIndices[0] == 2, "choosing in the shorter list");
+        SendMessageW(bar.Handle, 0x100, 0x27, 0); SendMessageW(bar.Handle, 0x100, 0x20, 0);
+        Pump();
+        Is(bar.Chosen is 0 or 1 or -1, "keys do no harm");
+        bar.Take(n);
+        bar.Choose(7);
+        Pump();
+        Is(list.Items.Count == 6, "without a reason: " + list.Items.Count);
+        bar.Choose(7);
+        Pump();
+        Is(bar.Chosen == -1 && list.Items.Count == 30, "a second click shows all again");
+        foreach (string lang in new[] { "tr", "de", "es" }) { L.Use(lang); Is(Replay.Families.Skip(1).All(x => L.T(x) != x), "families in " + lang); }
+        L.Use("en");
+        f.Close();
+        using var none = new ReplayForm(new(), null, new Recording { Game = "G" }) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
+        none.Show();
+        Pump();
+        Is(true, "an empty recording opens");
+    }
+
+    [STAThread]
+    internal static int Main(string[] a)
+    {
+        Config.ReadOnly = true;
+        ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.Dark);
+        using var f = new Form { ShowInTaskbar = false };
+        Dark.Apply(f, "test", new Size(700, 500));
+        f.StartPosition = FormStartPosition.Manual;
+        f.Location = new Point(-4000, -4000);
+        var panel = new Panel { Dock = DockStyle.Fill };
+        f.Controls.Add(panel);
+        ListView New(int left, int width) { var l = new ListView { View = View.Details, FullRowSelect = true, Left = left, Top = 10, Width = width, Height = 200, BackColor = Dark.Back, ForeColor = Dark.Text, BorderStyle = BorderStyle.None, HideSelection = false }; l.Columns.Add("Name", 100); l.Columns.Add("Number", 60, HorizontalAlignment.Right); l.Columns.Add("Last", 80); return l; }
+        var one = New(10, 320);
+        one.CheckBoxes = true;
+        for (int i = 0; i < 4; i++) one.Items.Add(new ListViewItem(new[] { "row " + i, "" + i, "end" }) { Checked = i == 1 });
+        panel.Controls.Add(one);
+        int clicks = 0;
+        var button = new Button { Text = "&Press", Left = 10, Top = 230, Width = 120, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text };
+        button.Click += (_, _) => clicks++;
+        panel.Controls.Add(button);
+        var plain = new ListBox { Left = 10, Top = 280, Width = 200, Height = 100, BackColor = Dark.Field, ForeColor = Dark.Text };
+        plain.Items.AddRange(new object[] { "a", "b", "c" });
+        panel.Controls.Add(plain);
+        f.Show();
+        Pump(200);
+
+        // ---- lists
+        Is(one.OwnerDraw, "a list deep inside is dressed");
+        Is(one.Columns.Cast<ColumnHeader>().Sum(c => c.Width) == one.ClientSize.Width, "the last column fills the list");
+        var box = one.GetItemRect(0);
+        Press(one, At(box.X + 9, box.Y + box.Height / 2));
+        Pump();
+        Is(one.Items[0].Checked, "a click on the drawn box ticks it");
+        var row = one.GetItemRect(2);
+        Press(one, At(row.X + 60, row.Y + 5));
+        Pump();
+        Is(one.Items[2].Selected && !one.Items[2].Checked, "a click beside it only chooses the row");
+        using (var b = Shot(one))
+        {
+            Is(b.GetPixel(row.X + 90, row.Y + 2).ToArgb() != Dark.Back.ToArgb(), "the chosen row can be seen");
+            Is(!Has(b, new Rectangle(0, 0, b.Width, row.Y - 2 * row.Height), Bright), "no glaring header");
+            var under = one.GetItemRect(3);
+            Is(!Has(b, new Rectangle(0, under.Bottom + 3, b.Width, b.Height - under.Bottom - 6), c => c.ToArgb() != Dark.Back.ToArgb()), "nothing is drawn below the last row");
+        }
+        // one that comes later, to a window that is open
+        var late = New(350, 330);
+        for (int i = 0; i < 3; i++) late.Items.Add(new ListViewItem(new[] { "x", "1", "y" }));
+        panel.Controls.Add(late);
+        Pump(200);
+        Is(late.OwnerDraw && late.Columns.Cast<ColumnHeader>().Sum(c => c.Width) == late.ClientSize.Width, "a list added later is dressed too");
+        for (int i = 0; i < 60; i++) late.Items.Add(new ListViewItem(new[] { "x" + i, "1", "y" }));
+        Pump(200);
+        Is(late.Columns.Cast<ColumnHeader>().Sum(c => c.Width) == late.ClientSize.Width, "a scroll bar down the side does not bring another one below");
+        using (var b = Shot(late)) Is(!Has(b, new Rectangle(b.Width - 16, 30, 16, b.Height - 40), c => c.R > 225 && c.G > 225 && c.B > 225), "the scroll bar is dark");
+        late.Items.Clear();
+        Pump();
+
+        // ---- buttons
+        button.PerformClick();
+        Press(button, At(20, 10));
+        Pump();
+        Is(clicks == 2, "a button is pressed by code and by mouse: " + clicks);
+        button.Enabled = false;
+        Pump();
+        using (var b = Shot(button)) Is(Has(b, new Rectangle(10, 6, 100, 20), c => c.R is > 100 and < 160 && Math.Abs(c.R - c.B) < 25), "the text of a disabled button can be read");
+        Press(button, At(20, 10));
+        Is(clicks == 2, "and it does nothing");
+        Press(plain, At(20, plain.ItemHeight + 5));
+        Is(plain.SelectedIndex == 1, "plain list: " + plain.SelectedIndex);
+
+        Breakdown();
+        Is(Sensors.FanName("Fan #1", "IT8", new[] { "Fan #1", "Fan #2" }) == "Fan #1" && Sensors.FanName("Fan #2", "IT8", new[] { "Fan #2", "Fan #2" }) == "Fan #2 (IT8)", "two fans of one name");
+
+        var ticks = new CheckedListBox { Left = 350, Top = 230, Width = 200, Height = 100, BackColor = Dark.Field, ForeColor = Dark.Text, CheckOnClick = true };
+        ticks.Items.Add("first", true);
+        ticks.Items.Add("second", false);
+        panel.Controls.Add(ticks);
+        ticks.SelectedIndex = 0;
+        Pump();
+        using (var b = Shot(ticks)) Is(Has(b, new Rectangle(20, 2, 60, ticks.GetItemHeight(0)), Bright) && b.GetPixel(120, 5).ToArgb() == Dress.Chosen.ToArgb(), "the chosen line of a list to tick can be read");
+        Is(ticks.GetItemChecked(0) && !ticks.GetItemChecked(1), "and its ticks are as they were");
+
+        // ---- a long list: fast, and nothing is left behind
+        late.BeginUpdate();
+        for (int i = 0; i < 1000; i++) late.Items.Add(new ListViewItem(new[] { "game " + i, "" + i, "some words about it" }));
+        late.EndUpdate();
+        Pump(100);
+        using var me = Process.GetCurrentProcess();
+        late.Refresh();
+        uint before = GetGuiResources(me.Handle, 0);
+        var watch = Stopwatch.StartNew();
+        for (int i = 0; i < 200; i++) { late.TopItem = late.Items[i * 4]; late.Refresh(); }
+        double each = watch.Elapsed.TotalMilliseconds / 200;
+        uint after = GetGuiResources(me.Handle, 0);
+        Console.WriteLine($"a list redrawn: {each:0.0} ms, drawing objects {before} -> {after}");
+        Is(each < 16, $"scrolling keeps up: {each:0.0} ms");
+        Is(after <= before + 5, $"no drawing objects are left behind: {before} -> {after}");
+        Console.WriteLine($"{ok} passed, {bad} failed");
+        return bad;
+    }
+}

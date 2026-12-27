@@ -26,6 +26,7 @@ static class TestsMain
     internal static int Main(string[] a)
     {
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.Dark);
         Directory.CreateDirectory(Log.Folder);
         string F(string n) => Path.Combine(Log.Folder, n);
         if (!Log.Folder.Contains("NotchHUD-tests"))

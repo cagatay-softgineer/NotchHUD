@@ -104,12 +104,6 @@ sealed class SettingsForm : Form
             b.FlatAppearance.BorderSize = 0;
             b.FlatAppearance.MouseOverBackColor = Hover;
             b.Click += (_, _) => ShowPage(page);
-            b.Paint += (_, e) =>
-            {
-                if ((string)b.Tag! != _page) return;
-                using var bar = new SolidBrush(AccentOf(C));
-                e.Graphics.FillRectangle(bar, 0, 8, 3, b.Height - 16);
-            };
             _nav.Controls.Add(b);
             _navButtons.Add(b);
             y += 40;
@@ -134,8 +128,8 @@ sealed class SettingsForm : Form
             bool on = (string)b.Tag! == page;
             b.BackColor = on ? Hover : Side;
             b.Font = new Font(on ? "Segoe UI Semibold" : "Segoe UI", 10f);
-            b.Invalidate();
         }
+        BuildNavAccent();
         _content.SuspendLayout();
         // A drop-down list or button on this page may have asked for the new one and is still at work.
         // Destroying it now would crash inside Windows, so the old page goes once that is done.
@@ -218,7 +212,11 @@ sealed class SettingsForm : Form
 
     void BuildNavAccent()
     {
-        foreach (var b in _navButtons) b.Invalidate();
+        foreach (var b in _navButtons)
+        {
+            b.FlatAppearance.CheckedBackColor = (string)b.Tag! == _page ? AccentOf(C) : Color.Empty; // the bar at its left, see Dress
+            b.Invalidate();
+        }
     }
 
     void LayoutPage()
@@ -468,7 +466,7 @@ sealed class SettingsForm : Form
         Note("Or press the four tiles at the top right of the Cockpit. Move, resize and hide cards, for everything or only for the running game.");
 
         Header("GAME SETTINGS");
-        Note("NotchHUD reads the settings of games it knows and works out what suits this PC, first from what the publisher asks for, then from your own sessions. It never changes a game's files.");
+        Note("NotchHUD reads the settings of games it knows and works out what suits this PC, first from what the publisher asks for, then from your own sessions. It changes a game's file only when you press Apply.");
         Combo("Goal for your games", GameAdvisor.Goals, C.Goal, v => C.Goal = v);
         Note("Automatic aims at your screen's refresh rate in competitive games and at 90 FPS in the others. A game can have its own goal in Games and settings.");
         Btn("Games and settings…", 28, _y, 180, () => _host.OpenGames());

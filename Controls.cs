@@ -48,6 +48,13 @@ class CheckedListBox : System.Windows.Forms.CheckedListBox
 {
     protected override void OnFormat(ListControlConvertEventArgs e) { base.OnFormat(e); e.Value = L.T(e.Value?.ToString()); }
     public CheckedListBox() => FormattingEnabled = true;
+
+    /// <summary>Windows would write black on blue on the chosen line; this one is as in the other lists.</summary>
+    protected override void OnDrawItem(DrawItemEventArgs e)
+    {
+        bool chosen = (e.State & DrawItemState.Selected) != 0;
+        base.OnDrawItem(new DrawItemEventArgs(e.Graphics, e.Font, e.Bounds, e.Index, e.State & ~DrawItemState.Selected, Enabled ? ForeColor : Dark.Dim, chosen ? Dress.Chosen : BackColor));
+    }
 }
 
 [Serializable]

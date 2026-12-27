@@ -2,6 +2,20 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.3.0 (2026-12-27)
+
+### New
+- **Stutter replay shows all reasons at a glance:** a bar with the share of each, such as Java, compiling shaders or other programs. A click on one lists only its stutters.
+
+### Better
+- **All windows are dark throughout:** list headers, scroll bars, drop-down lists and, on Windows 11, title bars were white before. The chosen line is easy to see, and the text on disabled buttons can be read.
+- The last column of a list uses the free room, so fewer texts are cut off.
+- *Video memory filling up* no longer warns about a level the game reached in earlier sessions, also when that was nearly all of it.
+- Two fans of the same name are told apart by the chip that reports them.
+
+### Fixed
+- *Settings → Cockpit* said that NotchHUD never changes a game's files. Since 3.0.0 it does when you press *Apply*, and the text says so now.
+
 ## 3.2.0 (2026-12-27)
 
 ### New: two more reasons for stutters

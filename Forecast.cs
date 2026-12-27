@@ -35,7 +35,8 @@ sealed class VramForecast
 
         // It stopped below the top before: only going clearly beyond that is news.
         if (_wrongAt > 0 && now < _wrongAt + 1.5f) return float.NaN;
-        if (know.VramReach is > 0 and < Full && now < know.VramReach + 1) return float.NaN;
+        // The same for what earlier sessions got to, also when that was all of it: the game fills the card, and that is known.
+        if (know.VramReach > 0 && now < know.VramReach + 1) return float.NaN;
 
         float left = Full + 1 - now, eta = left / late;
         if (late < early * 0.92f)

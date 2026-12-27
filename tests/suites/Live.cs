@@ -32,6 +32,7 @@ static class LiveTryMain
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.Dark);
         var T = typeof(NotchWindow);
         var win = (NotchWindow)T.GetConstructor(B, new[] { typeof(bool) })!.Invoke(new object[] { true });
         object? G(string n) => T.GetField(n, B)!.GetValue(win);

@@ -85,6 +85,22 @@ static class Replay
         return found.OrderByDescending(f => f.Weight).Take(4).ToList();
     }
 
+    /// <summary>The reasons in families small enough in number to tell apart at a glance. The last one is for stutters without any.</summary>
+    public static readonly string[] Families = { "Java", "Compiling shaders", "Burst of work", "Loading from the disk", "Other programs", "Full memory", "Processor and drivers", "No clear reason" };
+
+    public static int FamilyOf(Moment m) => (m.Findings.Count > 0 ? m.Findings[0].Key : "") switch
+    {
+        "java" => 0, "shaders" => 1, "burst" => 2, "disk" => 3, "start" or "program" or "disk2" => 4, "vram" or "ram" => 5, "driver" or "core" or "clock" => 6, _ => 7,
+    };
+
+    /// <summary>How many of the moments belong to each family.</summary>
+    public static int[] Count(List<Moment> moments)
+    {
+        var n = new int[Families.Length];
+        foreach (var m in moments) n[FamilyOf(m)]++;
+        return n;
+    }
+
     static float Typical(IEnumerable<float> v) { var s = v.Order().ToList(); return s.Count == 0 ? 0 : s[s.Count / 2]; }
 
     static readonly Dictionary<string, string> Kinds = new()

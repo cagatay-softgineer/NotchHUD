@@ -27,6 +27,7 @@ static class Dark
         f.ShowIcon = false;
         f.AutoScaleMode = AutoScaleMode.Dpi;
         f.TopMost = true; // stays visible over a borderless game while you adjust things
+        Dress.Watch(f);
     }
 }
 

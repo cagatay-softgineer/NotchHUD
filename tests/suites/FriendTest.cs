@@ -20,6 +20,7 @@ static class FriendTestMain
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.Dark);
         Config.ReadOnly = false;
         string file = Path.Combine(Log.Folder, "friends.json");
         foreach (var x in Directory.GetFiles(Log.Folder, "friends.json*"))

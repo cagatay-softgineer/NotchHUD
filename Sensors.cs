@@ -315,6 +315,9 @@ public sealed class Sensors : IDisposable
         foreach (var sub in hw.SubHardware) { sub.Update(); CollectFans(sub); }
     }
 
+    /// <summary>Two chips can both have a "Fan #2": then the chip is named as well.</summary>
+    internal static string FanName(string name, string chip, IEnumerable<string> all) => all.Count(n => n == name) > 1 && chip.Length > 0 ? $"{name} ({chip})" : name;
+
     static void UpdateAll(IHardware hw)
     {
         hw.Update();
@@ -488,7 +491,7 @@ public sealed class Sensors : IDisposable
             if (rpm > 200) _fanSeen.Add(id);
             else if (!_fanSeen.Contains(id)) continue; // empty header
             bool stopped = rpm < 50 && !float.IsNaN(CpuTemp) && CpuTemp >= 60;
-            list.Add(new HealthItem("fan:" + id, "Cooling", fan.Name, $"{rpm:0} RPM" + (rpm < 50 ? " · stopped" : ""),
+            list.Add(new HealthItem("fan:" + id, "Cooling", FanName(fan.Name, fan.Hardware.Name, _fans.Select(f => f.Name)), $"{rpm:0} RPM" + (rpm < 50 ? " · stopped" : ""),
                 stopped ? 2 : rpm < 50 ? 1 : 0, "the fan stopped while the system is warm; check its plug and cables"));
         }
 

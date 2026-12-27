@@ -69,6 +69,7 @@ Every session is recorded second by second: frame times, processor, graphics car
 - **Pick a stutter** and see half a minute around it, with what was different from the calm seconds: a program that got busy or just started, another program using the disk, the game loading or having a burst of work, shaders being compiled, a driver holding a processor core, full memory.
 - **Direct3D 12 games:** how long the game compiled shaders, as Windows reports it. Games with Direct3D 11, Vulkan or OpenGL do not tell.
 - **Minecraft and other Java games:** how long Java stopped the game to tidy up its memory, read from the counters every Java keeps.
+- **All reasons at a glance:** a bar shows how many stutters came with each reason, and a click on one lists only those.
 - **The whole session in a sentence:** what the stutters came together with, compared with how often it happens anyway. When nothing stands out, it says so instead of guessing.
 - When drivers keep taking a core, a short trace finds out which one.
 - The last 20 recordings are kept, only on your PC. Turn it off in *Settings → Behaviour*.

@@ -9,6 +9,7 @@ static class PerfMain
     internal static void Main(string[] a)
     {
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.Dark);
         Directory.CreateDirectory(Log.Folder);
         int sec = a.Length > 0 ? int.Parse(a[0]) : 12;
         foreach (var sc in new[]
