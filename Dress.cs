@@ -123,7 +123,12 @@ static class Dress
             float k = Dark.Grown(l);
             if (grown || l.OwnWidths || k == 1) return;
             grown = true;
-            foreach (ColumnHeader c in l.Columns) { c.Tag = null; c.Width = (int)(c.Width * k); }
+            foreach (ColumnHeader c in l.Columns)
+            {
+                int meant = c.Tag is int own ? own : c.Width; // the last one may have been stretched by now
+                c.Tag = null;
+                c.Width = (int)(meant * k);
+            }
         }
         l.HandleCreated += (_, _) => Later();
         if (l.IsHandleCreated) Later();

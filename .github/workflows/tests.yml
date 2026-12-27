@@ -45,6 +45,15 @@ jobs:
           $env:__COMPAT_LAYER = 'RunAsInvoker'
           Start-Process bin/Release/net10.0-windows/win-x64/NotchHUD.exe -ArgumentList '--preview', "$pwd\results\previews" -Wait
           if (@(Get-ChildItem results/previews -Filter *.png).Count -lt 90) { throw 'previews are missing' }
+      - name: Every window on a screen with 150 % scaling
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          powershell -File tests/tools/scaling.ps1 -Steps 2
+          $env:__COMPAT_LAYER = 'RunAsInvoker'
+          Start-Process bin/Release/net10.0-windows/win-x64/NotchHUD.exe -ArgumentList '--preview', "$pwd\results\previews-150" -Wait
+          $env:__COMPAT_LAYER = $null
+          ./tests/run.ps1 -Minutes 12 -Only fit,dress
       - name: Collect logs
         if: always()
         shell: powershell
