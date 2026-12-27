@@ -23,7 +23,7 @@ static class TestRunner
 
     static readonly Dictionary<string, Func<string[], int>> Suites = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["apply"] = ApplyTestsMain.Main, ["cause"] = CauseTestsMain.Main, ["dress"] = DressTestsMain.Main, ["fit"] = FitTestsMain.Main, ["update"] = UpdateTestsMain.Main, ["combo"] = ComboMain.Main, ["fix"] = FixTestsMain.Main, ["friend"] = FriendTestMain.Main, ["game"] = GameTestsMain.Main,
+        ["apply"] = ApplyTestsMain.Main, ["cause"] = CauseTestsMain.Main, ["dress"] = DressTestsMain.Main, ["fit"] = FitTestsMain.Main, ["update"] = UpdateTestsMain.Main, ["words"] = WordsTestsMain.Main, ["combo"] = ComboMain.Main, ["fix"] = FixTestsMain.Main, ["friend"] = FriendTestMain.Main, ["game"] = GameTestsMain.Main,
         ["improve"] = ImproveTestMain.Main, ["java"] = JavaTestsMain.Main, ["learn"] = LearnTestsMain.Main, ["link"] = LinkTestsMain.Main, ["new"] = NewTestsMain.Main,
         ["patch"] = PatchTestMain.Main, ["play"] = PlayTestMain.Main, ["replay"] = ReplayTestsMain.Main, ["share"] = ShareTestMain.Main, ["tests"] = TestsMain.Main,
         ["three"] = ThreeTestsMain.Main, ["live"] = LiveTryMain.Main, ["soak"] = SoakMain.Main, ["events"] = EventTextsMain.Main, ["perf"] = a => { PerfMain.Main(a); return 0; },

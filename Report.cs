@@ -114,7 +114,7 @@ sealed class ReportHead : Control
         {
             var at = Rectangle.Round(new RectangleF(X(s) - Px(30), p.Bottom + Px(14), Px(60), Px(16)));
             at.X = Math.Clamp(at.X, (int)p.Left - (int)Px(8), Width - at.Width);
-            TextRenderer.DrawText(g, Clock(s), small, at, Dark.Dim, Plain | (s == 0 ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter));
+            TextRenderer.DrawText(g, L.T(Clock(s)), small, at, Dark.Dim, Plain | (s == 0 ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter));
         }
 
         g.SmoothingMode = SmoothingMode.AntiAlias;

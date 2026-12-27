@@ -2,6 +2,17 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.4.7 (2026-12-27)
+
+### Fixed
+- **English left over in Turkish, German and Spanish.** The note after a session ("3.4 times as often while the game compiles shaders"), what NotchHUD has learned, numbered steps under *Problems and fixes* and recommendations for games were partly English, although most translations were there. Some were not found inside longer sentences, eleven were missing.
+- Heads of columns were cut off in the history in these languages, and hours and minutes in charts were not translated.
+- A session with a single stutter is no longer explained at length.
+
+### Development
+- A new test lets everything that writes sentences run on random data and looks for English in each language: 12,000 different sentences, and all windows. Before, 42 % of them had some left.
+- The game with known numbers is also played at about 800 FPS in a small window.
+
 ## 3.4.6 (2026-12-27)
 
 ### Improved

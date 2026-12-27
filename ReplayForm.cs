@@ -381,7 +381,7 @@ sealed class ReplayForm : Form
                 float mid = y + hh / 2 - Font.Height / 2f;
                 g.DrawString(L.T(title), Font, dim, 0, mid);
                 int peak = Enumerable.Range(Math.Max(from, Middle - 1), Math.Min(to, Middle + Rows - 1) - Math.Max(from, Middle - 1) + 1).Max(i => t.Value(column, i));
-                g.DrawString(peak + unit, Font, ink, name + w + 8, mid);
+                g.DrawString(L.T(peak + unit), Font, ink, name + w + 8, mid);
             }
             foreach (int off in new[] { -Around, -Around / 2, 0, Around / 2, Around })
             {

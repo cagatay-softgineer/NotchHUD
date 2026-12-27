@@ -806,8 +806,9 @@ static class SessionReport
         if (r.Stutters > 0)
         {
             float perMin = r.Seconds > 0 ? r.Stutters / (r.Seconds / 60f) : 0;
-            int lvl = perMin >= 1 ? 2 : perMin >= 0.2f ? 1 : 0;
-            why.Add((r.StutterCause.Length > 0 && r.StutterLift > 0
+            int lvl = r.Stutters == 1 ? 0 : perMin >= 1 ? 2 : perMin >= 0.2f ? 1 : 0;
+            why.Add((r.Stutters == 1 ? "One stutter in the whole session, nothing to worry about."
+                : r.StutterCause.Length > 0 && r.StutterLift > 0
                 ? $"{r.Stutters} stutters. They come {r.StutterLift:0.#} times as often {Detective.When(r.StutterCause)}, which accounts for about {r.StutterShare}% of them. {Detective.Advice(r.StutterCause, r.Java)}".TrimEnd()
                     + (r.StutterAlso.Length > 0 ? $" Another {r.StutterAlsoShare}% come {Detective.When(r.StutterAlso)}. {Detective.Advice(r.StutterAlso, r.Java)}".TrimEnd() : "")
                 : r.StutterCause.Length > 0 ? $"{r.Stutters} stutters, mostly during {r.StutterCause}. {Detective.Advice(r.StutterCause, r.Java)}".TrimEnd()

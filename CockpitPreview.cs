@@ -35,9 +35,9 @@ static class CockpitPreview
         };
         if (!game)
         {
-            d.Events = new() { "0:41  Loading screen ended · 38 s, left out of the stats", "12:09  Stutter · reading from the disk", "44:30  GPU running warm · 81°" };
-            d.Insights = new() { ("One drive is warmer than usual: Seagate 2 TB, 52°C", 1), ("Windows logged a driver restart yesterday at 22:10", 1) };
-            d.Games = new() { new("Sample Racer", "80 of 90 FPS. 4 settings could change", 1), new("Arena", "196 FPS, meets the goal", 0), new("Block Builder", "165 FPS, room for better looks", 0), new("Space Trader", "Estimate: start with medium settings", 0), new("Night Hunt", "Estimate: start with the lowest settings", 2) };
+            d.Events = new() { "0:41  Loading screen ended · 38 s, left out of the stats", "12:09  Stutter · reading from the disk", "44:30  GPU running hot · 91° · check fans and airflow" };
+            d.Insights = new() { ("Seagate 2 TB temperature: 62°C. Add airflow over the drive or a heatsink.", 1), ("No game running. Statistics start on their own when one does.", 0) };
+            d.Games = new() { new("Sample Racer", "4 settings to change. 80 FPS, short of the goal of 90. The graphics card is the limit", 1), new("Arena", "Runs at 196 FPS, which meets the goal of 144", 0), new("Block Builder", "Runs at 165 FPS, far above the goal of 90. Settings can go up if you want a better picture", 0), new("Space Trader", "For 90 FPS start with medium settings", 0), new("Night Hunt", "For 60 FPS start with the lowest settings", 2) };
             return d;
         }
         d.Game = "Sample Racer"; d.PlayedSec = 2542; d.Limit = Advisor.GpuBound; d.Score = 82; d.Fps = 84; d.Avg = 81; d.Low1 = 58; d.Low01 = 41; d.Median = 11.9f; d.Jitter = 0.07f; d.Stutters = 1; d.UsualLo = 70; d.UsualHi = 88;
@@ -45,8 +45,8 @@ static class CockpitPreview
         d.FrameCount = 600;
         d.Timeline = Walk(82, 62, 96, 11, 150); d.TimelineSec = 20;
         d.Sessions = d.Sessions.Where(s => s.Game == "Sample Racer").ToList();
-        d.Insights = new() { ("Video memory is 90% full. Textures one step lower would stop the hitches when driving fast", 1), ("The graphics card is the limit: shadows and grass cost the most here", 0), ("Smoother than your last session", 0) };
-        d.Events = new() { "0:41  Loading screen ended · 38 s, left out of the stats", "4:12  Stutter · reading from the disk", "11:30  Cutscene ended · 74 s at 30 FPS", "19:03  GPU running warm · 81°", "27:45  Stutter · browser was busy", "38:20  Video memory filling up · 90%" };
+        d.Insights = new() { ("Stutters come 5.8 times as often while video memory is full. Lower the texture quality.", 1), ("The graphics card is the limit (97% load). Resolution scale and shadows win back the most FPS.", 0), ("Running 8% above your usual in this game (81 vs 75 FPS), which is still normal here.", 0) };
+        d.Events = new() { "0:41  Loading screen ended · 38 s, left out of the stats", "4:12  Stutter · reading from the disk", "11:30  Cutscene ended · 74 s at 30 FPS, left out of the stats", "19:03  GPU running hot · 91° · check fans and airflow", "27:45  Stutter · 4 frame spikes in 10 s · browser is busy", "38:20  Video memory full · 3.8 / 4.0 GB · lower texture quality" };
         d.Advice = new GameAdvice
         {
             Game = d.Game, Goal = "Balanced", Target = 90, Level = 1, Measured = true, Known = true, Verdict = "80 FPS, short of the goal of 90. The graphics card is the limit", Basis = "Measured on this PC: 80 FPS on average in 5 sessions, graphics card 96% busy",

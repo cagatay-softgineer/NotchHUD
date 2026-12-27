@@ -28,8 +28,8 @@ static class L
 {
     public static readonly (string Code, string Name)[] Languages = { ("en", "English"), ("tr", "Türkçe"), ("de", "Deutsch"), ("es", "Español") };
 
-    /// <param name="Number">Something counted, such as "{0} games": only a number may fill it, or a channel called "Friday games" would be translated too.</param>
-    sealed record Pattern(Regex Match, string To, string Head, string Tail, int Weight, int Holes, bool Number);
+    /// <param name="Number">Something counted, such as "{0} games" or "{0} of {1}": only numbers may fill it, or a channel called "Friday games" and Call of Duty would be translated too.</param>
+    sealed record Pattern(Regex Match, string To, string Head, string Tail, int Weight, int Holes, bool Number, int Follows = -1);
 
     sealed class Book
     {
@@ -45,6 +45,8 @@ static class L
     public static string Code { get; private set; } = "en";
     /// <summary>For the tests: what was asked for and is not in the language file.</summary>
     internal static HashSet<string>? Missed = null;
+    /// <summary>For the tests: what was shown since the language was chosen, and how.</summary>
+    internal static KeyValuePair<string, string>[] Shown => _cache.ToArray();
     /// <summary>Names of days and months for ToString.</summary>
     public static CultureInfo Dates { get; private set; } = CultureInfo.InvariantCulture;
     public static int Speech => _book?.File.Speech ?? 0;
@@ -96,14 +98,20 @@ static class L
 
     internal static void Use(LanguageFile file, string code) => Set(Read(file), code);
 
-    static readonly HashSet<string> Counted = new() { "session", "sessions", "game", "games", "hours", "stutter", "stutters", "setting", "settings", "points", "records", "cutscene", "cutscenes", "h", "min", "s", "avg", "now", "Smooth", "Mostly smooth", "Rough" };
+    static readonly HashSet<string> Counted = new() { "session", "sessions", "game", "games", "hours", "stutter", "stutters", "setting", "settings", "points", "records", "cutscene", "cutscenes", "h", "min", "s", "avg", "now", "Smooth", "Mostly smooth", "Rough", "of" };
 
+    static readonly Regex Tip = new(@"\. \{(\d)\}$", RegexOptions.Compiled); // ends with a sentence that is filled in
     static readonly Regex Hole = new(@"\{(\d)\}", RegexOptions.Compiled);
 
     static Book Read(LanguageFile f)
     {
         var b = new Book { File = f };
+        // What comes before a sentence that is filled in can also stand on its own, or before two of them.
+        var all = f.Text.ToList();
         foreach (var (from, to) in f.Text)
+            if (Tip.Match(from) is { Success: true } a && Tip.Match(to) is { Success: true } z && a.Value == z.Value && !f.Text.ContainsKey(from[..a.Index]))
+                all.Add(new(from[..a.Index], to[..z.Index]));
+        foreach (var (from, to) in all)
         {
             if (to.Length == 0) continue;
             var holes = Hole.Matches(from);
@@ -121,7 +129,7 @@ static class L
             rx.Append(Regex.Escape(from[at..])).Append('$');
             string head = from[..holes[0].Index];
             var p = new Pattern(new Regex(rx.ToString(), RegexOptions.CultureInvariant | RegexOptions.Singleline, TimeSpan.FromMilliseconds(40)), to, head, from[at..], weight, holes.Count,
-                holes.Count == 1 && Counted.Contains(Hole.Replace(from, "").Trim()));
+                (holes.Count == 1 || from == "{0} of {1}") && Counted.Contains(Hole.Replace(from, "").Trim()), Tip.Match(from) is { Success: true } t ? t.Value[3] - '0' : -1);
             string key = Word(head);
             if (key.Length == 0) b.Open.Add(p);
             else if (b.ByHead.TryGetValue(key, out var list)) list.Add(p);
@@ -157,18 +165,23 @@ static class L
         return result;
     }
 
+    static readonly Regex Before = new(@"^(\d+\.\s+|(\d+:)?\d+:\d\d\s+)", RegexOptions.Compiled); // the steps of a list, and when something happened
     const string Edge = " .:…•▲●✓‹›↓↑*♪→+%";
 
     static string? Find(Book b, string s, int depth)
     {
-        if (depth > 6 || s.Length < 2 || !s.Any(char.IsLetter)) return null;
+        if (depth > 8 || s.Length < 2 || !s.Any(char.IsLetter)) return null;
+        // The end of what stood in brackets: what is inside is looked up without it.
+        string end = s.EndsWith(").") ? ")." : ")";
+        if (s.EndsWith(end) && s.Count(c => c == ')') > s.Count(c => c == '(')) return Find(b, s[..^end.Length], depth) is { } inside ? inside + end : null;
         if (Whole(b, s, depth) is { } whole) return whole;
 
         // Without the bullet, dots and spaces around it.
         int from = 0, to = s.Length;
-        if (Regex.Match(s, @"^\d+\.\s+") is { Success: true } number) from = number.Length; // the steps of a list
+        if (Before.Match(s) is { Success: true } number) from = number.Length;
         while (from < to && Edge.Contains(s[from])) from++;
         while (to > from && Edge.Contains(s[to - 1])) to--;
+        if (from > 0 && s.Length - from >= 2 && to < s.Length && Whole(b, s[from..], depth + 1) is { } ended) return s[..from] + ended; // it is known with its full stop
         if (to - from >= 2 && (from > 0 || to < s.Length) && Find(b, s[from..to], depth + 1) is { } core) return s[..from] + core + s[to..];
 
         // Lists: every line or part on its own.
@@ -233,9 +246,11 @@ static class L
             if (s.Length <= p.Head.Length + p.Tail.Length || !s.StartsWith(p.Head, StringComparison.Ordinal) || !s.EndsWith(p.Tail, StringComparison.Ordinal)) continue;
             Match m;
             try { m = p.Match.Match(s); } catch (RegexMatchTimeoutException) { continue; }
-            if (!m.Success || p.Number && !(m.Groups["h0"].Value is { Length: <= 12 } n && n.Any(char.IsDigit))) continue;
+            if (!m.Success || p.Number && !m.Groups.Cast<Group>().Skip(1).All(g => g.Value.Length <= 12 && g.Value.Any(char.IsDigit))) continue;
             // With few words of its own a sentence would swallow others: a full stop inside what is filled in means it did.
             if (m.Groups.Cast<Group>().Skip(1).Any(g => g.Value.Contains(". ") || g.Value.Contains(" · ") || g.Value.Contains('\n'))) continue;
+            // "about 45% of the stutters. {1}" may have caught only the first half of a tip of two sentences. Then the tip has to be looked up as a whole.
+            if (p.Follows >= 0 && m.Groups["h" + p.Follows].Value is var tip && tip.Count(c => c == ' ') >= 2 && Find(b, tip, depth + 1) == null) continue;
             return Hole.Replace(p.To, h => { string v = m.Groups["h" + h.Groups[1].Value].Value; return Find(b, v, depth + 1) ?? v; });
         }
         return null;
