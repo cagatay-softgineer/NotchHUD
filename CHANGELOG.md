@@ -2,6 +2,17 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+### Fixed
+- **1% and 0.1% lows of a session were too low after several long stutters.** All frames longer than 0.2 s counted as long as the longest of them. Sessions already in the history keep their numbers, so the first new ones can look a little better than old ones.
+- Where a network blocks pings, the notch showed a red *LOST* and the note of a session said *Connection was laggy (0 ms, 100% lost)*. Now nothing is claimed about a connection that cannot be measured.
+- Stutters at random moments were now and then taken for a timer and blamed on monitoring or RGB software.
+- During the first five minutes NotchHUD no longer says that stutters likely come from the game itself. It says that it cannot tell yet.
+
+### Development
+- Every push plays a small Direct3D 12 game with a known frame rate and known stutters, and compares FPS, lows, stutters and their cause with what NotchHUD wrote into its history.
+
 ## 3.4.3 (2026-12-27)
 
 ### Security

@@ -2559,6 +2559,7 @@
   "{0} stutters a minute are normal here, so alerts start at {1} in 10 s": "{0} Ruckler pro Minute sind hier normal, Meldungen kommen daher ab {1} in 10 s",
   "{0} stutters in {1} min": "{0} Ruckler in {1} min",
   "{0} stutters mostly during {1}": "{0} Ruckler, meist bei {1}",
+  "{0} stutters so far. Where they come from can be told after five minutes of play and a few more of them.": "Bisher {0} Ruckler. Woher sie kommen, lässt sich nach fünf Minuten Spielzeit und ein paar weiteren sagen.",
   "{0} stutters this session with no clear cause": "{0} Ruckler in dieser Sitzung ohne klare Ursache",
   "{0} stutters this session with no clear cause. They may come from {1}, which was there nearly all the time. {2}": "{0} Ruckler in dieser Sitzung ohne klare Ursache. Vielleicht kommen sie von {1}; das war fast die ganze Zeit so. {2}",
   "{0} stutters this session with no clear outside cause, so likely the game itself.": "{0} Ruckler in dieser Sitzung ohne klaren äußeren Grund, also wohl das Spiel selbst.",

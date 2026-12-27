@@ -58,6 +58,42 @@ static class NewTestsMain
         for (int i = 0; i < 5; i++)
             h.Add(5000, 1);
         Is(h.FpsHeld(.95)is> 0 and < 6, "only freezes " + h.FpsHeld(.95));
+        // long stutters of different length: the lows come from each of them, not from the longest
+        {
+            var times = Enumerable.Repeat(16.7f, 20000).Concat(Enumerable.Range(0, 35).Select(i => 110f + i * 5)).Append(900f).ToList();
+            h = new Hist();
+            foreach (float t in times) h.Add(t, 0);
+            foreach (double part in new[] { .01, .001 })
+            {
+                int k = (int)Math.Ceiling(times.Count * part);
+                double want = 1000 / times.OrderDescending().Take(k).Average(t => (double)t);
+                Is(Math.Abs(h.LowFps(part) - want) < want * .005, $"the lowest {part:0.0%} are {h.LowFps(part):0.00}, should be {want:0.00}");
+            }
+            Is(Math.Abs(h.Clone().LowFps(.001) - h.LowFps(.001)) < .0001, "a copy says the same");
+        }
+        // stutters on a timer, and random ones that only look like it now and then
+        {
+            var r = new Random(3);
+            int random = 0, timer = 0, rounds = 20000;
+            for (int k = 0; k < rounds; k++)
+            {
+                int many = 6 + r.Next(10);
+                double atX = 0, atY = 0;
+                var x = new double[many]; var y = new double[many];
+                for (int i = 0; i < many; i++) { x[i] = atX += 4000 + r.Next(9000); y[i] = atY += 5000 + r.Next(-60, 61); }
+                if (FrameTracker.Period(x) > 0) random++;
+                if (FrameTracker.Period(y) is > 4800 and < 5200) timer++;
+            }
+            Is(random < rounds * .001, $"random stutters taken for a timer {random} of {rounds} times");
+            Is(timer == rounds, $"a timer found {timer} of {rounds} times");
+        }
+        // pings that nobody answers
+        Is(NetProbe.IsBlocked(0, false) && NetProbe.IsBlocked(1, true) && !NetProbe.IsBlocked(2, false) && !NetProbe.IsBlocked(0, true), "blocked pings are not lost ones");
+        {
+            var acc = new Acc();
+            for (int i = 0; i < 100; i++) acc.AddPing(float.NaN);
+            Is(acc.AvgPing == 0 && acc.PingLoss == 100, "no answer at all");
+        }
         // ---- detective through the advisor, as in a game
         using var m = new Sensors();
         m.CpuTemp = 60;

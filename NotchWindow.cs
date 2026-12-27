@@ -572,7 +572,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             }
             _lastPhaseSec = _stats.PhaseSec;
             _lastPhaseFps = _stats.PhaseFps;
-            if (_config.NetWatch && _net.Net.Samples > 0) sess.Acc.AddPing(_net.LastMs);
+            if (_config.NetWatch && _net.Net.Samples > 0 && !_net.Blocked) sess.Acc.AddPing(_net.LastMs);
 
             // Throttling starting and stopping goes on the session timeline even when no alert fires.
             string thr = _sensors.CpuThrottle.Length > 0 ? "CPU " + _sensors.CpuThrottle
@@ -1588,7 +1588,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                 if (_config.NetWatch && _net.Net.Samples > 0)
                 {
                     float ping = _net.LastMs;
-                    row.Add(new Item { Kind = K.Pair, A = "PING", B = float.IsNaN(ping) ? "LOST" : Math.Round(ping).ToString("0"), Color = PingColor(ping) });
+                    row.Add(new Item { Kind = K.Pair, A = "PING", B = !float.IsNaN(ping) ? Math.Round(ping).ToString("0") : _net.Blocked ? "–" : "LOST", Color = float.IsNaN(ping) && _net.Blocked ? Theme.Ink : PingColor(ping) });
                 }
                 break;
             case "power":

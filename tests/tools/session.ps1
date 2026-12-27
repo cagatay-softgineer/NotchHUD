@@ -46,10 +46,12 @@ $s = $s[0]
 "      why: $($s.StutterCause) ($([math]::Round($s.StutterLift, 1)) times as often, $($s.StutterShare) %), then $($s.StutterAlso)"
 "      $($s.Note)"
 Check (Near $s.Avg $truth.avg 2) 'average FPS within 2 %'
-Check (Near $s.Low1 $truth.low1 8) '1% low within 8 %'
-Check (Near $s.Low01 $truth.low01 15) '0.1% low within 15 %'
+Check (Near $s.Low1 $truth.low1 3) '1% low within 3 %'
+Check (Near $s.Low01 $truth.low01 5) '0.1% low within 5 %'
 Check ([math]::Abs($s.Stutters - $truth.stutters) -le [math]::Max(2, $truth.stutters * 0.1)) 'the same number of stutters'
 if ($truth.compiles) { Check ($s.StutterCause -eq 'compiling shaders') 'and their reason: the game compiles shaders' }
+Check ($s.Note -notmatch 'laggy') 'blocked pings are no bad connection'
+Check ((Get-Content "$results\log.txt" -Raw) -notmatch 'like clockwork') 'irregular stutters are not taken for a timer'
 Check (@(Get-ChildItem "$data\replays" -Filter *.json.gz -ErrorAction SilentlyContinue).Count -eq 1) 'a recording for stutter replay'
 Check ((Get-Content "$results\log.txt" -Raw) -notmatch 'Exception|Unhandled') 'no error in the log'
 if ($bad) { throw "$bad checks failed" }

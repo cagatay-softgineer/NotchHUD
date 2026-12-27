@@ -722,6 +722,7 @@ sealed class Advisor
                 ? $"Stutters come {clue.Lift:0.#} times as often {Detective.When(clue.Cause)}. {Detective.Advice(clue.Cause, m.JavaAbout)}"
                 : clue.Cause.Length > 0 ? $"{session.Stutters} stutters this session, mostly {clue.Cause}. {Detective.Advice(clue.Cause, m.JavaAbout)}".TrimEnd()
                 : clue.Unsure.Length > 0 ? $"{session.Stutters} stutters this session with no clear cause. They may come from {clue.Unsure}, which was there nearly all the time. {Detective.Advice(clue.Unsure)}".TrimEnd()
+                : !_detective.Enough ? $"{session.Stutters} stutters so far. Where they come from can be told after five minutes of play and a few more of them."
                 : $"{session.Stutters} stutters this session with no clear outside cause, so likely the game itself.");
         }
         if (Tag != Capped && st.Low1 > 0 && st.Average > 0 && st.Low1 < st.Average * 0.55f && st.P5Fps >= 35)
@@ -753,7 +754,7 @@ sealed class Advisor
         else if (r.Limit == "CPU") text += ". Limited by the CPU or the game engine";
         if (r.ThrottleSeconds >= 10)
             text += $". Throttled for {(r.ThrottleSeconds >= 120 ? r.ThrottleSeconds / 60 + " min" : r.ThrottleSeconds + " s")} ({r.ThrottleWhat})";
-        if (r.AvgPing >= 80 || r.PingLoss >= 2)
+        if (r.AvgPing > 0 && (r.AvgPing >= 80 || r.PingLoss >= 2)) // without a single answer nothing is known about it
             text += $". Connection was laggy ({r.AvgPing:0} ms, {r.PingLoss:0}% lost)";
         if (r.Freezes > 0) text += $". Froze {r.Freezes} time{(r.Freezes == 1 ? "" : "s")}";
         var left = new List<string>();

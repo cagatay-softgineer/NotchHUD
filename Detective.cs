@@ -47,6 +47,9 @@ sealed class Detective
     public int Seconds => _on.Count;
     public int Stutters => _total;
 
+    /// <summary>Enough seconds and stutters to say something about their cause, or that there is none to be seen.</summary>
+    public bool Enough => _on.Count >= 300 && _spikes.Count(s => s > 0) >= 8;
+
     /// <summary>A loading screen just ended: what follows is the game warming up again.</summary>
     public void Loaded() => _loadedAt = _on.Count;
 
