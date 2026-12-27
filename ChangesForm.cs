@@ -13,7 +13,7 @@ sealed class ChangesForm : Form
 
     readonly ComboBox _games;
     readonly TextBox _what;
-    readonly DateTimePicker _since;
+    readonly DatePicker _since;
     readonly ListView _list;
     readonly Button _remove;
     readonly ComboBox _show;
@@ -48,12 +48,13 @@ sealed class ChangesForm : Form
         {
             Left = 370, Top = 68, Width = 294, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text,
         };
+        SettingsForm.DarkCombo(_games);
         var games = _all.Where(r => r.Kind == "session" && r.Exe.Length > 0).OrderByDescending(r => r.Start).Select(r => new Choice(r.Exe, r.Game))
             .Prepend(key.Length > 0 ? new Choice(key, game) : null).OfType<Choice>().Distinct().Take(40).ToList();
         _games.Items.Add(new Choice("", ""));
         _games.Items.AddRange(games.Cast<object>().ToArray());
         _games.SelectedIndex = games.Count > 0 ? 1 : 0; // the running game, or the one played last
-        _since = new DateTimePicker { Left = 680, Top = 68, Width = 170, Format = DateTimePickerFormat.Custom, CustomFormat = "yyyy-MM-dd  HH:mm", MaxDate = DateTime.Now.AddDays(1) };
+        _since = new DatePicker { Left = 680, Top = 68, Width = 170, Format = DateTimePickerFormat.Custom, CustomFormat = "yyyy-MM-dd  HH:mm", MaxDate = DateTime.Now.AddDays(1) };
         var add = Push("Add", 866);
         add.Click += (_, _) => AddChange();
         AcceptButton = add;

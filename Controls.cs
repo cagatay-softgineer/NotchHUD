@@ -87,3 +87,53 @@ static class MessageBox
     public static DialogResult Show(string text, string title, MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.None) =>
         System.Windows.Forms.MessageBox.Show(L.T(text), L.T(title), buttons, icon);
 }
+
+/// <summary>
+/// Windows has no dark date field. This one lets Windows draw as always, with the marked part and the button, and turns
+/// light into dark on the way to the screen. Colours keep their hue, so what is marked stays blue.
+/// </summary>
+class DatePicker : System.Windows.Forms.DateTimePicker
+{
+    static readonly System.Drawing.Imaging.ImageAttributes Darker = Make();
+
+    static System.Drawing.Imaging.ImageAttributes Make()
+    {
+        float low = Dark.Field.R / 255f, high = Dark.Text.R / 255f, s = high - low, own = s / 3, other = -2 * s / 3;
+        var a = new System.Drawing.Imaging.ImageAttributes();
+        a.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix(new[]
+        {
+            new[] { own, other, other, 0, 0 }, new[] { other, own, other, 0, 0 }, new[] { other, other, own, 0, 0 }, new[] { 0f, 0, 0, 1, 0 }, new[] { s + low, s + low, s + low, 0, 1 },
+        }));
+        return a;
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        const int Paint = 0x000F, PrintClient = 0x0318;
+        if (m.Msg is not (Paint or PrintClient) || Width < 1 || Height < 1) { base.WndProc(ref m); return; }
+        bool own = m.Msg == Paint && m.WParam == 0;
+        var ps = new byte[72]; // PAINTSTRUCT
+        IntPtr dc = own ? BeginPaint(Handle, ps) : m.WParam;
+        try
+        {
+            using var light = new Bitmap(Width, Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            using (var g = Graphics.FromImage(light))
+            {
+                g.Clear(Color.White);
+                IntPtr to = g.GetHdc();
+                var inner = Message.Create(Handle, Paint, to, 0);
+                DefWndProc(ref inner);
+                g.ReleaseHdc(to);
+            }
+            using var screen = Graphics.FromHdc(dc);
+            screen.DrawImage(light, new Rectangle(0, 0, Width, Height), 0, 0, Width, Height, GraphicsUnit.Pixel, Darker);
+            using var edge = new Pen(Focused ? Color.FromArgb(76, 160, 255) : Color.FromArgb(100, 100, 108));
+            screen.DrawRectangle(edge, 0, 0, Width - 1, Height - 1);
+        }
+        finally { if (own) EndPaint(Handle, ps); }
+        m.Result = 0;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr BeginPaint(IntPtr window, [System.Runtime.InteropServices.Out] byte[] ps);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EndPaint(IntPtr window, [System.Runtime.InteropServices.In] byte[] ps);
+}

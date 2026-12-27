@@ -2,6 +2,15 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.4.1 (2026-12-27)
+
+### Fixed
+- When another program ended the frame trace, NotchHUD could answer with a pop-up and the riddle "The instance name passed was not recognized as valid by a WMI data provider". It now says what happened, and starts measuring again without a pop-up, as it always did when Windows reported it the usual way.
+- The date field in *Did it help?* is dark like the rest.
+
+### Development
+- Every push is built and tested on a clean Windows machine, and pictures of every window are kept for a week.
+
 ## 3.4.0 (2026-12-27)
 
 ### New

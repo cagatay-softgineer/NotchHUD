@@ -206,6 +206,23 @@ static class DressTestsMain
         using (var b = Shot(ticks)) Is(Has(b, new Rectangle(20, 2, 60, ticks.GetItemHeight(0)), Bright) && b.GetPixel(120, 5).ToArgb() == Dress.Chosen.ToArgb(), "the chosen line of a list to tick can be read");
         Is(ticks.GetItemChecked(0) && !ticks.GetItemChecked(1), "and its ticks are as they were");
 
+        // ---- the date field: dark, and Windows still does the rest
+        var date = new DatePicker { Left = 350, Top = 340, Width = 170, Format = DateTimePickerFormat.Custom, CustomFormat = "yyyy-MM-dd  HH:mm", Value = new DateTime(2026, 5, 17, 20, 30, 0) };
+        panel.Controls.Add(date);
+        Pump();
+        using (var b = Shot(date))
+        {
+            Is(!Has(b, new Rectangle(0, 0, b.Width, b.Height), c => c.R > 245 && c.G > 245) && Has(b, new Rectangle(4, 3, 100, b.Height - 6), Bright), "light text on a dark field");
+            b.Save(Path.Combine(Log.Folder, "date.png"));
+        }
+        date.Focus();
+        SendMessageW(date.Handle, 0x100, 0x26, 0); // up: the year is marked first
+        Pump();
+        Is(date.Value.Year is 2026 or 2027 && date.Value.Month == 5, "keys reach it: " + date.Value);
+        uint gdi0 = GetGuiResources(Process.GetCurrentProcess().Handle, 0);
+        for (int i = 0; i < 200; i++) Shot(date).Dispose();
+        Is(GetGuiResources(Process.GetCurrentProcess().Handle, 0) <= gdi0 + 5, "the date field leaves nothing behind");
+
         // ---- a long list: fast, and nothing is left behind
         late.BeginUpdate();
         for (int i = 0; i < 1000; i++) late.Items.Add(new ListViewItem(new[] { "game " + i, "" + i, "some words about it" }));
