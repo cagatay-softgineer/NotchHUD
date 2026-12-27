@@ -61,6 +61,8 @@ bool Hidden(SyntaxNode n)
         if (p is InvocationExpressionSyntax c)
         {
             string name = c.Expression.ToString();
+            // A text that is only trimmed is still shown; what is trimmed off is not.
+            if (c.Expression.Span.Contains(n.Span) && Regex.IsMatch(name, @"\.(TrimStart|TrimEnd)$")) continue;
             if (Regex.IsMatch(name, @"^(Log\.Write|Regex\.|Path\.|File\.|Directory\.|Registry|Environment\.|Process\.|JsonNode|Convert|Encoding|Run$|Net$|Query$|Send$|Command$|Ask$|S$|B$|D$|Vdf|Try$)|\.(Contains|StartsWith|EndsWith|IndexOf|LastIndexOf|Split|Replace|TrimStart|TrimEnd|GetProperty|TryGetProperty|TryGetValue|GetValueOrDefault|OpenSubKey|GetValue|ToString|Equals|Element|Descendants|Going2)$")) return true;
         }
         if (p is ObjectCreationExpressionSyntax o && Regex.IsMatch(o.Type.ToString(), @"Regex|Font|Guid|Exception|Process|Uri|Mutex|PerformanceCounter|ManagementObjectSearcher|Refused|TraceEventSession")) return o.Type.ToString() != "Refused";

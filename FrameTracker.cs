@@ -27,6 +27,7 @@ public struct FrameStats
     public int FreezeSeq;      // goes up by one with every freeze (a pause in gameplay without a frame)
     public float LastFreezeMs; // length of the latest freeze
     public float SpikePeriodMs; // > 0 when recent stutters repeat on a regular timer
+    public double ShaderMs;     // time spent compiling shaders since the game was first seen (Direct3D 12 only)
 }
 
 /// <summary>Frame-time histogram: whole-session statistics in a few kilobytes.</summary>
@@ -112,6 +113,7 @@ public sealed class FrameTracker : IDisposable
     static readonly Guid Dxgi = new("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9");
     static readonly Guid D3D9 = new("783ACA0A-790E-4D7F-8451-AA850511C6B9");
     static readonly Guid DxgKrnl = new("802EC45A-1E99-4B83-9920-87C98277BA9D");
+    static readonly Guid D3D12 = new("5D8087DD-3A9B-4F56-90DF-49196CDC4F11");
 
 #if TESTS
     static readonly string SessionName = "NotchHUD-Test-" + TestRunner.Suite; // two traces of one name would stop each other
@@ -122,6 +124,9 @@ public sealed class FrameTracker : IDisposable
     const int D3D9PresentStart = 1;
     const int DxgKrnlPresent = 184;
     const ulong DxgKrnlPresentKeyword = 0x8000000;
+    // Only the making of pipelines has this keyword, which is when the driver compiles shaders. Drawing does not have it.
+    const ulong D3D12TimingKeyword = 0x2000000000000000;
+    const int D3D12FirstCompile = 155, D3D12LastCompile = 160; // pipeline, ray tracing pipeline, addition to one: start and stop of each
 
     // Frames kept per process: a few seconds for anything that happens to draw,
     // the whole statistics window once a session measures it.
@@ -159,6 +164,22 @@ public sealed class FrameTracker : IDisposable
         public int RawStreak, Grace, FreezeSeq;
         public double PhaseStartTs, PhaseFps, BaseFps, GapMs, GapStartTs;
         public float LastFreezeMs;
+
+        // Compiling shaders: when each thread began, since when at least one does, and how long that was in all.
+        public Dictionary<int, double>? Compiling;
+        public double CompileFrom, CompiledMs;
+
+        public void Compile(int thread, bool start, double ts)
+        {
+            if (start)
+            {
+                Compiling ??= new();
+                if (Compiling.Count == 0) CompileFrom = ts;
+                else if (ts - CompileFrom > 60_000) { Compiling.Clear(); CompileFrom = ts; } // an end was lost
+                Compiling[thread] = ts;
+            }
+            else if (Compiling != null && Compiling.Remove(thread) && Compiling.Count == 0) CompiledMs += Math.Max(0, ts - CompileFrom);
+        }
 
         /// <summary>Makes room for the full window, keeping the frames already there in place.</summary>
         public void Grow()
@@ -235,7 +256,7 @@ public sealed class FrameTracker : IDisposable
         _session = null;
         try { old?.Dispose(); } catch { }
         lock (_gate)
-            foreach (var p in _procs.Values) (p.Skip, p.Pending) = (true, 0);
+            foreach (var p in _procs.Values) { (p.Skip, p.Pending) = (true, 0); p.Compiling?.Clear(); }
         Start();
     }
 
@@ -256,6 +277,13 @@ public sealed class FrameTracker : IDisposable
                 new TraceEventProviderOptions { EventIDsToEnable = new List<int> { D3D9PresentStart } });
             _session.EnableProvider(DxgKrnl, TraceEventLevel.Informational, DxgKrnlPresentKeyword,
                 new TraceEventProviderOptions { EventIDsToEnable = new List<int> { DxgKrnlPresent } });
+            // An extra: without it only the reason "compiling shaders" is missing.
+            try
+            {
+                _session.EnableProvider(D3D12, TraceEventLevel.Informational, D3D12TimingKeyword,
+                    new TraceEventProviderOptions { EventIDsToEnable = Enumerable.Range(D3D12FirstCompile, D3D12LastCompile - D3D12FirstCompile + 1).ToList() });
+            }
+            catch (Exception ex) { Log.Write("shader events: " + ex.Message); }
 
             _session.Source.AllEvents += OnEvent;
             _thread = new Thread(() =>
@@ -308,11 +336,29 @@ public sealed class FrameTracker : IDisposable
             if (id != DxgKrnlPresent) return;
             runtime = false;
         }
+        else if (g == D3D12)
+        {
+            if (id is >= D3D12FirstCompile and <= D3D12LastCompile) Compile(e.ProcessID, e.ThreadID, (id - D3D12FirstCompile) % 2 == 0, _tsBase + e.TimeStampRelativeMSec);
+            return;
+        }
         else return;
 
         int pid = e.ProcessID;
         if (pid <= 4) return;
         Present(pid, _tsBase + e.TimeStampRelativeMSec, Environment.TickCount64, runtime);
+    }
+
+    /// <summary>A thread of a process begins or ends compiling shaders.</summary>
+    internal void Compile(int pid, int thread, bool start, double ts)
+    {
+        lock (_gate)
+        {
+            if (!_procs.TryGetValue(pid, out var p))
+            {
+                _procs[pid] = p = new Proc { LastTick = Environment.TickCount64 };
+            }
+            p.Compile(thread, start, ts);
+        }
     }
 
     /// <summary>One present from a process. Separate from the ETW callback so it can be fed directly in tests.</summary>
@@ -625,6 +671,7 @@ public sealed class FrameTracker : IDisposable
             s.FreezeSeq = p.FreezeSeq;
             s.LastFreezeMs = p.LastFreezeMs;
             s.SpikeSeq = p.SpikeIdx;
+            s.ShaderMs = p.CompiledMs + (p.Compiling is { Count: > 0 } ? Math.Max(0, p.LastTs - p.CompileFrom) : 0);
             if (p.Ts == null || p.Ft == null) return true;
 
             double last = p.LastTs;

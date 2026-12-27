@@ -197,17 +197,20 @@ sealed partial class NotchWindow
         }, played);
         Shot(games2, "games");
 
-        // A session of 25 minutes with a sync program, a driver and Java as the reasons for its stutters.
+        // A session of 25 minutes with a sync program, Java, shaders and bursts of work as the reasons for its stutters.
         var tape = new Recording { Game = "Sample Racer", Exe = "racer", Start = new DateTime(2026, 12, 19, 20, 0, 0) };
         for (int i = 0; i < 1500; i++)
         {
-            bool sync = i % 190 is > 90 and < 94, pause = i % 71 == 40, own = i % 263 == 9;
-            var s = new Second { At = i, Fps = (int)(82 + 9 * Math.Sin(i / 60.0) + rnd.Next(5)), Worst = 14 + rnd.Next(5), Cpu = 42 + rnd.Next(12), Core = 78 + rnd.Next(14), Gpu = 93 + rnd.Next(6), Vram = 84 + i / 200, Ram = 61, Disk = rnd.Next(3), Driver = rnd.Next(6), Pause = rnd.Next(8), CpuClock = 5200, GpuTemp = 72 };
+            bool sync = i % 190 is > 90 and < 94, pause = i % 71 == 40, own = i % 263 == 9, shaders = i % 97 == 60, burst = i % 143 == 100;
+            var s = new Second { At = i, Fps = (int)(82 + 9 * Math.Sin(i / 60.0) + rnd.Next(5)), Worst = 14 + rnd.Next(5), Cpu = 42 + rnd.Next(6), Core = 78 + rnd.Next(14), Gpu = 93 + rnd.Next(6), Vram = 84 + i / 200, Ram = 61, Disk = rnd.Next(3), Driver = rnd.Next(6), Pause = rnd.Next(8), CpuClock = 5200, GpuTemp = 72 };
             s.Programs.Add(new("browser", 1.4f + (float)rnd.NextDouble(), 0));
             s.Programs.Add(new("voicechat", 0.8f, 0));
             if (sync) s.Programs.Insert(0, new("cloudsync", 11 + rnd.Next(5), 96 + rnd.Next(40)));
             if (pause) s.Pause = 110 + rnd.Next(60);
-            if (sync || pause || own) (s.Stutters, s.Worst) = (1 + rnd.Next(2), 60 + rnd.Next(120));
+            if (shaders) s.Shaders = 60 + rnd.Next(90);
+            if (burst) s.Cpu = 82 + rnd.Next(8);
+            s.Own = s.Cpu - 3 - (sync ? 12 : 0);
+            if (sync || pause || own || shaders || burst) (s.Stutters, s.Worst) = (1 + rnd.Next(2), 60 + rnd.Next(120));
             tape.Add(s);
         }
         using var replay = new ReplayForm(new(), null, tape);

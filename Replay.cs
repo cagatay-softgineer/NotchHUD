@@ -49,6 +49,9 @@ static class Replay
         // Next to a much longer frame a short stop explains only a part of it.
         if (pause >= Detective.JavaMs && pause >= Usual("pause") * 1.6f) Add("java", $"Java stopped the game for {pause} ms to tidy up its memory", 1 + 2.5f * Math.Min(1, pause / (float)Math.Max(1, Peak("worst"))) + pause / 60f);
 
+        int shaders = Peak("shaders");
+        if (shaders >= Detective.JavaMs && shaders >= Usual("shaders") * 2) Add("shaders", $"The game compiled shaders for {shaders} ms", 1 + 2.5f * Math.Min(1, shaders / (float)Math.Max(1, Peak("worst"))) + Math.Min(3, shaders / 100f));
+
         foreach (string name in here.SelectMany(i => r.Started.GetValueOrDefault(i, Array.Empty<int>())).Distinct().Where(n => n < r.Names.Count).Select(n => r.Names[n]))
             Add("start", $"{name} started", 3);
 
@@ -66,7 +69,10 @@ static class Replay
         int d = Peak("driver");
         if (d >= 20 && d >= Usual("driver") * 2 + 8) Add("driver", (r.Driver.Length > 0 ? $"A driver held a processor core ({d}%), most likely {r.Driver}" : $"A driver held a processor core ({d}%)"), 1.5f + d / 20f);
         int read = Peak("disk");
-        if (read >= 8 && read >= Usual("disk") * 3 + 5) Add("disk", $"The game read {read} MB from the disk", 1.5f + Math.Min(3, read / 60f));
+        if (read >= 2 && read >= Usual("disk") * 3 + 1) Add("disk", $"The game read {read} MB from the disk", 1.5f + Math.Min(3, read / 60f));
+        int own = here.Max(r.Own);
+        float ownUsual = calm.Count == 0 ? own : Typical(calm.Select(i => (float)r.Own(i)));
+        if (own >= ownUsual * 1.5f + 5) Add("burst", $"The game had a burst of work: {own}% of the processor, usually {ownUsual:0}%", 1.3f + Math.Min(1, own / Math.Max(1, ownUsual) / 6));
         if (Peak("vram") >= 95 && Often("vram", 95) < 0.6f) Add("vram", $"Video memory was full ({Peak("vram")}%)", 2.5f);
         if (Peak("ram") >= 92 && Often("ram", 92) < 0.6f) Add("ram", $"The PC's memory was nearly full ({Peak("ram")}%)", 2.5f);
         if (Peak("core") >= 97 && Often("core", 97) < 0.4f) Add("core", "One processor core was at its limit", 1.2f);
@@ -84,7 +90,7 @@ static class Replay
     static readonly Dictionary<string, string> Kinds = new()
     {
         ["java"] = "Java tidying up its memory", ["start"] = "a program that started", ["program"] = "a busy background program", ["disk2"] = "another program using the disk", ["driver"] = "a driver",
-        ["disk"] = "the game reading from the disk", ["vram"] = "full video memory", ["ram"] = "nearly full memory", ["core"] = "one processor core at its limit", ["clock"] = "the processor slowing down", ["wait"] = "the graphics card waiting for the game",
+        ["disk"] = "the game reading from the disk", ["vram"] = "full video memory", ["ram"] = "nearly full memory", ["core"] = "one processor core at its limit", ["clock"] = "the processor slowing down", ["shaders"] = "the game compiling shaders", ["burst"] = "a burst of work in the game itself", ["wait"] = "the graphics card waiting for the game",
     };
 
     /// <summary>

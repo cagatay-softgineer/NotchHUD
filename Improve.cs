@@ -76,6 +76,9 @@ static class Improve
         return o;
     }
 
+    /// <summary>The server takes only the words it knows. It learns these two with its next version.</summary>
+    static string Known(string cause) => cause is Detective.Shaders or Detective.Burst ? "" : cause;
+
     static double In(double v, double lo, double hi, int digits) => double.IsFinite(v) ? Math.Round(Math.Clamp(v, lo, hi), digits) : lo;
 
     /// <summary>The last sessions of a game that ran the way the newest did, as one line of numbers.</summary>
@@ -91,7 +94,7 @@ static class Improve
         {
             ["game"] = Community.Name(info.Name), ["w"] = now.w, ["h"] = now.h, ["quality"] = now.quality, ["sessions"] = s.Count, ["hours"] = Math.Max(1, (int)Math.Round(time / 3600)),
             ["fps"] = In(Mean(r => r.Avg), 1, 2000, 1), ["low"] = In(Mean(r => r.Low1), 0, 2000, 1), ["low01"] = In(Mean(r => r.Low01), 0, 2000, 1), ["stutters"] = In(s.Sum(r => (double)r.Stutters) / (time / 60), 0, 6000, 2),
-            ["limit"] = Most(r => r.Limit is "GPU" or "CPU" or "Cap" ? r.Limit : ""), ["cause"] = Most(r => Detective.Plain(r.StutterCause)), ["load"] = In(Mean(r => r.AvgGpuLoad), 0, 100, 0),
+            ["limit"] = Most(r => r.Limit is "GPU" or "CPU" or "Cap" ? r.Limit : ""), ["cause"] = Most(r => Known(Detective.Plain(r.StutterCause))), ["load"] = In(Mean(r => r.AvgGpuLoad), 0, 100, 0),
             ["cputemp"] = In(Middle(r => r.MaxCpuTemp), 0, 150, 0), ["gputemp"] = In(Middle(r => r.MaxGpuTemp), 0, 150, 0), ["clock"] = In(Middle(r => r.MaxCpuClockMHz), 0, 10_000, 0), ["vram"] = In(Middle(r => r.PeakVramMB) / 1024, 0, 1024, 1),
             ["throttle"] = In(s.Sum(r => (double)r.ThrottleSeconds) / time * 100, 0, 100, 0), ["heat"] = Most(r => r.ThrottleWhat is "CPU heat" or "GPU heat" or "GPU power limit" ? r.ThrottleWhat : ""), ["lowmem"] = In(s.Sum(r => (double)r.LowMemorySeconds) / time * 100, 0, 100, 0),
         };

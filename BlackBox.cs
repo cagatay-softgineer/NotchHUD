@@ -23,6 +23,8 @@ public sealed class Second
     public int Driver;           // percent of one core spent in drivers (DPCs and interrupts), on the core with the most
     public int Pause;            // ms the game's Java stood still
     public int GpuTemp, CpuClock;
+    public int Shaders;          // ms the game compiled shaders
+    public int Own;              // percent of the processor the game took by itself
     public List<Doing> Programs = new(); // the others, busiest first
     public List<string> Started = new();
 }
@@ -51,6 +53,7 @@ public sealed class Recording
         ("vram", s => s.Vram, (s, v) => s.Vram = v), ("ram", s => s.Ram, (s, v) => s.Ram = v), ("disk", s => s.Disk, (s, v) => s.Disk = v),
         ("driver", s => s.Driver, (s, v) => s.Driver = v), ("pause", s => s.Pause, (s, v) => s.Pause = v),
         ("gputemp", s => s.GpuTemp, (s, v) => s.GpuTemp = v), ("clock", s => s.CpuClock, (s, v) => s.CpuClock = v),
+        ("shaders", s => s.Shaders, (s, v) => s.Shaders = v), ("own", s => s.Own, (s, v) => s.Own = v),
     };
 
     [JsonIgnore] public int Count => At.Count;
@@ -101,6 +104,15 @@ public sealed class Recording
         if (App.Length > 0 || !Columns.TryGetValue("pause", out var pause)) return;
         if (Enumerable.Range(0, Count).Any(i => pause[i] > 1200 && Value("fps", i) >= 20 && Value("worst", i) < 750))
             for (int i = 0; i < pause.Count; i++) pause[i] = (int)MathF.Round(pause[i] / 100f);
+    }
+
+    /// <summary>Percent of the processor the game took by itself. Older recordings only hold the whole and the busiest others.</summary>
+    public int Own(int row)
+    {
+        if (Columns.ContainsKey("own")) return Value("own", row);
+        int others = 0;
+        if (Busy.TryGetValue(row, out var b)) for (int i = 1; i < b.Length; i += 3) others += b[i];
+        return Math.Max(0, Value("cpu", row) - others / 10);
     }
 
     public int Value(string column, int row) => Columns.TryGetValue(column, out var c) && row >= 0 && row < c.Count ? c[row] : 0;
@@ -164,6 +176,7 @@ sealed class BlackBox : IDisposable
     long _at;
     int _busy, _game;
     long[]? _driver;
+    float _own = float.NaN;
     JavaPauses? _java;
     readonly Dictionary<string, long> _seen = new(StringComparer.OrdinalIgnoreCase);
 
@@ -202,7 +215,9 @@ sealed class BlackBox : IDisposable
                 {
                     if (Tape == null) return;
                     Measure(s);
-                    (m.JavaPauseMs, m.DriverPct) = (s.Pause, s.Driver);
+                    s.Own = float.IsNaN(_own) ? 0 : (int)MathF.Round(_own);
+                    (m.JavaPauseMs, m.DriverPct, m.OwnCpu) = (s.Pause, s.Driver, _own);
+                    m.JavaAbout = _java?.About ?? "";
                     var other = s.Programs.OrderByDescending(p => p.Disk).FirstOrDefault();
                     (m.OtherDiskMBs, m.OtherDiskName) = (other.Disk, other.Name ?? "");
                     if (s.Started.Count > 0) (m.StartedName, m.StartedAt) = (s.Started[0], Environment.TickCount64);
@@ -222,11 +237,13 @@ sealed class BlackBox : IDisposable
         bool known = _at > 0 && sec is > 0.4 and < 10;
         var next = new Dictionary<int, Before>(_before.Count + 16);
         var sum = new Dictionary<string, (double cpu, double io)>(StringComparer.OrdinalIgnoreCase);
+        _own = float.NaN;
         foreach (var p in Processes.All())
         {
             next[p.Pid] = new(p.Cpu, p.IoBytes);
-            if (p.Pid <= 4 || p.Pid == _game || p.Pid == Environment.ProcessId) continue;
             bool old = _before.TryGetValue(p.Pid, out var b);
+            if (p.Pid == _game && known && old) _own = (float)Math.Clamp((p.Cpu - b.Cpu).TotalSeconds / (sec * Environment.ProcessorCount) * 100, 0, 100);
+            if (p.Pid <= 4 || p.Pid == _game || p.Pid == Environment.ProcessId) continue;
             if (known && !old && !Quiet.Contains(p.Name))
             {
                 // A launcher that starts the same helper every few seconds is told once a minute.
@@ -308,6 +325,9 @@ sealed class JavaPauses : IDisposable
     int[] _spots = Array.Empty<int>();
     int _hzSpot = -1, _runSpot = -1, _version;
 
+    /// <summary>Version, collector and the most memory the game may take: "17 G1 16". "" until it is known.</summary>
+    public string About { get; private set; } = "";
+
     /// <summary>What it measures: every stop of the program, or only the work of the collectors.</summary>
     public string Source { get; private set; } = "";
 
@@ -369,6 +389,7 @@ sealed class JavaPauses : IDisposable
         if (all.TryGetValue("sun.os.hrt.frequency", out int hz)) _hzSpot = hz;
         if (all.TryGetValue("sun.rt.applicationTime", out int run)) _runSpot = run;
         _version = Version(data);
+        About = Describe(data, all, _version);
         // Standing still, and the wait until the last thread has stopped.
         if (all.TryGetValue("sun.rt.safepointTime", out int stop)) (_spots, Source) = (all.TryGetValue("sun.rt.safepointSyncTime", out int sync) ? new[] { stop, sync } : new[] { stop }, "stops");
         else (_spots, Source) = (all.Where(c => c.Key.StartsWith("sun.gc.collector.") && c.Key.EndsWith(".time")).Select(c => c.Value).ToArray(), "collectors");
@@ -378,10 +399,26 @@ sealed class JavaPauses : IDisposable
     /// <summary>8, 17, 21…, or 0 when the file does not say.</summary>
     internal static int Version(byte[] data)
     {
-        if (!Counters(data, 'B').TryGetValue("java.property.java.vm.specification.version", out int at)) return 0;
-        int end = Array.IndexOf(data, (byte)0, at);
-        string text = Encoding.ASCII.GetString(data, at, Math.Clamp(end - at, 0, 12)); // "1.8", "17"
+        string text = Text(data, "java.property.java.vm.specification.version"); // "1.8", "17"
         return int.TryParse(text.StartsWith("1.") ? text[2..] : text, out int v) ? v : 0;
+    }
+
+    static string Text(byte[] data, string name)
+    {
+        if (!Counters(data, 'B').TryGetValue(name, out int at)) return "";
+        int end = Array.IndexOf(data, (byte)0, at);
+        return end < at ? "" : Encoding.ASCII.GetString(data, at, Math.Min(end - at, 60));
+    }
+
+    static string Describe(byte[] data, Dictionary<string, int> all, int version)
+    {
+        string name = Text(data, "sun.gc.collector.0.name") + Text(data, "sun.gc.collector.2.name");
+        string collector = name.StartsWith("G1") ? "G1" : name.StartsWith('Z') ? "ZGC" : name.StartsWith("Shenandoah") ? "Shenandoah" : name.StartsWith("PS") ? "Parallel" : name.StartsWith("Serial") || name.StartsWith("Copy") ? "Serial" : "";
+        if (version == 0 || collector.Length == 0) return "";
+        long Most(int g) => all.TryGetValue($"sun.gc.generation.{g}.maxCapacity", out int at) ? BitConverter.ToInt64(data, at) : 0;
+        // These two share the memory out between young and old; for the others each may take all of it.
+        long bytes = collector is "Parallel" or "Serial" ? Most(0) + Most(1) : Math.Max(Most(0), Most(1));
+        return $"{version} {collector} {Math.Round(bytes / 1073741824.0):0}";
     }
 
     /// <summary>Name and position of every number in the file, or of every text.</summary>

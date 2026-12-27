@@ -110,8 +110,19 @@ static class JavaTestsMain
                 string n = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(x.j)))!;
                 Console.WriteLine($"{n} {x.gc}: read {sum} ms, Java's log {truth:0} ms, most in half a second {most} ms");
                 Is(Math.Abs(sum - truth) <= Math.Max(60, truth * .15) && most <= 700, $"{n} {x.gc}");
+                string about = j.About, collector = x.gc.Contains("G1") ? "G1" : x.gc.Contains("ZGC") ? "ZGC" : "Serial";
+                Is(System.Text.RegularExpressions.Regex.IsMatch(about, $"^(8|17|21|25) {collector} 1$"), $"{n} {x.gc} says about itself: {about}");
             }
         });
+        string A(string java) => Detective.Advice(Detective.Java, java);
+        Is(A("21 G1 8").Contains("-XX:+UseZGC -XX:+ZGenerational ") && A("25 G1 8").Contains("add -XX:+UseZGC to"), "Java 21 and 25 are told about ZGC");
+        Is(new[] { "", "17 G1 16", "8 Parallel 4", "21 ZGC 8", "25 Shenandoah 8", "x y z", "21" }.All(v => A(v).StartsWith("Give the game a little more memory")), "others are not");
+        foreach (string lang in new[] { "tr", "de", "es" })
+        {
+            L.Use(lang);
+            Is(new[] { "21 G1 8", "25 G1 8" }.All(v => L.T(A(v)) != A(v) && L.T(A(v)).Contains("-XX:+UseZGC") && !L.T("They stop. " + A(v)).Contains("hardly ever")), "in " + lang);
+        }
+        L.Use("en");
         if (!File.Exists(tape))
         {
             Console.WriteLine($"{ok} passed, {bad} failed");
@@ -154,6 +165,8 @@ static class JavaTestsMain
                 m.CpuMaxThread = t.Value("core", k);
                 m.RamUsedGB = t.Value("ram", k);
                 m.RamTotalGB = 100;
+                m.CpuLoad = t.Value("cpu", k);
+                m.OwnCpu = t.Own(k);
                 m.JavaPauseMs = t.Value("pause", k);
                 m.DriverPct = t.Value("driver", k);
                 d.Add(t.Value("stutters", i), false, m);
@@ -163,10 +176,12 @@ static class JavaTestsMain
             return d.Find(true);
         }
 
-        Console.WriteLine("the session: " + Judge(r, 0));
+        var found = Judge(r, 0);
+        Console.WriteLine("the session: " + found);
+        Is(found.Cause.Length > 0 && found.Also.Length > 0 && found.Cause != found.Also, "two causes in the real session");
         int wrong = 0;
         for (int k = 1; k <= 60; k++)
-            if (Judge(r, k * 250).Cause.Length > 0)
+            if (Judge(r, k * 250)is var x && x.Cause.Length + x.Also.Length > 0)
                 wrong++;
         Console.WriteLine($"slid along: {wrong} of 60 blamed");
         Is(wrong <= 1, "false alarms");

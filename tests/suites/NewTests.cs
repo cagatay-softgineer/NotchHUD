@@ -75,12 +75,14 @@ static class NewTestsMain
             var ad = new Advisor();
             ad.Reset();
             var hh = new Hist();
+            int spikes = 0;
             for (int i = 0; i < secs; i++)
             {
                 m.DiskReadMBs = disk(i) ? 60 : 0;
                 each?.Invoke(i);
                 hh.Add(1000, spike(i) ? 1 : 0);
-                ad.Update(new FrameStats { Current = 100, Average = 100, Low1 = 60, Low01 = 40, FramesLastSec = 100, Samples = 9000, MedianMs = 10, Phase = phase?.Invoke(i) ?? "", SpikePeriodMs = period }, m, i * 1000L + 60000, hh);
+                spikes += spike(i) ? 1 : 0;
+                ad.Update(new FrameStats { Current = 100, Average = 100, Low1 = 60, Low01 = 40, FramesLastSec = 100, Samples = 9000, MedianMs = 10, Phase = phase?.Invoke(i) ?? "", SpikePeriodMs = period, SpikeSeq = spikes }, m, i * 1000L + 60000, hh);
             }
 
             return (ad, ad.Clue(true));

@@ -506,7 +506,7 @@ static class Learner
         var top = judged.Where(r => r.StutterLift > 0).GroupBy(r => r.StutterCause).OrderByDescending(g => g.Count()).FirstOrDefault();
         if (top == null || top.Count() < 3 || top.Count() * 2 < judged.Count) return null;
         return ($"Stutters come {MedianOf(top.Select(r => r.StutterLift)):0.#} times as often {Detective.When(top.Key)}",
-            $"{top.Count()} of {judged.Count} sessions, about {MedianOf(top.Select(r => (float)r.StutterShare)):0}% of the stutters. {Detective.Advice(top.Key)}".TrimEnd());
+            $"{top.Count()} of {judged.Count} sessions, about {MedianOf(top.Select(r => (float)r.StutterShare)):0}% of the stutters. {Detective.Advice(top.Key, top.Last().Java)}".TrimEnd());
     }
 
     /// <summary>A frame cap the game can hold nearly all the time, when its pacing is uneven enough to be worth one.</summary>

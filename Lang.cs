@@ -180,7 +180,8 @@ static class L
             return any ? all : null;
         }
         // Sentences, then what a colon, a bracket or a comma separates.
-        foreach (string cut in new[] { ". ", ": ", " (", ", " })
+        if (s.Contains(". ")) return Sentences(b, s, depth);
+        foreach (string cut in new[] { ": ", " (", ", " })
         {
             int i = s.IndexOf(cut, StringComparison.Ordinal);
             if (i <= 0 || i + cut.Length >= s.Length) continue;
@@ -189,6 +190,32 @@ static class L
             if (x != null || y != null) return (x ?? a) + cut + (y ?? c);
         }
         return null;
+    }
+
+    /// <summary>Several sentences: the longest runs of them that are known as one text, however many there are.</summary>
+    static string? Sentences(Book b, string s, int depth)
+    {
+        string[] parts = s.Split(". ");
+        var done = new List<string>();
+        bool any = false;
+        for (int i = 0; i < parts.Length;)
+        {
+            string? found = null;
+            int to = Math.Min(parts.Length, i + 8);
+            for (; to > i; to--)
+            {
+                if (i == 0 && to == parts.Length) continue; // the whole of it is not known
+                string piece = string.Join(". ", parts[i..to]);
+                found = Whole(b, piece, depth);
+                if (found == null && !piece.EndsWith('.') && Whole(b, piece + ".", depth) is { } stop) found = stop.TrimEnd('.');
+                if (found == null && to == i + 1) found = Find(b, piece, depth + 1);
+                if (found != null) break;
+            }
+            any |= found != null;
+            done.Add(found ?? parts[i]);
+            i = Math.Max(to, i + 1);
+        }
+        return any ? string.Join(". ", done) : null;
     }
 
     static string? Whole(Book b, string s, int depth)

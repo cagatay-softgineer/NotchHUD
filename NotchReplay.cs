@@ -11,6 +11,8 @@ sealed partial class NotchWindow
     void BeginTape(GameSession s)
     {
         _tapedStutters = -1;
+        _sensors.JavaAbout = "";
+        _sensors.OwnCpu = float.NaN;
         if (_config.Record && !s.Casual) _box.Begin(s.Name, s.Key, s.Start, s.Pid, IsJava(s.Exe) || IsJava(Path.GetFileNameWithoutExtension(s.Exe)));
     }
 
@@ -26,7 +28,7 @@ sealed partial class NotchWindow
         _box.Look(new Second
         {
             At = (int)((now - s.StartTick) / 1000), Fps = I(_stats.Current), Worst = I(_stats.WorstMs), Stutters = Math.Max(0, all - _tapedStutters), Phase = _stats.Phase ?? "",
-            Cpu = I(m.CpuLoad), Core = I(m.CpuMaxThread), Gpu = I(m.GpuLoad), Vram = I(m.VramPct), Ram = I(m.RamPct), Disk = I(m.DiskReadMBs), GpuTemp = I(m.GpuTemp), CpuClock = I(m.CpuClockMHz),
+            Cpu = I(m.CpuLoad), Core = I(m.CpuMaxThread), Gpu = I(m.GpuLoad), Vram = I(m.VramPct), Ram = I(m.RamPct), Disk = I(m.DiskReadMBs), GpuTemp = I(m.GpuTemp), CpuClock = I(m.CpuClockMHz), Shaders = m.ShaderMs,
         }, m);
         _tapedStutters = all;
 
@@ -47,7 +49,7 @@ sealed partial class NotchWindow
             try { if (_box.End(out var start) is { } packed && keep) Recording.Save(packed, start); }
             catch (Exception ex) { Log.Write("keeping the recording: " + ex.Message); }
         });
-        (_sensors.JavaPauseMs, _sensors.DriverPct, _sensors.OtherDiskMBs, _sensors.StartedName) = (0, 0, 0, "");
+        (_sensors.JavaPauseMs, _sensors.DriverPct, _sensors.OtherDiskMBs, _sensors.OwnCpu, _sensors.StartedName) = (0, 0, 0, float.NaN, "");
     }
 
     public void OpenReplay(SessionRecord? session = null)

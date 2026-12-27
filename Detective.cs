@@ -5,7 +5,8 @@ namespace NotchHUD;
 /// <param name="Lift">How many times as often stutters came while it was going on.</param>
 /// <param name="Share">Percent of the stutters it accounts for, beyond what would have come anyway.</param>
 /// <param name="Unsure">Went on nearly the whole time, so there was nothing to compare it with.</param>
-readonly record struct Clue(string Cause, float Lift, int Share, string Unsure)
+/// <param name="Also">What the stutters go together with that came without the first cause, or "".</param>
+readonly record struct Clue(string Cause, float Lift, int Share, string Unsure, string Also = "", int AlsoShare = 0)
 {
     public static readonly Clue None = new("", 0, 0, "");
 }
@@ -20,12 +21,19 @@ sealed class Detective
 {
     public const string Vram = "full video memory", Disk = "reading from the disk", Core = "one CPU core at its limit",
         Apps = "background apps", Memory = "low system memory", Throttle = "throttling", Loading = "the first minutes after loading",
-        Timer = "background polling (stutters on a timer)", Java = "Java tidying up its memory", Drivers = "a driver holding a core", OtherDisk = "another program using the disk";
+        Timer = "background polling (stutters on a timer)", Java = "Java tidying up its memory", Drivers = "a driver holding a core", OtherDisk = "another program using the disk",
+        Shaders = "compiling shaders", Burst = "a burst of work in the game itself";
 
-    static readonly string[] Names = { Vram, Disk, Core, Apps, Memory, Throttle, Loading, Java, Drivers, OtherDisk };
+    static readonly string[] Names = { Vram, Disk, Core, Apps, Memory, Throttle, Loading, Java, Drivers, OtherDisk, Shaders, Burst };
 
     /// <summary>A stop this long is a stutter by itself: a frame counts as one from 12 ms above the usual on.</summary>
     public const int JavaMs = 12;
+
+    /// <summary>
+    /// The game reads this much in a second. Little, but measured: in a recorded Minecraft session the seconds above
+    /// it had three times as many stutters. A game that reads all the time is not blamed for it.
+    /// </summary>
+    const float DiskMBs = 1;
 
     const int HogEvery = 5; // the sensors look at background programs once in this many seconds
 
@@ -47,10 +55,13 @@ sealed class Detective
     {
         if (_on.Count >= 86_400) return;
         bool hog = m.HogPct >= 8;
-        int now = (m.VramPct >= 95 ? 1 : 0) | (m.DiskReadMBs >= 8 ? 2 : 0) | (m.CpuMaxThread >= 97 ? 4 : 0) | (hog ? 8 : 0)
+        // Without the recorder only the load of the whole PC is known, and that can be another program's.
+        Bursting = Work(float.IsNaN(m.OwnCpu) ? m.CpuLoad : m.OwnCpu) && !(hog && float.IsNaN(m.OwnCpu));
+        int now = (m.VramPct >= 95 ? 1 : 0) | (m.DiskReadMBs >= DiskMBs ? 2 : 0) | (m.CpuMaxThread >= 97 ? 4 : 0) | (hog ? 8 : 0)
             | (m.RamPct >= 90 ? 16 : 0) | (m.CpuThrottle.Length > 0 || m.GpuThrottle == "thermal" ? 32 : 0)
             | (_on.Count - _loadedAt < 120 ? 64 : 0)
-            | (m.JavaPauseMs >= JavaMs ? 128 : 0) | (m.DriverPct >= 25 ? 256 : 0) | (m.OtherDiskMBs >= 30 ? 512 : 0);
+            | (m.JavaPauseMs >= JavaMs ? 128 : 0) | (m.DriverPct >= 25 ? 256 : 0) | (m.OtherDiskMBs >= 30 ? 512 : 0)
+            | (m.ShaderMs >= JavaMs ? 1024 : 0) | (Bursting ? 2048 : 0);
         // The reading about background programs covers the seconds before it.
         if (hog)
             for (int i = Math.Max(0, _on.Count - HogEvery + 1); i < _on.Count; i++) _on[i] |= 8;
@@ -60,6 +71,25 @@ sealed class Detective
         _total += stutters;
         if (onTimer) _onTimer += stutters;
         if (hog && m.HogName is { Length: > 0 } name && (_hogs.Count < 40 || _hogs.ContainsKey(name))) _hogs[name] = _hogs.GetValueOrDefault(name) + 1;
+    }
+
+    /// <summary>The game needed far more processor time in the last second than it usually does.</summary>
+    public bool Bursting { get; private set; }
+
+    readonly Queue<float> _work = new();
+    readonly List<float> _sorted = new(); // the same numbers in order
+
+    /// <summary>Half as much again as in the middle of the last five minutes, and five percent of the processor more.</summary>
+    bool Work(float own)
+    {
+        if (float.IsNaN(own)) return false;
+        own = Math.Clamp(own, 0, 100);
+        bool burst = _sorted.Count >= 60 && _sorted[_sorted.Count / 2] is var usual && own >= usual * 1.5f + 5;
+        _work.Enqueue(own);
+        int at = _sorted.BinarySearch(own);
+        _sorted.Insert(at < 0 ? ~at : at, own);
+        if (_work.Count > 300) _sorted.RemoveAt(_sorted.BinarySearch(_work.Dequeue()));
+        return burst;
     }
 
     /// <summary>The best explanation so far. Worked out again every half minute, or when asked for the final word.</summary>
@@ -72,25 +102,41 @@ sealed class Detective
 
     Clue Look()
     {
-        int n = _on.Count;
+        int n = _on.Count, hits = _spikes.Count(s => s > 0);
         if (_total >= 5 && _onTimer * 2 >= _total) return new Clue(Timer, 0, 100 * _onTimer / _total, "");
-        var hit = new Bits(n);
-        int hits = 0;
-        for (int i = 0; i < n; i++) if (_spikes[i] > 0) { hit.Set(i); hits++; }
         if (hits < 8 || n < 300) return Clue.None;
+        // Readings and frames are a second or so apart, so a condition also covers its neighbours.
+        var on = new int[n];
+        for (int i = 0; i < n; i++) on[i] = _on[i] | (i > 0 ? _on[i - 1] : 0) | (i < n - 1 ? _on[i + 1] : 0);
+        var spikes = _spikes.Select(s => s > 0).ToArray();
+        var (first, lift, share, unsure) = Best(on, spikes, hits);
+        if (first < 0) return Clue.None with { Unsure = unsure };
+        var clue = new Clue(Named(Names[first]), lift, share, unsure);
+        // The same question once more for the seconds that the first answer does not cover.
+        var rest = Enumerable.Range(0, n).Where(i => (on[i] & 1 << first) == 0).ToArray();
+        var (second, _, more, _) = Best(rest.Select(i => on[i]).ToArray(), rest.Select(i => spikes[i]).ToArray(), hits);
+        return second < 0 ? clue : clue with { Also = Named(Names[second]), AlsoShare = more };
+    }
 
-        var best = Clue.None;
+    /// <summary>The condition that accounts for the most stutters, -1 when none does beyond chance.</summary>
+    /// <param name="all">What the share is a share of.</param>
+    static (int, float, int, string) Best(int[] on, bool[] spikes, int all)
+    {
+        int n = on.Length, hits = spikes.Count(s => s), best = -1, bestShare = 0;
+        float bestLift = 0;
         string unsure = "";
         double most = 0;
+        if (hits < 8 || n < 300) return (-1, 0, 0, "");
+        double least = hits == all ? 0.2 : 0.1; // the second answer explains what is left, so it can be smaller
+        var hit = new Bits(n);
+        for (int i = 0; i < n; i++) if (spikes[i]) hit.Set(i);
         for (int c = 0; c < Names.Length; c++)
         {
-            // Readings and frames are a second or so apart, so a condition also covers its neighbours.
             var with = new Bits(2 * n);
             int seconds = 0;
             for (int i = 0; i < n; i++)
             {
-                int bit = 1 << c;
-                if ((_on[i] & bit) == 0 && (i == 0 || (_on[i - 1] & bit) == 0) && (i == n - 1 || (_on[i + 1] & bit) == 0)) continue;
+                if ((on[i] & 1 << c) == 0) continue;
                 with.Set(i); with.Set(i + n);
                 seconds++;
             }
@@ -99,8 +145,8 @@ sealed class Detective
             int inside = Bits.Common(hit, with, 0);
             if (inside < 5) continue;
             double rateIn = inside / (double)seconds, rateOut = (hits - inside + 0.5) / (n - seconds); // half a hit: never divide by none
-            double lift = rateIn / rateOut, share = (inside - seconds * rateOut) / hits;
-            if (lift < 2 || share < 0.2 || share <= most) continue;
+            double lift = rateIn / rateOut, share = (inside - seconds * rateOut) / all;
+            if (lift < 2 || share < least || share <= most) continue;
 
             // Slid along the session, the condition keeps its shape but loses any real link with the
             // stutters. By a few seconds it would still cover the same ones; short sessions have too little room to leave out more.
@@ -109,9 +155,9 @@ sealed class Detective
                 if (Bits.Common(hit, with, near + (int)((long)k * span / rounds)) >= inside) asGood++;
             if ((asGood + 1.0) / (rounds + 1) > 0.005) continue;
             most = share;
-            best = new Clue(Named(Names[c]), (float)lift, (int)Math.Round(share * 100), "");
+            (best, bestLift, bestShare) = (c, (float)lift, (int)Math.Round(share * 100));
         }
-        return best with { Unsure = unsure };
+        return (best, bestLift, bestShare, unsure);
     }
 
     /// <summary>Names the program when it is mostly the same one.</summary>
@@ -135,6 +181,8 @@ sealed class Detective
         Java => "while Java tidies up the game's memory",
         Drivers => "while a driver holds a processor core",
         OtherDisk => "while another program uses the disk",
+        Shaders => "while the game compiles shaders",
+        Burst => "while the game itself has a burst of work",
         _ => cause.EndsWith(Busy) ? $"while {cause[..^Busy.Length]} is busy" : "during " + cause,
     };
 
@@ -144,17 +192,22 @@ sealed class Detective
     public static string Plain(string cause) => cause.EndsWith(Busy) ? Apps : cause == Timer || Names.Contains(cause) ? cause : "";
 
     /// <summary>What can be done about it, or "".</summary>
-    public static string Advice(string cause) => cause switch
+    /// <param name="java">The game's Java, as in <see cref="JavaPauses.About"/>.</param>
+    public static string Advice(string cause, string java = "") => cause switch
     {
         Vram => "Lower the texture quality.",
-        Disk => "A faster drive helps.",
+        Disk => "The game loads new parts of its world then. A faster drive or a lower view distance helps.",
         Core => "Lower view distance or crowds, or cap the FPS.",
         Memory => "Close other programs.",
         Throttle => "Check coolers and airflow.",
         Loading => "It settles after a few minutes.",
+        Java when java.Split(' ') is [var v, "G1" or "Parallel" or "Serial", _] && int.TryParse(v, out int version) && version >= 21 =>
+            $"This Java has another way to tidy up that hardly ever stops the game, but takes more memory and processor time. To try it, add {(version < 23 ? "-XX:+UseZGC -XX:+ZGenerational" : "-XX:+UseZGC")} to the Java arguments in the launcher, note it under Did it help? and compare.",
         Java => "Give the game a little more memory in its launcher, or use a newer Java. Far too much memory makes each stop longer.",
         Drivers => "Update the network, sound and graphics drivers. The replay of the session shows when it happens.",
         OtherDisk => "The replay of the session names the program.",
+        Shaders => "That is normal the first time you see something in a game, and starts over after a new graphics driver or a game update. It gets better as you play. If the game offers to compile its shaders at the start, let it finish.",
+        Burst => "Mostly new parts of the world being built. Lower the view distance, and the simulation distance if the game has one.",
         Timer => "Close monitoring, RGB or launcher programs one by one to find it.",
         Apps => "Close them while you play.",
         _ => cause.EndsWith(Busy) ? "Close it while you play." : "",

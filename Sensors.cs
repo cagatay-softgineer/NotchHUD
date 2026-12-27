@@ -84,6 +84,14 @@ public sealed class Sensors : IDisposable
     // Filled in by the recorder once a second while a game is in front.
     public volatile int JavaPauseMs, DriverPct;
     public volatile float OtherDiskMBs;
+    /// <summary>Percent of the whole processor the game itself took, NaN while nobody measures it.</summary>
+    public volatile float OwnCpu = float.NaN;
+    /// <summary>Milliseconds of the last second in which the game compiled shaders (Direct3D 12).</summary>
+    public volatile int ShaderMs;
+    /// <summary>The game's Java as <see cref="JavaPauses.About"/> has it, "" for other games.</summary>
+    public volatile string JavaAbout = "";
+    /// <summary>The game suddenly needs far more processor time than it usually does.</summary>
+    public volatile bool GameBurst;
     public volatile string OtherDiskName = "", StartedName = "";
     public long StartedAt = long.MinValue / 2;
 

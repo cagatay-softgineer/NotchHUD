@@ -230,6 +230,7 @@ sealed class ReplayForm : Form
         {
             ("worst", "Slowest frame", " ms", 0, 0), ("cpu", "Processor", "%", 100, 95), ("core", "Busiest core", "%", 100, 97), ("gpu", "Graphics card", "%", 100, 101), ("vram", "Video memory", "%", 100, 95),
             ("ram", "Memory", "%", 100, 92), ("disk", "Game reads", " MB/s", 0, 40), ("pause", "Java stands still", " ms", 0, Detective.JavaMs), ("driver", "Drivers, one core", "%", 0, 25),
+            ("shaders", "Compiles shaders", " ms", 0, Detective.JavaMs),
         };
 
         public Lanes() { DoubleBuffered = true; ResizeRedraw = true; }
@@ -240,7 +241,7 @@ sealed class ReplayForm : Form
             g.Clear(Dark.Back);
             if (Tape is not { Count: > 1 } t || Middle < 0) return;
             int from = Math.Max(0, Middle - Around), to = Math.Min(t.Count - 1, Middle + Rows + Around);
-            var rows = Shown.Where(s => s.column is not ("pause" or "driver") || Enumerable.Range(from, to - from + 1).Any(i => t.Value(s.column, i) >= 5)).ToArray();
+            var rows = Shown.Where(s => s.column is not ("pause" or "driver" or "shaders") || Enumerable.Range(from, to - from + 1).Any(i => t.Value(s.column, i) >= 5)).ToArray();
             float name = 150, value = 84, w = Width - name - value, h = (Height - 24f) / rows.Length, dx = w / (to - from + 1);
             using var dim = new SolidBrush(Dark.Dim); using var ink = new SolidBrush(Dark.Text); using var back = new SolidBrush(Color.FromArgb(32, 32, 36));
             using var bar = new SolidBrush(Color.FromArgb(150, T.Accent)); using var hot = new SolidBrush(Theme.Warn); using var bad = new SolidBrush(Theme.Hot);

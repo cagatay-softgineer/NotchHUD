@@ -30,7 +30,7 @@ GOAL_LIMITS = ('GPU', 'CPU', 'Cap', '')
 # The only words a report may hold besides the names of parts and games, so that nothing else can slip in.
 SENSORS = ('cpu temperature', 'cpu clock', 'cpu power', 'gpu temperature', 'gpu load', 'gpu memory', 'gpu clock', 'gpu power')
 CAUSES = ('', 'full video memory', 'reading from the disk', 'one CPU core at its limit', 'background apps', 'low system memory', 'throttling', 'the first minutes after loading',
-          'background polling (stutters on a timer)', 'Java tidying up its memory', 'a driver holding a core', 'another program using the disk')
+          'background polling (stutters on a timer)', 'Java tidying up its memory', 'a driver holding a core', 'another program using the disk', 'compiling shaders', 'a burst of work in the game itself')
 THROTTLES = ('', 'CPU heat', 'GPU heat', 'GPU power limit')
 # What a report says about a game: its name there, the least and the most. -1 stands for "not known".
 PLAYED = (('w', 0, 16384), ('h', 0, 16384), ('quality', -1, 100), ('sessions', 1, 1000), ('hours', 0, 100_000), ('fps', 1, 2000), ('low', 0, 2000), ('low01', 0, 2000), ('stutters', 0, 6000), ('load', 0, 100),

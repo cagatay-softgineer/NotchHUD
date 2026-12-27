@@ -2,6 +2,20 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.2.0 (2026-12-27)
+
+### New: two more reasons for stutters
+- **Compiling shaders**, in Direct3D 12 games. Windows reports each time a game compiles, on the same clock as the frames.
+- **A burst of work in the game itself**, such as building new parts of the world: the game suddenly needs far more processor time than usual.
+- A session can have **two causes**, each with its share of the stutters.
+- **Reading from the disk** is noticed from 1 MB in a second on instead of 8. A game that reads all the time is still not blamed for it.
+- **Java advice fits the game's Java.** With Java 21 or newer, NotchHUD names the setting that makes the pauses nearly disappear, to try and compare.
+- Stutter replay shows the new readings.
+
+### Fixed
+- Causes were compared with readings from a second or two later than the stutter. Both now belong to the same moment.
+- Several sentences about stutters, and the end of long reports, stayed English in Turkish, German and Spanish.
+
 ## 3.1.1 (2026-12-27)
 
 ### Fixed

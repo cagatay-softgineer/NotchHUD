@@ -66,7 +66,8 @@ Press **Ctrl+Alt+F6**, or pick *Cockpit on the second screen* in the tray menu. 
 ![Stutter replay](docs/replay.png)
 
 Every session is recorded second by second: frame times, processor, graphics card, memory, drives, drivers and what each program did. **Stutter replay** in the tray menu, or the button in a session report, plays it back.
-- **Pick a stutter** and see half a minute around it, with what was different from the calm seconds: a program that got busy or just started, another program using the disk, the game loading, a driver holding a processor core, full memory.
+- **Pick a stutter** and see half a minute around it, with what was different from the calm seconds: a program that got busy or just started, another program using the disk, the game loading or having a burst of work, shaders being compiled, a driver holding a processor core, full memory.
+- **Direct3D 12 games:** how long the game compiled shaders, as Windows reports it. Games with Direct3D 11, Vulkan or OpenGL do not tell.
 - **Minecraft and other Java games:** how long Java stopped the game to tidy up its memory, read from the counters every Java keeps.
 - **The whole session in a sentence:** what the stutters came together with, compared with how often it happens anyway. When nothing stands out, it says so instead of guessing.
 - When drivers keep taking a core, a short trace finds out which one.
@@ -163,8 +164,9 @@ After every session NotchHUD goes through your history again and uses what it fi
 A change or a program is only named when shuffling your sessions shows chance would rarely produce it. **What it has learned** in the tray menu lists everything with what it is based on. It all comes from the history on your PC: delete a session there and what it taught goes too. Turn it off under **Settings → Alerts**.
 
 ### Finds out why it stutters
-For every second of gameplay NotchHUD notes whether there was a stutter and what else was going on: full video memory, reading from the disk, one CPU core at its limit, a busy background program, low memory, throttling, or a loading screen that just ended. Then it compares the seconds with a stutter to the ones without.
+For every second of gameplay NotchHUD notes whether there was a stutter and what else was going on: full video memory, reading from the disk, compiling shaders (Direct3D 12), a burst of work in the game itself, Java tidying up, one CPU core at its limit, a busy background program, a driver, low memory, throttling, or a loading screen that just ended. Then it compares the seconds with a stutter to the ones without.
 - It names a cause only when stutters come at least twice as often with it, it accounts for a fifth of them or more, and the match is too good for chance.
+- Then it asks again about the stutters that are left, so a session can have **two causes**, each with its share.
 - Something that is there all the time, such as full video memory on a small card, is not blamed for being there. The report says it could not be ruled out.
 - A cause that comes back in session after session is listed under **What it has learned**, with what to do about it.
 

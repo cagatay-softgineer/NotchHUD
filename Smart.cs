@@ -59,6 +59,9 @@ public sealed class SessionRecord
     // From 1.9 on. 0 or empty in older records.
     public float StutterLift { get; set; }        // stutters came this many times as often during StutterCause
     public int StutterShare { get; set; }         // percent of them it accounts for
+    public string Java { get; set; } = "";          // version, collector and most memory in GB, for games written in Java
+    public string StutterAlso { get; set; } = "";   // what the stutters without StutterCause go together with
+    public int StutterAlsoShare { get; set; }
     public string StutterUnsure { get; set; } = ""; // was there nearly the whole time, so it could not be compared
     public float Held95 { get; set; }             // FPS reached or beaten 95% of the time
     public float VramTotalMB { get; set; }
@@ -405,8 +408,9 @@ sealed class Advisor
         _open.Clear();
         Score = -1;
         _gpuEma = _jitterEma = -1;
-        _vramHigh = _cpuHot = _gpuHot = _drop = _hog = _ramHigh = _lastStutters = _samples = _halved = _heatRising = 0;
-        _freezeSeq = _hz = -1;
+        _vramHigh = _cpuHot = _gpuHot = _drop = _hog = _ramHigh = _samples = _halved = _heatRising = 0;
+        _freezeSeq = _hz = _lastStutters = -1;
+        _lastShader = -1;
         _baselineAlerted = false;
         _lastFired.Clear();
         _detective = new();
@@ -416,6 +420,7 @@ sealed class Advisor
 
     Detective _detective = new();
     bool _loading;
+    double _lastShader = -1;
 
     /// <summary>What stutters go together with this session.</summary>
     public Clue Clue(bool final = false) => _detective.Find(final);
@@ -480,11 +485,15 @@ sealed class Advisor
         // Note what was going on in every second, with a stutter or without.
         if (session != null)
         {
-            int fresh = session.Stutters - _lastStutters;
-            _lastStutters = session.Stutters;
+            // Counted as they happen: the session's own count comes a second or two later, next to the wrong readings.
+            int fresh = _lastStutters < 0 ? 0 : st.SpikeSeq - _lastStutters;
+            _lastStutters = st.SpikeSeq;
+            m.ShaderMs = _lastShader < 0 ? 0 : (int)Math.Clamp(st.ShaderMs - _lastShader, 0, 10_000);
+            _lastShader = st.ShaderMs;
             if (_loading && !scene) _detective.Loaded();
             _loading = st.Phase == "loading";
             if (!scene && st.FramesLastSec > 0) _detective.Add(Math.Max(0, fresh), st.SpikePeriodMs > 0, m);
+            m.GameBurst = !scene && _detective.Bursting;
         }
 
         _vramHigh = vramPct >= 95 ? _vramHigh + 1 : 0;
@@ -617,10 +626,13 @@ sealed class Advisor
         if (m.RamPct >= 90) return (" · memory is nearly full", $"The PC's memory was nearly full ({m.RamUsedGB:0.0} of {m.RamTotalGB:0.0} GB), so Windows was moving parts to the disk. Close browsers and other large programs.");
         if (m.HogPct >= 8 && m.HogName.Length > 0) return ($" · {m.HogName} is busy", $"{m.HogName} was using {m.HogPct:0}% of the processor in the background. Close it while you play.");
         if (m.JavaPauseMs >= Detective.JavaMs) return (" · Java was tidying up its memory", $"The game is written in Java, which stopped it for {m.JavaPauseMs} ms to tidy up memory. A little more memory for the game in its launcher makes that rarer; far too much makes each stop longer.");
+        if (m.ShaderMs >= Detective.JavaMs) return (" · the game was compiling shaders", $"The game spent {m.ShaderMs} ms of that second compiling shaders, the small programs that draw a surface or an effect. It does so when it meets one for the first time, and again after a new graphics driver or a game update. It gets better as you play.");
         if (m.OtherDiskMBs >= 30) return ($" · {m.OtherDiskName} is using the disk", $"{m.OtherDiskName} was reading or writing {m.OtherDiskMBs:0} MB a second. Let it finish before you play, or pause it.");
         if (Environment.TickCount64 - m.StartedAt < 4000 && m.StartedName.Length > 0) return ($" · {m.StartedName} just started", $"{m.StartedName} started at that moment. Starting a program reads from the disk and takes processor time.");
         if (m.DriverPct >= 40) return (" · a driver held a processor core", $"Drivers took {m.DriverPct}% of one processor core, which nothing else can use meanwhile. Update the network, sound and graphics drivers.");
         if (m.DiskReadMBs >= 8) return (" · loading from the disk", $"The game was reading from the disk ({m.DiskReadMBs:0} MB a second), which is normal when a new area loads. If it happens a lot, move the game to a faster drive.");
+        if (m.GameBurst && m.DiskReadMBs >= 1) return (" · a new part of the world was loading", "The game read from the disk and needed far more processor time than usual, as it does when a new area loads. Lower the view distance if it happens a lot.");
+        if (m.GameBurst) return (" · the game had a burst of work", $"The game suddenly needed far more processor time than usual ({m.CpuLoad:0}% of the processor was in use). Building new parts of the world does that, as do crowds and explosions. Lower the view distance if it happens a lot.");
         if (m.CpuMaxThread >= 97) return (" · one CPU core is at its limit", "One processor core was fully busy and the game had to wait for it. Lower view distance, crowds or physics, or cap the FPS.");
         return ("", "");
     }
@@ -707,8 +719,8 @@ sealed class Advisor
         {
             var clue = Clue();
             Insights.Add(clue.Cause.Length > 0 && clue.Lift > 0
-                ? $"Stutters come {clue.Lift:0.#} times as often {Detective.When(clue.Cause)}. {Detective.Advice(clue.Cause)}"
-                : clue.Cause.Length > 0 ? $"{session.Stutters} stutters this session, mostly {clue.Cause}. {Detective.Advice(clue.Cause)}".TrimEnd()
+                ? $"Stutters come {clue.Lift:0.#} times as often {Detective.When(clue.Cause)}. {Detective.Advice(clue.Cause, m.JavaAbout)}"
+                : clue.Cause.Length > 0 ? $"{session.Stutters} stutters this session, mostly {clue.Cause}. {Detective.Advice(clue.Cause, m.JavaAbout)}".TrimEnd()
                 : clue.Unsure.Length > 0 ? $"{session.Stutters} stutters this session with no clear cause. They may come from {clue.Unsure}, which was there nearly all the time. {Detective.Advice(clue.Unsure)}".TrimEnd()
                 : $"{session.Stutters} stutters this session with no clear outside cause, so likely the game itself.");
         }
@@ -790,8 +802,9 @@ static class SessionReport
             float perMin = r.Seconds > 0 ? r.Stutters / (r.Seconds / 60f) : 0;
             int lvl = perMin >= 1 ? 2 : perMin >= 0.2f ? 1 : 0;
             why.Add((r.StutterCause.Length > 0 && r.StutterLift > 0
-                ? $"{r.Stutters} stutters. They come {r.StutterLift:0.#} times as often {Detective.When(r.StutterCause)}, which accounts for about {r.StutterShare}% of them. {Detective.Advice(r.StutterCause)}".TrimEnd()
-                : r.StutterCause.Length > 0 ? $"{r.Stutters} stutters, mostly during {r.StutterCause}. {Detective.Advice(r.StutterCause)}".TrimEnd()
+                ? $"{r.Stutters} stutters. They come {r.StutterLift:0.#} times as often {Detective.When(r.StutterCause)}, which accounts for about {r.StutterShare}% of them. {Detective.Advice(r.StutterCause, r.Java)}".TrimEnd()
+                    + (r.StutterAlso.Length > 0 ? $" Another {r.StutterAlsoShare}% come {Detective.When(r.StutterAlso)}. {Detective.Advice(r.StutterAlso, r.Java)}".TrimEnd() : "")
+                : r.StutterCause.Length > 0 ? $"{r.Stutters} stutters, mostly during {r.StutterCause}. {Detective.Advice(r.StutterCause, r.Java)}".TrimEnd()
                 : r.StutterUnsure.Length > 0 ? $"{r.Stutters} stutters. No clear cause stood out. They may come from {r.StutterUnsure}, which was there nearly the whole session. {Detective.Advice(r.StutterUnsure)}".TrimEnd()
                 : $"{r.Stutters} stutters with no outside cause found, so most likely the game itself: preparing shaders or loading areas. That gets better when you play the same places again.", lvl));
         }
