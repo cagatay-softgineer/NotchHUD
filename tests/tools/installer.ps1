@@ -40,6 +40,33 @@ Check (-not $p.HasExited) 'it runs again'
 Set-Content "$data\command.txt" 'quit' -NoNewline
 Check ($p.WaitForExit(15000)) 'it quits when told to'
 
+# The updater, from the search on GitHub to the start of the new version: this very code, but calling itself 3.0.0.
+$latest = (Invoke-RestMethod 'https://api.github.com/repos/cagatay-softgineer/NotchHUD/releases/latest' -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }).tag_name
+dotnet publish "$root\NotchHUD.csproj" -c Release -r win-x64 --self-contained true -p:Version=3.0.0 -o "$root\obj\old" -v q --nologo | Out-Null
+Copy-Item "$root\obj\old\*" $app -Recurse -Force
+Check ((Get-Item "$app\NotchHUD.exe").VersionInfo.ProductVersion.StartsWith('3.0.0')) "a copy that calls itself 3.0.0, to be updated to $latest"
+function Version { (Get-Item "$app\NotchHUD.exe").VersionInfo.ProductVersion }
+$p = Start-Process "$app\NotchHUD.exe" -PassThru
+Start-Sleep 8
+Set-Content "$data\command.txt" 'update' -NoNewline # looks for one
+for ($i = 0; $i -lt 40 -and (Log) -notmatch "update: $latest available"; $i++) { Start-Sleep 1 }
+Check ((Log) -match "update: $latest available") 'it finds the new version'
+Set-Content "$data\command.txt" 'update' -NoNewline # takes it
+Check ($p.WaitForExit(120000)) 'it downloads it, checks it and ends'
+$safe = $false
+for ($i = 0; $i -lt 90; $i++) {
+    if (Test-Path "$env:ProgramData\NotchHUD\update\install.ps1") { $safe = $true }
+    if ((Version).StartsWith($latest.TrimStart('v')) -and (Get-Process NotchHUD -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep 1
+}
+Check $safe 'the new files waited where only administrators can write'
+Check ((Version).StartsWith($latest.TrimStart('v'))) "version $(Version) is in place"
+Start-Sleep 15
+Check ($null -ne (Get-Process NotchHUD -ErrorAction SilentlyContinue)) 'and it runs'
+Copy-Item "$env:ProgramData\NotchHUD\update\install.log" $results -ErrorAction SilentlyContinue
+Set-Content "$data\command.txt" 'quit' -NoNewline
+Start-Sleep 6
+
 Copy-Item "$data\log*.txt" $results -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$env:ProgramData\NotchHUD\update" | Out-Null
 $u = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru

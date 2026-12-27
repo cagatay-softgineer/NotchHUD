@@ -85,6 +85,8 @@ jobs:
           ./build-release.ps1
       - name: Install, start, quit, update, uninstall
         shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: ./tests/tools/installer.ps1
       - name: Keep the log
         if: always()
