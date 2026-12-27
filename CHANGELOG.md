@@ -2,6 +2,11 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.4.10 (2026-12-27)
+
+### Improved
+- The anonymous report, for those who turned it on, can name *compiling shaders* and *a burst of work in the game itself* as what stutters went together with. Until now these two were left out, because the server did not know them.
+
 ## 3.4.9 (2026-12-27)
 
 ### Improved

@@ -7,8 +7,7 @@ Value and effort: 1 (small) to 5 (large). Risk is the risk of breaking something
 | # | Idea | Problem | Value | Effort | Risk | Status |
 |---|---|---|---|---|---|---|
 | 1 | Frames made by frame generation | FSR and DLSS frame generation raise the FPS counter without making the game react faster. Steam's monitor and CapFrameX tell them apart | 4 | 4 | Cannot be tested on the developer's graphics card | needs hardware |
-| 2 | Send the two new causes in the anonymous report | The server refuses words it does not know, so the app leaves "compiling shaders" and "a burst of work" out until the new server version runs | 2 | 1 | Server first, app second | waiting for the server |
-| 3 | Import and export of recordings in the format of PresentMon and CapFrameX | People who compare benchmarks use these tools | 2 | 3 | Recordings hold seconds, not single frames | idea |
+| 2 | Import and export of recordings in the format of PresentMon and CapFrameX | People who compare benchmarks use these tools | 2 | 3 | Recordings hold seconds, not single frames | idea |
 
 ## Not planned
 
