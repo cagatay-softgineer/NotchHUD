@@ -51,9 +51,7 @@ sealed partial class NotchWindow
             Own = kind => _config.CockpitPlans.GetValueOrDefault(PlanKey(kind, true)) ?? _config.CockpitPlans.GetValueOrDefault(PlanKey(kind, false)),
             Keep = (kind, plan, one) =>
             {
-                string key = PlanKey(kind, one);
-                if (plan.Length > 0) _config.CockpitPlans[key] = plan; else _config.CockpitPlans.Remove(key);
-                if (!one) _config.CockpitPlans.Remove(PlanKey(kind, true)); // for everything means for this game too
+                KeepPlan(_config.CockpitPlans, PlanKey(kind, false), PlanKey(kind, true), plan, one);
                 _plans++;
                 _config.Save();
                 FeedCockpit(true);
@@ -78,6 +76,17 @@ sealed partial class NotchWindow
     }
 
     int _plans;
+
+    /// <summary>
+    /// Keeps an arrangement ("" for the standard one) for everything or for the game that runs. Without a game
+    /// both keys are the same: the one for the game must then not be taken away again.
+    /// </summary>
+    internal static void KeepPlan(Dictionary<string, string> plans, string all, string game, string plan, bool one)
+    {
+        string key = one ? game : all;
+        if (plan.Length > 0) plans[key] = plan; else plans.Remove(key);
+        if (!one && game != all) plans.Remove(game); // for everything means for this game too
+    }
 
     /// <summary>Under which name an arrangement is kept: the kind of screen, for one game or for everything.</summary>
     string PlanKey(string kind, bool one) => one && _session is { Casual: false } s ? $"{kind}|{(s.Key == "Minecraft" ? "Minecraft|" + s.Name : s.Key)}" : kind;

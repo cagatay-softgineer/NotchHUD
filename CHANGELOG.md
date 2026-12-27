@@ -2,6 +2,14 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.5.3 (2026-12-27)
+
+### Fixed
+- **Arranging the Cockpit was not kept.** Since 3.0.0, pressing Done while no game ran put the cards straight back as they were: the arrangement was saved and then at once taken away again, by the step that should only take away a game's own one. Arrangements made while a game ran were kept.
+
+### Development
+- Suite `game1`–`game3`: arranging in the Cockpit window, from dragging an edge to Done, and that the new arrangement is the one that shows; keeping an arrangement for one game, for everything and resetting it.
+
 ## 3.5.2 (2026-12-27)
 
 ### Fixed

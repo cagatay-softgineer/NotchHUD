@@ -503,6 +503,49 @@ static class GameTestsMain
             f.DrawToBitmap(shot, new Rectangle(0, 0, 1920, 1080));
         }
 
+        // arranging in the window: what Done keeps is what shows, and still shows after the next readings
+        {
+            var kept = new Dictionary<string, string>();
+            var data = CockpitPreview.Social(CockpitPreview.Sample(false));
+            int plans = 0;
+            using var f = new CockpitForm(Screen.PrimaryScreen!, _ => { });
+            f.Own = kind => kept.GetValueOrDefault(kind);
+            // As the notch does it: keep, then feed at once.
+            f.Keep = (kind, plan, one) => { NotchWindow.KeepPlan(kept, kind, kind, plan, one); plans++; f.Feed(data, "Glass", true, 20, true, $"{plans}|"); }; // no game runs: both keys are the same
+            f.Bounds = new Rectangle(-9000, -9000, 1920, 1080);
+            f.Show();
+            f.Feed(data, "Glass", true, 20, true, "0|");
+            Application.DoEvents();
+            T Field<T>(object o, string name) => (T)o.GetType().GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(o)!;
+            var view = Field<CockpitView>(f, "_view");
+            f.Arrange();
+            var ed = Field<CockpitEditor>(f, "_editor");
+            using var b = new Bitmap(1920, 1080);
+            using var g = Graphics.FromImage(b);
+            ed.Draw(g);
+            var r = view.Place(ed.Plan.Find("hero")!);
+            ed.Down(new(r.Right, r.Y + r.Height / 2));
+            ed.Move(new(r.Right + 120, r.Y + 40));
+            ed.Up();
+            ed.Draw(g);
+            string want = ed.Plan.ToString();
+            var done = Field<List<(RectangleF box, string action)>>(ed, "_spots").First(s => s.action == "save").box;
+            ed.Down(new(done.X + done.Width / 2, done.Y + done.Height / 2));
+            Application.DoEvents();
+            Is(kept.GetValueOrDefault(view.Kind) == want, $"Done keeps the new arrangement: {kept.GetValueOrDefault(view.Kind) ?? "nothing"}");
+            Is(!f.Editing, "and the editor is closed");
+            for (int i = 0; i < 3; i++) { f.Feed(data, "Glass", true, 20, i == 0, $"{plans}|"); Application.DoEvents(); }
+            Is(view.Plan.ToString() == want, $"and shows it: {view.Plan}");
+            // With a game: for this game only, then for everything again.
+            var both = new Dictionary<string, string> { ["wide"] = "a" };
+            NotchWindow.KeepPlan(both, "wide", "wide|g", "b", true);
+            Is(both.Count == 2 && both["wide"] == "a" && both["wide|g"] == "b", "only for the game keeps the other one");
+            NotchWindow.KeepPlan(both, "wide", "wide|g", "c", false);
+            Is(both.Count == 1 && both["wide"] == "c", "for everything takes the game's own away");
+            NotchWindow.KeepPlan(both, "wide", "wide", "", false);
+            Is(both.Count == 0, "reset goes back to the standard one");
+        }
+
         // the games window
         {
             var cfg = new Config();
