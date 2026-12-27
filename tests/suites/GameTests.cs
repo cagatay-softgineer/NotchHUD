@@ -410,7 +410,7 @@ static class GameTestsMain
         // Every theme in every size takes long, and Windows draws one picture at a time in a program: "1/3" is the first of three programs.
         var share = a.Length > 1 ? a[1].Split('/').Select(int.Parse).ToArray() : new[] { 1, 1 };
         var themes = Theme.AccentNames.Where((_, i) => i % share[1] == share[0] - 1).ToArray();
-        Parallel.ForEach(themes, theme =>
+        foreach (string theme in themes)
         {
             foreach (var size in sizes)
             {
@@ -455,7 +455,7 @@ static class GameTestsMain
                     }
                 }
             }
-        });
+        }
         foreach (var p in problems.Distinct().Take(12))
             Console.WriteLine("  " + p);
         Is(problems.IsEmpty, $"cockpit pictures: {problems.Count} problems in {drawn}");

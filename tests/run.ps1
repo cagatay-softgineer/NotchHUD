@@ -6,9 +6,10 @@ Builds the app with its tests and runs every suite, four at a time.
   … -Online                                                         also the one that asks the public comparison server
   … -Java C:\jre17\bin\java.exe,C:\jre21\bin\java.exe               more versions of Java to measure (default: the one in PATH)
   … -Real C:\copy                                                   a copy of a real data folder (config.json, history.json) instead of the made-up one
+  … -Minutes 12                                                     how long a suite may take, for slow PCs
   … -Tape C:\copy\20270101-200000.json.gz                           a recording made by version 3.0 or 3.1 with Java 17 or newer
 #>
-param([string[]]$Only, [switch]$Online, [string[]]$Java, [string]$Real, [string]$Tape)
+param([string[]]$Only, [switch]$Online, [string[]]$Java, [string]$Real, [string]$Tape, [int]$Minutes = 5)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $env:TEMP 'NotchHUD-tests\logs'
@@ -47,7 +48,7 @@ while ($todo.Count -or $running) {
         $running += [pscustomobject]@{ Name = $n; Process = $p; Start = Get-Date }
     }
     Start-Sleep -Milliseconds 200
-    foreach ($r in @($running | Where-Object { $_.Process.HasExited -or ((Get-Date) - $_.Start).TotalMinutes -gt 5 })) {
+    foreach ($r in @($running | Where-Object { $_.Process.HasExited -or ((Get-Date) - $_.Start).TotalMinutes -gt $Minutes })) {
         $running = @($running | Where-Object { $_ -ne $r })
         $late = -not $r.Process.HasExited; if ($late) { $r.Process.Kill() }
         $last = Get-Content (Join-Path $out "$($r.Name).log") -Tail 1 -Encoding UTF8
