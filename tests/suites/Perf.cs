@@ -12,6 +12,7 @@ static class PerfMain
         Application.SetColorMode(SystemColorMode.Dark);
         Directory.CreateDirectory(Log.Folder);
         int sec = a.Length > 0 ? int.Parse(a[0]) : 12;
+        NotchWindow.Calibrate();
         foreach (var sc in new[]
         {
             "wide-desktop",
@@ -30,6 +31,25 @@ sealed partial class NotchWindow
 {
     [DllImport("user32.dll")]
     static extern uint GetGuiResources(IntPtr p, uint f);
+    [DllImport("kernel32.dll")]
+    static extern bool QueryProcessCycleTime(IntPtr process, out ulong cycles);
+    static double s_perMs;
+    /// <summary>Processor time in ms. Windows' own count goes in steps of 15.6 ms, too coarse for so little work.</summary>
+    static double Worked()
+    {
+        QueryProcessCycleTime(GetCurrentProcess(), out ulong c);
+        return c / s_perMs;
+    }
+    [DllImport("kernel32.dll")]
+    static extern IntPtr GetCurrentProcess();
+    internal static void Calibrate()
+    {
+        var w = Stopwatch.StartNew();
+        QueryProcessCycleTime(GetCurrentProcess(), out ulong a);
+        while (w.ElapsedMilliseconds < 300) { }
+        QueryProcessCycleTime(GetCurrentProcess(), out ulong b);
+        s_perMs = (b - a) / w.Elapsed.TotalMilliseconds;
+    }
     public static void PerfRun(string sc, int sec)
     {
         Config.ReadOnly = true;
@@ -121,7 +141,7 @@ sealed partial class NotchWindow
         {
             Interval = sec * 1000
         };
-        TimeSpan cpu0 = default;
+        double cpu0 = 0;
         long al0 = 0, t0 = 0;
         int g0 = 0;
         using var me = Process.GetCurrentProcess();
@@ -129,7 +149,7 @@ sealed partial class NotchWindow
         {
             warm.Stop();
             me.Refresh();
-            cpu0 = me.TotalProcessorTime;
+            cpu0 = Worked();
             al0 = GC.GetTotalAllocatedBytes();
             t0 = Environment.TickCount64;
             NotchWindow.Pushed = 0;
@@ -141,7 +161,7 @@ sealed partial class NotchWindow
             end.Stop();
             me.Refresh();
             double s = (Environment.TickCount64 - t0) / 1000.0;
-            double ms = (me.TotalProcessorTime - cpu0).TotalMilliseconds;
+            double ms = Worked() - cpu0;
             Console.WriteLine($"{sc, -15} cpu {ms / s, 6:0.0} ms/s  frames {NotchWindow.Pushed / s, 5:0.0}/s  alloc {(GC.GetTotalAllocatedBytes() - al0) / s / 1024, 7:0} KB/s  gdi {GetGuiResources(me.Handle, 0)}  ingame {g0}->{(win._inGame ? 1 : 0)}  size {win._w:0}x{win._h:0}");
             Application.ExitThread();
         };

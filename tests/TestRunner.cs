@@ -26,7 +26,7 @@ static class TestRunner
         ["apply"] = ApplyTestsMain.Main, ["cause"] = CauseTestsMain.Main, ["dress"] = DressTestsMain.Main, ["combo"] = ComboMain.Main, ["fix"] = FixTestsMain.Main, ["friend"] = FriendTestMain.Main, ["game"] = GameTestsMain.Main,
         ["improve"] = ImproveTestMain.Main, ["java"] = JavaTestsMain.Main, ["learn"] = LearnTestsMain.Main, ["link"] = LinkTestsMain.Main, ["new"] = NewTestsMain.Main,
         ["patch"] = PatchTestMain.Main, ["play"] = PlayTestMain.Main, ["replay"] = ReplayTestsMain.Main, ["share"] = ShareTestMain.Main, ["tests"] = TestsMain.Main,
-        ["three"] = ThreeTestsMain.Main, ["live"] = LiveTryMain.Main, ["perf"] = a => { PerfMain.Main(a); return 0; },
+        ["three"] = ThreeTestsMain.Main, ["live"] = LiveTryMain.Main, ["soak"] = SoakMain.Main, ["perf"] = a => { PerfMain.Main(a); return 0; },
     };
 
     [STAThread]
@@ -34,7 +34,7 @@ static class TestRunner
     {
         if (args.Length == 0 || !Suites.TryGetValue(args[0], out var run)) { Console.WriteLine("suites: " + string.Join(" ", Suites.Keys)); return 2; }
         Suite = args[0];
-        Hidden = Suite == "live";
+        Hidden = Suite is "live" or "soak";
         Folder = Path.Combine(Path.GetTempPath(), "NotchHUD-tests", Suite);
         if (Directory.Exists(Folder)) Directory.Delete(Folder, true);
         Directory.CreateDirectory(Folder);

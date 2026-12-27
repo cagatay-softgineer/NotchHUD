@@ -117,6 +117,14 @@ public sealed class Sensors : IDisposable
         });
     }
 
+    /// <summary>The library keeps what every sensor read in the last 24 hours, about 50 MB after a day. Nobody here looks at it.</summary>
+    static void KeepNothing(IHardware hw)
+    {
+        foreach (var s in hw.Sensors) s.ValuesTimeWindow = TimeSpan.Zero;
+        hw.SensorAdded += s => s.ValuesTimeWindow = TimeSpan.Zero; // some only turn up once they have something to say
+        foreach (var sub in hw.SubHardware) KeepNothing(sub);
+    }
+
     void Open()
     {
         try
@@ -127,6 +135,7 @@ public sealed class Sensors : IDisposable
                 IsStorageEnabled = true, IsMotherboardEnabled = true, IsBatteryEnabled = true,
             };
             _pc.Open();
+            foreach (var hw in _pc.Hardware) KeepNothing(hw);
             Pick();
             _opened = true;
         }
