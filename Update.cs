@@ -245,6 +245,10 @@ sealed class Updater
             root.Refresh();
             if (!OnlyAdmins(root)) throw new InvalidDataException("the folder for the update could not be protected");
         }
+        // Started by the last update, this program may still be in the folder, and Windows does not delete a folder in use.
+        string full = Path.GetFullPath(work).TrimEnd('\\') + "\\";
+        if ((Path.GetFullPath(Environment.CurrentDirectory).TrimEnd('\\') + "\\").StartsWith(full, StringComparison.OrdinalIgnoreCase))
+            Environment.CurrentDirectory = AppContext.BaseDirectory;
         if (Directory.Exists(work)) Directory.Delete(work, true);
         Directory.CreateDirectory(work);
         return work;
@@ -282,7 +286,8 @@ sealed class Updater
             replace,
             $"  {Q("installed " + tag)} | Out-File $log",
             "} catch { $_ | Out-File $log }",
-            $"Start-Process -FilePath {Q(exe)}",
+            // In its own folder: started from here it would stay in the update folder, and the next update could not empty it.
+            $"Start-Process -FilePath {Q(exe)} -WorkingDirectory {Q(Path.GetDirectoryName(exe) ?? target)}",
         });
     }
 

@@ -73,6 +73,8 @@ static class UpdateTestsMain
             // a name of a version cannot smuggle in a command
             string script = Updater.Script(Updater.Kind.Portable, "a", null, "b", "c", work, 1, "v1.0.0-'; Remove-Item x; '");
             Is(script.Contains("'installed v1.0.0-''; Remove-Item x; '''"), "the name of a version is only text");
+            string starts = Updater.Script(Updater.Kind.Installed, "a", null, @"C:\Program Files\NotchHUD", @"C:\Program Files\NotchHUD\NotchHUD.exe", work, 1, "v1.0.0");
+            Is(starts.Contains(@"-WorkingDirectory 'C:\Program Files\NotchHUD'"), "the new version starts in its own folder, not in the one of the update");
         }
 
         // ---- the folder it happens in
@@ -86,6 +88,17 @@ static class UpdateTestsMain
             string w = Updater.Prepare(Updater.WorkFolder);
             Is(Directory.Exists(w) && !Directory.EnumerateFileSystemEntries(w).Any(), "an empty folder");
             Is(!Updater.OnlyAdmins(new DirectoryInfo(w)), "which is not taken for a safe one");
+            // NotchHUD started by the last update may be in the folder: that does not stop the next one.
+            string inside = Directory.CreateDirectory(Path.Combine(w, "files", "lang")).FullName, before = Environment.CurrentDirectory;
+            Environment.CurrentDirectory = inside;
+            try
+            {
+                w = Updater.Prepare(Updater.WorkFolder);
+                Is(Directory.Exists(w) && !Directory.EnumerateFileSystemEntries(w).Any(), "emptied while this program was in it");
+                Is(!Environment.CurrentDirectory.StartsWith(w, StringComparison.OrdinalIgnoreCase), "and it left the folder: " + Environment.CurrentDirectory);
+            }
+            catch (IOException ex) { Is(false, "emptied while this program was in it: " + ex.Message); }
+            finally { Environment.CurrentDirectory = before; }
         }
         else
         {

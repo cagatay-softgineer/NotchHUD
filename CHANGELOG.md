@@ -2,6 +2,14 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.5.2 (2026-12-27)
+
+### Fixed
+- **Update said another program had the file open.** Since 3.4.3, NotchHUD started by an update stayed in the folder the update is unpacked in, so the next update from within NotchHUD could not empty that folder and stopped. The new version now starts in its own folder, and an update steps out of that folder first. If you see this message in an older version, quit NotchHUD from the tray and start it again, then update.
+
+### Development
+- Suite `update`: emptying the update folder while the program is in it, and where the new version starts.
+
 ## 3.5.1 (2026-12-27)
 
 ### Fixed
