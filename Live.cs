@@ -377,7 +377,7 @@ sealed class LiveForm : Form
     {
         try
         {
-            using var p = Process.Start(new ProcessStartInfo("powercfg", "/getactivescheme")
+            using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "powercfg.exe"), "/getactivescheme")
                 { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true });
             string text = p!.StandardOutput.ReadToEnd();
             p.WaitForExit(3000);

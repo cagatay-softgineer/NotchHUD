@@ -56,7 +56,7 @@ sealed class GamesForm : Form
         _copy = Button("Copy the list", 112);
         _copy.Click += (_, _) => { if (Selected is { } r) try { Clipboard.SetText(GameAdvisor.Text(r.Advice)); _copy.Text = "Copied"; } catch { _copy.Text = "Clipboard is busy"; } };
         _open = Button("Show the file", 124);
-        _open.Click += (_, _) => { if (Selected?.Settings is { } s) try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{s.Files[0]}\"") { UseShellExecute = true }); } catch { } };
+        _open.Click += (_, _) => { if (Selected?.Settings is { } s) try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{s.Files[0]}\"") { UseShellExecute = true }); } catch { } };
         _apply = Button("Apply", 106);
         _apply.Click += (_, _) => Apply();
         _undo = Button("Undo", 92);

@@ -450,7 +450,7 @@ static class Autostart
     {
         try
         {
-            using var p = Process.Start(new ProcessStartInfo("schtasks.exe", args)
+            using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), args)
             {
                 CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
             });

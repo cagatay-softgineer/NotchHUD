@@ -199,14 +199,16 @@ sealed partial class NotchWindow : Form, ISettingsHost
         try
         {
             // Left behind by the update installer: say how it went, then clean up.
-            string work = Path.Combine(Log.Folder, "update");
-            if (Updater.LastResult(work, Updater.Current) is { } done)
+            foreach (string work in new[] { Updater.WorkFolder, Updater.OldWorkFolder }.Distinct())
             {
+                if (!Directory.Exists(work)) continue;
+                var result = Updater.LastResult(work, Updater.Current);
+                Directory.Delete(work, true);
+                if (result is not { } done) continue;
                 _updatedNote = (done.Ok ? "ok|" : "error|") + done.Text;
                 Log.Write($"update result: {(done.Ok ? "installed " : "")}{done.Text}");
                 if (!done.Ok) Problems.Going("own-update", "The update did not work: " + done.Text, 2, done.Why, done.Fix);
             }
-            if (Directory.Exists(work)) Directory.Delete(work, true);
         }
         catch { }
         _frames.Start();

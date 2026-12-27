@@ -4,7 +4,12 @@ What changed in each version. Downloads and full notes are on the [releases page
 
 ## Unreleased
 
+### Security
+- **Updates are unpacked where only administrators can write.** NotchHUD runs as administrator, but the downloaded installer waited in a folder of the user: malware that was already running without rights could have exchanged it after the check and gained rights. The folder is now `C:\ProgramData\NotchHUD`, made for each update and checked to belong to administrators alone.
+- PowerShell and other tools of Windows are started by their whole path.
+
 ### Fixed
+- An update could fail when the folder of NotchHUD has a curly apostrophe in its name.
 - Columns of lists follow when an open window moves to a screen with another scaling, and back.
 
 ## 3.4.2 (2026-12-27)
