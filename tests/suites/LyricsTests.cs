@@ -55,6 +55,16 @@ static class LyricsTestsMain
         Is(Lyrics.Parse("[offset:+1000]\n[00:05.00]<00:05.00>a <00:06.00>b")!.Lines[0].Words![1].At == 5f, "the offset moves words too");
         Is(Lyrics.Parse("[00:05.00]<bad>text <00:06")!.Lines[0].Words == null, "something that only looks like a time is text");
 
+        // ---- guessed words, for karaoke on lines that time only the line
+        Is(w.Guess(0, 10.25f) == w.Sung(0, 10.25f), "timed words are not guessed");
+        var plain = Lyrics.Parse("[00:10.00]Welcome to the party where everybody dies at the end\n[00:20.00]quick\n[00:20.50]\n[00:30.00]x")!;
+        int n0 = plain.Lines[0].Text.Length;
+        Is(plain.Guess(0, 9.9f) == 0 && plain.Guess(0, 10.5f) > 0 && plain.Guess(0, 10.5f) < n0 / 2f, $"a plain line is guessed from its start: {plain.Guess(0, 10.5f):0.0}");
+        Is(plain.Guess(0, 13) < plain.Guess(0, 14) && plain.Guess(0, 16.5f) == n0 && plain.Guess(0, 19) == n0, $"at about eleven letters a second, then done: {plain.Guess(0, 13):0.0}, {plain.Guess(0, 16.5f):0.0}");
+        Is(plain.Guess(1, 20.46f) == 5, "a short line is done before the next begins");
+        Is(float.IsNaN(plain.Guess(2, 21)) && float.IsNaN(plain.Guess(-1, 5)), "a pause, or before the first line, has no words");
+        Is(Lyrics.Words("  two  words ").SequenceEqual(new[] { (2, 3), (7, 5) }) && Lyrics.Words("").Count == 0, "words are found between the spaces");
+
         // ---- the background search, with a stand-in for the site
         int asked = 0;
         bool fail = true;

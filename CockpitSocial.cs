@@ -20,8 +20,9 @@ sealed partial class CockpitView
         Raw(t.Title, Strong(22), T.Ink, r.X, r.Y + U(20), text);
         float y = r.Y + U(62), bottom = wide ? r.Bottom : r.Bottom - U(44);
         bool bar = t.Length > 0 && y + U(26) < r.Bottom;
-        // Lyrics were asked for, so on a short card they come before the progress bar, the buttons and the artist.
-        if (d.Lyrics is { Lines.Count: > 0 } lyrics)
+        // Lyrics were asked for, so on a short card they come before the progress bar, the buttons and the artist;
+        // unless the main card sings them in place of the clock.
+        if (d.Lyrics is { Lines.Count: > 0 } lyrics && !Sings(d))
         {
             if (!wide && bottom - y < LyricOne) bottom = r.Bottom;
             float room = bottom - y;
@@ -63,7 +64,7 @@ sealed partial class CockpitView
     /// <summary>The line before, the one sung now and the next; only the one sung now when there is less room. Returns where the card goes on.</summary>
     float LyricLines(RectangleF r, CockpitData d, float y, float bottom, float width)
     {
-        if (d.Lyrics is not { Lines.Count: > 0 }) return y;
+        if (d.Lyrics is not { Lines.Count: > 0 } || Sings(d)) return y;
         float gap = U(26), top = y + U(4);
         if (top + gap * 3 <= bottom) { LyricBand(new RectangleF(r.X, top, width, gap * 3), d, 3); return top + gap * 3; }
         if (top + gap <= bottom) { LyricBand(new RectangleF(r.X, top, width, gap), d, 1); return top + gap; }
@@ -221,7 +222,7 @@ sealed partial class CockpitView
     /// <summary>A number that changes with every picture while the lyrics move, and only with the line when they rest.</summary>
     int LyricFrame(CockpitData d)
     {
-        if (d.Lyrics is not { Lines.Count: > 0 } ly) return 0;
+        if (d.Lyrics is not { Lines.Count: > 0 } ly || Sings(d)) return 0;
         float pos = d.Track.PositionAt(NowOf(d));
         int i = ly.Index(pos);
         if (i < 0) return -1;

@@ -87,7 +87,8 @@ static class CockpitPreview
         float[] at = { 13.9f, 14.05f, 14.15f, 14.3f, 14.5f, 15.4f, 16.5f, 18f, 19.5f, 21.5f };
         foreach (var (name, lrc, plan, theme) in kinds)
         {
-            var d = Social(Sample(false));
+            // While a game runs, so that the music card shows them and not the main card.
+            var d = Social(Sample(true));
             d.Lyrics = Lyrics.Parse(lrc);
             using var view = new CockpitView();
             view.Setup(new Size(2560, 1440), theme, d.InGame, plan == null ? null : _ => plan, d.Extra);
@@ -105,6 +106,33 @@ static class CockpitPreview
                 g.DrawString($"{at[k]:0.00} s", label, Brushes.White, 6, k * card.Height + 8);
             }
             strip.Save(Path.Combine(dir, $"cockpit-lyrics-{name}.png"), ImageFormat.Png);
+        }
+        // Without a game the main card sings in place of the clock: one theme of every style.
+        const string karaoke = "[00:10.00]Short line before\n[00:14.00]Welcome to the party where everybody dies at the end\n[00:22.00]<00:22.00>Every <00:22.50>word <00:23.00>timed\n[00:26.00]And the next one";
+        float[] when = { 13.9f, 14.1f, 14.4f, 15.2f, 16.4f, 17.6f, 19.5f, 22.6f };
+        foreach (string theme in new[] { "Cyberpunk", "Glass", "Matrix", "Synthwave", "Aurora", "Nord" })
+        {
+            var d = Social(Sample(false));
+            d.Lyrics = Lyrics.Parse(karaoke);
+            using var view = new CockpitView();
+            view.Setup(new Size(2560, 1440), theme, false, null, d.Extra);
+            using var bmp = new Bitmap(2560, 1440, PixelFormat.Format32bppPArgb);
+            var card = Rectangle.Ceiling(view.Boxes().First(b => b.id == "hero").r);
+            int cw = card.Width / 2, ch = card.Height / 2;
+            using var strip = new Bitmap(cw * 2, ch * when.Length / 2, PixelFormat.Format32bppArgb);
+            using var g = Graphics.FromImage(strip);
+            g.Clear(Color.Black);
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            using var label = new Font("Segoe UI", 15, GraphicsUnit.Pixel);
+            for (int k = 0; k < when.Length; k++)
+            {
+                d.Track = d.Track with { Position = when[k], At = d.Now, Playing = true };
+                view.Draw(bmp, d, all: true, slow: true, time: view.T.Animated ? 8.4f : 0);
+                var to = new Rectangle(k % 2 * cw, k / 2 * ch, cw, ch);
+                g.DrawImage(bmp, to, card, GraphicsUnit.Pixel);
+                g.DrawString($"{when[k]:0.00} s", label, Brushes.White, to.X + 6, to.Y + 6);
+            }
+            strip.Save(Path.Combine(dir, $"cockpit-karaoke-{theme}.png"), ImageFormat.Png);
         }
     }
 

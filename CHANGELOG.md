@@ -2,6 +2,16 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.6.0 (2026-12-27)
+
+### New
+- **Karaoke on the main card.** While a song with lyrics plays and no game runs, the lyrics take the clock's place on the Cockpit's main card, in big letters: the word sung now lights up in the theme's colour, grows in and gets a line under it that shows how far it is sung; the words sung are bright and the ones to come dim, with the line before and the next small above and below. When a song times only its lines, the words are guessed to go by evenly. Every Cockpit style has it; in the round one the rings stay faintly behind. The clock comes back when the music pauses, and a little after the last line; while a game runs the lyrics stay on the music card.
+
+### Development
+- Suite `lyrics`: guessing the words of a plain line.
+- Suite `game1`–`game3`: when the main card sings, that the music card then leaves the lyrics out, that only a moving word is drawn again, and what drawing the main card alone costs.
+- The preview draws the main card singing in one theme of every style (`cockpit-karaoke-*.png`).
+
 ## 3.5.4 (2026-12-27)
 
 ### Improved

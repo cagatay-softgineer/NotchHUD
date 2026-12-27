@@ -54,6 +54,34 @@ public sealed class Lyrics
         return Lines[i].Text.Length;
     }
 
+    /// <summary>
+    /// Like <see cref="Sung"/>, but for a line whose words are not timed it guesses: the letters go by evenly, at
+    /// about eleven a second, never slower than the line lasts. NaN for a pause.
+    /// </summary>
+    public float Guess(int i, float sec)
+    {
+        float sung = Sung(i, sec);
+        if (!float.IsNaN(sung) || i < 0 || i >= Lines.Count) return sung;
+        int n = Lines[i].Text.Length;
+        if (n == 0) return float.NaN;
+        float span = Math.Max(0.3f, Math.Min((EndOf(i) - Lines[i].At) * 0.9f, n / 11f + 0.5f));
+        return n * Math.Clamp((sec - Lines[i].At) / span, 0, 1);
+    }
+
+    /// <summary>The words of a text, as where each starts and how long it is.</summary>
+    public static List<(int Start, int Length)> Words(string text)
+    {
+        var list = new List<(int, int)>();
+        for (int k = 0; k < text.Length;)
+        {
+            while (k < text.Length && char.IsWhiteSpace(text[k])) k++;
+            int s = k;
+            while (k < text.Length && !char.IsWhiteSpace(text[k])) k++;
+            if (k > s) list.Add((s, k - s));
+        }
+        return list;
+    }
+
     /// <summary>The line before, the one sung now and the one after. A pause shows as "♪".</summary>
     public (string Before, string Now, string After) Around(float sec)
     {

@@ -536,7 +536,8 @@ static class GameTestsMain
             Is(!f.Editing, "and the editor is closed");
             for (int i = 0; i < 3; i++) { f.Feed(data, "Glass", true, 20, i == 0, $"{plans}|"); Application.DoEvents(); }
             Is(view.Plan.ToString() == want, $"and shows it: {view.Plan}");
-            // Lyrics move on their own timer, which draws the music card alone.
+            // Lyrics move on their own timer, which draws the music card alone; while a game runs, as without one the main card has them.
+            data.InGame = true;
             var sing = Field<System.Windows.Forms.Timer>(f, "_sing");
             data.Lyrics = Lyrics.Parse("[00:00.00]A line long enough that it never fits into the music card, not even on a wide screen like this one\n[00:30.00]next");
             data.Track = data.Track with { Position = 1, At = DateTime.Now, Playing = true };
@@ -569,6 +570,53 @@ static class GameTestsMain
             }
             Console.WriteLine($"music card alone: {each:0.0} ms a picture");
             Is(each < 12, $"and that costs little: {each:0.0} ms");
+
+            // Without a game the main card sings them in place of the clock, and the music card leaves them out.
+            data.InGame = false;
+            f.Feed(data, "Glass", true, 20, true, $"{plans}|");
+            Is(view.Sings(data) && sing.Enabled, "without a game the main card sings");
+            data.Track = data.Track with { Position = 40, At = DateTime.Now };
+            Is(!view.Sings(data), "and gives the clock back a little after the last line");
+            data.Lyrics = Lyrics.Parse("[00:00.00]Welcome to the party where everybody dies at the end\n[00:30.00]next");
+            data.Track = data.Track with { Position = 1, At = DateTime.Now };
+            f.Feed(data, "Glass", true, 20, true, $"{plans}|");
+            timer.Restart();
+            for (int i = 0; i < 60; i++)
+            {
+                data.Track = data.Track with { At = data.Track.At.AddMilliseconds(-33) };
+                render.Invoke(f, new object?[] { false, true, "hero" });
+            }
+            double big = timer.Elapsed.TotalMilliseconds / 60;
+            using (var pic = new Bitmap(1920, 1080, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+            {
+                view.Moment = DateTime.Now;
+                view.Draw(pic, data, true, true, 0);
+                int words = 0, music = 0;
+                for (int i = 0; i < 10; i++)
+                {
+                    data.Track = data.Track with { At = data.Track.At.AddMilliseconds(-33) };
+                    view.Moment = DateTime.Now;
+                    words += view.Draw(pic, data, false, false, 0, "hero").Count;
+                    music += view.Draw(pic, data, false, false, 0, "media").Count;
+                }
+                Is(words == 10, $"the word sung now moves for every picture: {words} of 10");
+                Is(music <= 1, $"while the music card, without lyrics now, rests (once at most, for its clock): {music}");
+                data.Track = data.Track with { Position = 20, At = DateTime.Now };
+                view.Draw(pic, data, false, false, 0, "hero");
+                int rests = 0;
+                for (int i = 0; i < 10; i++) { view.Moment = DateTime.Now; rests += view.Draw(pic, data, false, false, 0, "hero").Count; }
+                Is(rests == 0, $"a line all sung rests: {rests}");
+            }
+            Console.WriteLine($"main card singing: {big:0.0} ms a picture");
+            Is(big < 16, $"and that costs little too: {big:0.0} ms");
+            data.Track = data.Track with { Playing = false };
+            Is(!view.Sings(data), "a pause gives the clock back");
+            data.Track = data.Track with { Playing = true };
+            data.InGame = true;
+            Is(!view.Sings(data), "and a game the frame rate");
+            data.Lyrics = Lyrics.Parse("[00:00.00]A line long enough that it never fits into the music card, not even on a wide screen like this one\n[00:30.00]next");
+            data.Track = data.Track with { Position = 1, At = DateTime.Now };
+            f.Feed(data, "Glass", true, 20, true, $"{plans}|");
             f.Feed(data, "Glass", false, 20, true, $"{plans}|");
             Is(!sing.Enabled, "not with motion switched off");
             data.Track = data.Track with { Playing = false };

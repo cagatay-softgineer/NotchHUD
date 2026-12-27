@@ -44,7 +44,7 @@ sealed class CockpitForm : Form
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true);
         PlaceOn(screen);
         _motion.Tick += (_, _) => { if (_move && Visible) Render(slow: false); };
-        _sing.Tick += (_, _) => { if (Visible && _editor == null) Render(slow: false, only: "media"); };
+        _sing.Tick += (_, _) => { if (Visible && _editor == null) Render(slow: false, only: _view.Sings(_data) ? "hero" : "media"); };
     }
 
     public void PlaceOn(Screen screen)

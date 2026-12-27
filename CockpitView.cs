@@ -138,6 +138,7 @@ sealed partial class CockpitView : IDisposable
     public void Setup(Size size, string theme, bool game, Func<string, string?>? own = null, IEnumerable<string>? extra = null)
     {
         _game = game;
+        _sheet = null;
         T = Theme.Get(theme);
         Style = LookOf(T.Name);
         Size = size;
@@ -318,7 +319,7 @@ sealed partial class CockpitView : IDisposable
         switch (id)
         {
             case "hero":
-                h.Add(time); F(d.Fps); F(d.Avg); F(d.Low1); F(d.Low01); F(d.Median, 0.1f); h.Add(d.Score); h.Add(d.Stutters); h.Add(d.Limit); h.Add(d.Phase);
+                h.Add(KaraokeFrame(d)); h.Add(time); F(d.Fps); F(d.Avg); F(d.Low1); F(d.Low01); F(d.Median, 0.1f); h.Add(d.Score); h.Add(d.Stutters); h.Add(d.Limit); h.Add(d.Phase);
                 F(d.GpuLoad); F(d.CpuLoad); F(d.VramUsed, 50); F(d.RamUsed, 0.1f); h.Add(d.InGame ? 0 : d.Now.Hour * 60 + d.Now.Minute); h.Add(d.InGame || Style != Look.Cluster ? 0 : d.Now.Second);
                 break;
             case "frames": if (d.InGame) { h.Add(d.FrameCount); foreach (float f in d.Frames.AsSpan(0, d.FrameCount)) h.Add(f); } else { h.Add(d.Now.Second); h.Add(d.Now.Minute); } break;

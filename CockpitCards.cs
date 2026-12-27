@@ -490,6 +490,7 @@ sealed partial class CockpitView
 
     void HeroGlass(RectangleF r, CockpitData d)
     {
+        if (Sings(d)) { HeroLyrics(new RectangleF(r.X, r.Y, r.Width, r.Height - U(66)), d); StatRow(new RectangleF(r.X + U(4), r.Bottom - U(50), r.Width, U(50)), d); return; }
         float ring = Math.Min(U(82), r.Height * 0.21f), cx = r.Right - ring - U(4), cy = r.Y + ring + U(10);
         string text = d.InGame ? Fps(d.Fps) : d.Now.ToString("HH:mm");
         float foot = U(66), h = r.Height - foot - U(56);
@@ -522,6 +523,7 @@ sealed partial class CockpitView
 
     void HeroTerminal(RectangleF r, CockpitData d)
     {
+        if (Sings(d)) { HeroLyrics(r, d); return; }
         string text = d.InGame ? Fps(d.Fps) : d.Now.ToString("HH:mm");
         float foot = U(140), cell = Math.Min((r.Height - foot) / 7f, r.Width / (Math.Max(3, text.Length) * 6 - 1)), x = r.X, k = cell * 0.84f;
         using (var on = new SolidBrush(T.Accent)) using (var off = new SolidBrush(Rule(10)))
@@ -553,6 +555,13 @@ sealed partial class CockpitView
         float bar = U(20), gh = r.Height * 0.60f, gy = r.Y + r.Height * 0.10f, inset = U(64);
         Tower(new RectangleF(r.X + inset, gy, bar, gh), d.GpuLoad, GpuColor, "GPU", false);
         Tower(new RectangleF(r.Right - inset - bar, gy, bar, gh), d.CpuLoad, CpuColor, "CPU", true);
+        if (Sings(d))
+        {
+            float side = inset + bar + U(76);
+            HeroLyrics(new RectangleF(r.X + side, r.Y + U(6), r.Width - side * 2, r.Height - U(90)), d);
+            StatRow(new RectangleF(r.X + U(56), r.Bottom - U(74), r.Width - U(112), U(56)), d, 36, 1);
+            return;
+        }
         string text = d.InGame ? Fps(d.Fps) : d.Now.ToString("HH:mm");
         var f = FitNum(d.InGame ? "888" : "88:88", r.Width - 2 * inset - U(210), r.Height * 0.52f);
         Say(text, f, T.Ink, cx, cy + f.Size * 0.36f, 1);
@@ -652,7 +661,8 @@ sealed partial class CockpitView
         else
         {
             _tach = 0;
-            Watch(cx, cy, rad, d.Now);
+            if (Sings(d)) HeroLyrics(new RectangleF(r.X + U(10), r.Y, r.Width - U(20), r.Height - U(72)), d);
+            else Watch(cx, cy, rad, d.Now);
         }
         var plate = new RectangleF(cx - r.Width * 0.46f, r.Bottom - U(62), r.Width * 0.92f, U(62));
         using (var p = Round(plate, U(16))) using (var b = new SolidBrush(A(Color.Black, 205))) _g.FillPath(b, p);
@@ -695,15 +705,22 @@ sealed partial class CockpitView
             ("VRAM", d.VramTotal > 0 ? d.VramUsed / d.VramTotal * 100 : float.NaN, d.VramTotal > 0 ? $"{d.VramUsed / 1024:0.0} GB" : "–", Mix(GpuColor, T.Accent3, 0.6f)),
             ("RAM", d.RamTotal > 0 ? d.RamUsed / d.RamTotal * 100 : float.NaN, d.RamTotal > 0 ? $"{d.RamUsed:0} GB" : "–", Mix(CpuColor, T.Accent3, 0.6f)),
         };
-        // Three quarters of a circle each; the open quarter at the upper left holds the names.
+        // Three quarters of a circle each; the open quarter at the upper left holds the names. Faint behind lyrics.
+        bool sings = Sings(d);
         for (int i = 0; i < rings.Length; i++)
         {
             float q = rad - i * (w + gap);
-            Ring(cx, cy, q, w, rings[i].pct, rings[i].c, -90, 270);
+            Ring(cx, cy, q, w, rings[i].pct, sings ? A(rings[i].c, 70) : rings[i].c, -90, 270, !sings);
             float n = Say(rings[i].text, Num(18), T.Ink, cx - U(14), cy - q + U(6), 2);
             Say(rings[i].name, Strong(14), T.Label, cx - U(22) - Math.Max(n, U(56)), cy - q + U(5), 2);
         }
         float inner = rad - 4 * (w + gap);
+        if (sings)
+        {
+            HeroLyrics(new RectangleF(r.X + U(20), r.Y + U(70), r.Width - U(40), r.Height - foot - U(80)), d);
+            StatRow(new RectangleF(r.X + U(20), r.Bottom - U(58), r.Width - U(40), U(56)), d, 34, 1);
+            return;
+        }
         string text = d.InGame ? Fps(d.Fps) : d.Now.ToString("HH:mm");
         var f = FitNum(d.InGame ? "888" : "88:88", inner * 1.72f, inner * 1.0f);
         Say(text, f, T.Ink, cx, cy + f.Size * 0.32f, 1);
@@ -720,6 +737,7 @@ sealed partial class CockpitView
 
     void HeroPrint(RectangleF r, CockpitData d)
     {
+        if (Sings(d)) { HeroLyrics(new RectangleF(r.X, r.Y, r.Width, r.Height - U(80)), d); StatRow(new RectangleF(r.X, r.Bottom - U(58), r.Width, U(58)), d, 38); return; }
         string text = d.InGame ? Fps(d.Fps) : d.Now.ToString("HH:mm");
         float foot = U(76), h = r.Height - foot - U(10);
         var f = FitNum(text, r.Width * (d.InGame ? 0.62f : 0.80f), h * 1.22f, thin: true);
