@@ -64,6 +64,7 @@ static class CockpitPreview
     {
         d.Extra = new() { "media", "voice", "stream" };
         d.Track = new Track("Night Drive", "Sample Artist", "Spotify", true, 254, 97, d.Now);
+        d.Lyrics = Lyrics.Parse("[01:30.00]Streetlights counting down the miles\n[01:35.50]Radio low, the engine hums\n[01:41.20]We chase the morning, nowhere near");
         d.Voice = new VoiceRoom("TeamSpeak", "Friday games", new List<Speaker> { new("Ada", false, false, false, true), new("Bora", true, false, false, false), new("Cem", false, true, false, false), new("Deniz", true, false, false, false), new("Eda", false, false, true, false) }, "");
         d.Stream = new StreamState(true, true, 3725, true, 3600, 6012, 0.8f, 60, "samplechannel", 14, new List<ChatLine> { new("viewer_one", "that corner was close"), new("Mert", "nice lap!"), new("driftfan", "what settings do you play on?") }, "");
         return d;

@@ -4,6 +4,7 @@ namespace NotchHUD;
 sealed partial class NotchWindow
 {
     readonly MediaWatch _media = new();
+    readonly LyricsSource _lyrics = new();
     TeamSpeakLink? _teamSpeak;
     DiscordLink? _discord;
     ObsLink? _obs;

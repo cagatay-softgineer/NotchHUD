@@ -50,6 +50,8 @@ sealed class CockpitData
     public List<Played> Sessions = new();
     public string Music = "";
     public Track Track = Track.None;
+    /// <summary>Timed lyrics of <see cref="Track"/>, when they are switched on and found.</summary>
+    public Lyrics? Lyrics;
     public VoiceRoom Voice = VoiceRoom.None;
     public StreamState Stream = StreamState.None;
     public List<string> Extra = new();                                   // cards that are switched on and have a place of their own
@@ -318,7 +320,7 @@ sealed partial class CockpitView : IDisposable
             case "insight": foreach (var p in d.Insights) h.Add(p.Text); break;
             case "events": h.Add(d.Events.Count); if (d.Events.Count > 0) h.Add(d.Events[^1]); break;
             case "settings": h.Add(d.Advice?.Verdict); h.Add(d.Advice?.Basis); foreach (var i in d.Advice?.Items ?? new()) { h.Add(i.Now); h.Add(i.Want); } foreach (var x in d.Games) { h.Add(x.Name); h.Add(x.Text); } break;
-            case "media": h.Add(d.Track.Title); h.Add(d.Track.Artist); h.Add(d.Track.Playing); h.Add(d.Track.Length); h.Add(d.Track.PositionNow(d.Now)); break;
+            case "media": h.Add(d.Track.Title); h.Add(d.Track.Artist); h.Add(d.Track.Playing); h.Add(d.Track.Length); h.Add(d.Track.PositionNow(d.Now)); h.Add(d.Lyrics); h.Add(d.Lyrics?.Index(d.Track.PositionAt(d.Now))); break;
             case "voice": h.Add(d.Voice); break;
             case "stream": h.Add(d.Stream); break;
             case "recent": h.Add(d.Sessions.Count); if (d.Sessions.Count > 0) h.Add(d.Sessions[0].Start); break;

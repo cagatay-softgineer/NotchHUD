@@ -516,6 +516,8 @@ sealed class SettingsForm : Form
     {
         Header("MUSIC AND VIDEO");
         Check("Show what is playing, from any player", C.NowPlaying, v => C.NowPlaying = v);
+        Check("Lyrics in the Cockpit: the line before, the one sung now and the next", C.Lyrics, v => C.Lyrics = v);
+        Note("Lyrics come from lrclib.net, a free lyrics database. To find them, the title, artist, album and length of the song are sent there. Only songs with timed lyrics show them.");
         Header("TEAMSPEAK");
         Check("Show who is speaking in TeamSpeak 5 or 6", C.TeamSpeak, v => { C.TeamSpeak = v; Again("Connections"); });
         State("teamspeak");

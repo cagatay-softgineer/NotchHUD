@@ -83,7 +83,8 @@ Switch on **Settings → Phone** and point the phone's camera at the code. The C
 
 ### Music, voice chat and streams
 Three more cards for the Cockpit and the phone, set up under **Settings → Connections**:
-- **Music and video** from any player Windows knows: Spotify, browsers, video players. With buttons.
+- **Music and video** from any player Windows knows: Spotify, Spotifast, browsers, video players. With buttons.
+- **Lyrics** (switch on in Settings, Connections): the line before, the one sung now and the next, in time with the song. They come from [LRCLIB](https://lrclib.net), a free and open lyrics database; only songs with timed lyrics show them.
 - **TeamSpeak 5 and 6:** who is in your channel and who speaks. Switch on *Remote Apps* in TeamSpeak and allow NotchHUD once.
 - **Discord:** the same, through an application of your own, because Discord tells this to nobody else. The page explains the four steps.
 - **OBS Studio:** live or recording, for how long, bitrate and lost frames. **Twitch:** the chat of a channel, read without an account.
@@ -452,6 +453,7 @@ The script ends by running the three finished programs once and stops at any err
 | `BlackBox.cs`, `Replay.cs`, `ReplayForm.cs`, `NotchReplay.cs` | Records sessions second by second, explains each stutter, and the window for it |
 | `Forecast.cs` | When video memory will be full |
 | `Media.cs`, `Links.cs`, `NotchLinks.cs` | What is playing; TeamSpeak, Discord, OBS and Twitch |
+| `Lyrics.cs` | Timed lyrics from lrclib.net for the Cockpit |
 | `PhoneServer.cs`, `phone.html` | The Cockpit for phones: a small web server and its page |
 | `GameMode.cs` | Automatic game mode |
 | `Upgrade.cs`, `Week.cs` | The upgrade advice and the weekly report |
@@ -492,7 +494,7 @@ The script ends by running the three finished programs once and stops at any err
 
 ## Data and privacy
 
-Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `changes.json`, `hardware.json`, `games.json`, `gamepaths.json`, `applied.json` with copies of changed game settings in `backups`, the last 20 session recordings in `replays`, `bench.json`, `friends.json`, `gamemode.json` while a game mode is on, `told.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). An update is unpacked in `C:\ProgramData\NotchHUD`, where only administrators can write, and removed after the next start. A file that could not be read is put aside as `.unread-…` or `.damaged`, never written over. The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, an empty connection to 1.1.1.1 on port 443 when no ping is answered, and the update check, which reads this repository's latest release, `hardware.json` and `games.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent unless you press *Share my results*, or say yes to the question whether you want to help improve NotchHUD; both can show you all of it first. What you switch on yourself adds: the phone view answers devices in your own network, TeamSpeak, Discord and OBS are spoken to on this PC, Discord's login goes to discord.com, and a Twitch chat comes from twitch.tv. Their passwords and keys are encrypted for your Windows account.
+Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `changes.json`, `hardware.json`, `games.json`, `gamepaths.json`, `applied.json` with copies of changed game settings in `backups`, the last 20 session recordings in `replays`, `bench.json`, `friends.json`, `gamemode.json` while a game mode is on, `told.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). An update is unpacked in `C:\ProgramData\NotchHUD`, where only administrators can write, and removed after the next start. A file that could not be read is put aside as `.unread-…` or `.damaged`, never written over. The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, an empty connection to 1.1.1.1 on port 443 when no ping is answered, and the update check, which reads this repository's latest release, `hardware.json` and `games.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent unless you press *Share my results*, or say yes to the question whether you want to help improve NotchHUD; both can show you all of it first. What you switch on yourself adds: the phone view answers devices in your own network, TeamSpeak, Discord and OBS are spoken to on this PC, Discord's login goes to discord.com, a Twitch chat comes from twitch.tv, and lyrics send the title, artist, album and length of the song that plays to lrclib.net. Their passwords and keys are encrypted for your Windows account.
 
 To know your games, NotchHUD reads the lists of installed games of the launchers and the graphics settings files of games it knows. It keeps the settings a session was played with in `history.json`.
 

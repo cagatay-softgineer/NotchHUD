@@ -203,6 +203,7 @@ sealed class Config
     public bool Motion { get; set; } = true;         // living theme effects: aurora, shimmer, scanlines, stars
     public bool Voice { get; set; } = false;         // speak alerts
     public bool NowPlaying { get; set; } = true;     // show the Spotify track
+    public bool Lyrics { get; set; } = false;        // three lines of timed lyrics in the Cockpit, from lrclib.net (sends the song's title and artist there)
     public bool HealthWatch { get; set; } = true;    // alert on throttling and failing hardware, in and out of games
     public bool NetWatch { get; set; } = true;       // alert on lag spikes and packet loss, and say whether it is the router or the internet
     public bool Wide { get; set; } = false;          // full-width detail bar across the top of the screen

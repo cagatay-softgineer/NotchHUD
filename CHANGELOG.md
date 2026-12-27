@@ -2,6 +2,14 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.5.0 (2026-12-27)
+
+### New
+- **Lyrics in the Cockpit.** The music card shows three lines in time with the song: the one before, the one sung now (bright) and the next. When the card is small, only the line sung now. They come from [LRCLIB](https://lrclib.net), a free lyrics database, which Spotifast also uses. It is off until you tick it in Settings, Connections, because the title, artist, album and length of the song are sent there. Songs without timed lyrics, videos and radio show no lines.
+
+### Development
+- Suite `lyrics`: reading LRC files, the three lines at every edge, the background search with a stand-in for the site; with `-Online` also the real site.
+
 ## 3.4.10 (2026-12-27)
 
 ### Improved

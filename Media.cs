@@ -4,9 +4,11 @@ namespace NotchHUD;
 
 /// <summary>What plays, in any program that tells Windows about it: Spotify, a browser, a video player.</summary>
 /// <param name="Position">In seconds, at the time <paramref name="At"/>.</param>
-public sealed record Track(string Title, string Artist, string App, bool Playing, int Length, float Position, DateTime At)
+public sealed record Track(string Title, string Artist, string App, bool Playing, int Length, float Position, DateTime At, string Album = "")
 {
     public static readonly Track None = new("", "", "", false, 0, 0, default);
+    /// <summary>Where the song is, to the fraction of a second: for lines of lyrics.</summary>
+    public float PositionAt(DateTime now) => (float)Math.Clamp(Position + (Playing ? (now - At).TotalSeconds : 0), 0, Length > 0 ? Length : 86_400);
     public int PositionNow(DateTime now) => (int)Math.Clamp(Position + (Playing ? (now - At).TotalSeconds : 0), 0, Length > 0 ? Length : 86_400);
     public string Line => Artist.Length > 0 ? $"{Artist} - {Title}" : Title;
 }
@@ -70,7 +72,7 @@ sealed class MediaWatch : IDisposable
 
     // Positions in the interfaces of Windows.Media.Control. The first six belong to IUnknown and IInspectable.
     const int Request = 6, CurrentSession = 6, SourceApp = 6, Properties = 7, Timeline = 8, Playback = 9, Next = 16, Previous = 17, Toggle = 20;
-    const int GetTitle = 6, GetArtist = 9, GetStatus = 7, GetEnd = 7, GetPosition = 10, GetUpdated = 11;
+    const int GetTitle = 6, GetArtist = 9, GetAlbum = 10, GetStatus = 7, GetEnd = 7, GetPosition = 10, GetUpdated = 11;
 
     static IntPtr Manager()
     {
@@ -110,7 +112,7 @@ sealed class MediaWatch : IDisposable
             var at = updated > 0 && updated < DateTime.MaxValue.Ticks - 504911232000000000 ? DateTime.FromFileTimeUtc(updated).ToLocalTime() : default;
             if (at.Year < 2020) at = DateTime.Now;
             string title = Text(props, GetTitle);
-            Now = title.Length == 0 ? Track.None : new Track(title, Text(props, GetArtist), App(Text(s, SourceApp)), playing, (int)(end / 10_000_000), position / 1e7f, at);
+            Now = title.Length == 0 ? Track.None : new Track(title, Text(props, GetArtist), App(Text(s, SourceApp)), playing, (int)(end / 10_000_000), position / 1e7f, at, Text(props, GetAlbum));
         }
         finally { foreach (IntPtr p in new[] { props, play, line, s }) if (p != IntPtr.Zero) Marshal.Release(p); }
     }

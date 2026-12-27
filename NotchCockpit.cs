@@ -209,6 +209,7 @@ sealed partial class NotchWindow
             Ping = _net.LastMs, PingJitter = jitter, PingLoss = _net.Blocked ? float.NaN : loss, RouterPing = _net.Router.Samples > 0 ? _net.Router.Get().avg : float.NaN, Down = _net.DownMbit, Up = _net.UpMbit,
             Programs = _programs, Games = _gameLines, Track = _config.NowPlaying ? _media.Now : Track.None, Voice = VoiceNow(), Stream = StreamNow(), Extra = ExtraCards(), Error = _frames.Error is { } e ? "FPS cannot be measured: " + e : "",
         };
+        if (_config.Lyrics && d.Track.Title.Length > 0) d.Lyrics = _lyrics.For(d.Track);
         if (_alert != null && Environment.TickCount64 < _alertUntil) d.Alert = _alert;
         foreach (var h in m.Health.Where(h => h.Group is "Storage" or "Cooling" or "Battery").OrderByDescending(h => h.Level)) d.Parts.Add((h.Name, h.Value, h.Level));
 

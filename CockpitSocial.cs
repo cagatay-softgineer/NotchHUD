@@ -26,6 +26,7 @@ sealed partial class CockpitView
             Say(Clock(t.Length), NumThin(14), T.Label, r.X + text, y + U(23), 2);
             y += U(32);
         }
+        y = LyricLines(r, d, y, wide ? r.Bottom : r.Bottom - U(44), text);
         float cx = wide ? r.Right - buttons / 2 : r.X + r.Width / 2, cy = wide ? r.Y + r.Height / 2 : Math.Min(r.Bottom - U(20), y + U(24)), k = U(10);
         if (!wide && cy < y + U(8)) return;
         void Spot(float x, string action) => _spots.Add((new RectangleF(x - U(20), cy - U(20), U(40), U(40)), "media " + action));
@@ -38,6 +39,27 @@ sealed partial class CockpitView
         _g.FillPolygon(b, new PointF[] { new(cx + U(38), cy - k), new(cx + U(38), cy + k), new(cx + U(38) + k * 1.4f, cy) });
         _g.FillRectangle(b, cx + U(38) + k * 1.5f, cy - k, U(3), k * 2);
         Spot(cx - U(46), "previous"); Spot(cx, "toggle"); Spot(cx + U(46), "next");
+    }
+
+    /// <summary>The line before, the one sung now and the next; only the one sung now when there is less room. Returns where the card goes on.</summary>
+    float LyricLines(RectangleF r, CockpitData d, float y, float bottom, float width)
+    {
+        if (d.Lyrics is not { Lines.Count: > 0 } lyrics) return y;
+        var (before, now, after) = lyrics.Around(d.Track.PositionAt(d.Now));
+        float gap = U(26), top = y + U(4);
+        if (top + gap * 3 <= bottom)
+        {
+            Raw(before, Body(16), T.Label, r.X, top + U(18), width);
+            Raw(now, Strong(19), T.Ink, r.X, top + U(18) + gap, width);
+            Raw(after, Body(16), T.Label, r.X, top + U(18) + gap * 2, width);
+            return top + gap * 3;
+        }
+        if (top + gap <= bottom)
+        {
+            Raw(now, Strong(19), T.Ink, r.X, top + U(18), width);
+            return top + gap;
+        }
+        return y;
     }
 
     void VoiceCard(RectangleF r, CockpitData d)
