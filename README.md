@@ -191,7 +191,7 @@ Causes are what is most likely from what can be measured. They are a place to st
 ### Hardware health
 - **Thermal and power throttling** for CPU and GPU. It is detected when clocks drop under load at a high temperature or at the power limit.
 - Temperatures, clocks, power draw, GPU hot spot and fan speeds.
-- **Drives**: NVMe and SATA temperature, life left and spare capacity, read from SMART.
+- **Drives**: NVMe and SATA temperature, life left and spare capacity, read from SMART. Heat and spare capacity are judged by the limits the drive states itself, when it does.
 - Battery wear on laptops.
 - **Hardware health window**: every reading with a status and advice, plus the last 24 hours of important Windows events. Double-click a line for why it happens and how to fix it.
 

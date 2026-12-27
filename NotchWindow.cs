@@ -1083,6 +1083,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             StutterLift = clue.Lift,
             StutterShare = clue.Share,
             StutterUnsure = clue.Unsure,
+            StutterMaybe = clue.Maybe,
             StutterAlso = clue.Also,
             Java = _sensors.JavaAbout,
             StutterAlsoShare = clue.AlsoShare,

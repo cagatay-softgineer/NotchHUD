@@ -102,7 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [shaders, fast, story]
+        scenario: [shaders, fast, busy, story]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:

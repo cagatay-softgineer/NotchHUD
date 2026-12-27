@@ -5,8 +5,9 @@ namespace NotchHUD;
 /// <param name="Lift">How many times as often stutters came while it was going on.</param>
 /// <param name="Share">Percent of the stutters it accounts for, beyond what would have come anyway.</param>
 /// <param name="Unsure">Went on nearly the whole time, so there was nothing to compare it with.</param>
+/// <param name="Maybe">Most stutters came with it, but the session is too short to rule out chance.</param>
 /// <param name="Also">What the stutters go together with that came without the first cause, or "".</param>
-readonly record struct Clue(string Cause, float Lift, int Share, string Unsure, string Also = "", int AlsoShare = 0)
+readonly record struct Clue(string Cause, float Lift, int Share, string Unsure, string Also = "", int AlsoShare = 0, string Maybe = "")
 {
     public static readonly Clue None = new("", 0, 0, "");
 }
@@ -112,24 +113,25 @@ sealed class Detective
         var on = new int[n];
         for (int i = 0; i < n; i++) on[i] = _on[i] | (i > 0 ? _on[i - 1] : 0) | (i < n - 1 ? _on[i + 1] : 0);
         var spikes = _spikes.Select(s => s > 0).ToArray();
-        var (first, lift, share, unsure) = Best(on, spikes, hits);
-        if (first < 0) return Clue.None with { Unsure = unsure };
+        var (first, lift, share, unsure, maybe) = Best(on, spikes, hits);
+        if (first < 0) return Clue.None with { Unsure = unsure, Maybe = maybe < 0 ? "" : Named(Names[maybe]) };
         var clue = new Clue(Named(Names[first]), lift, share, unsure);
         // The same question once more for the seconds that the first answer does not cover.
         var rest = Enumerable.Range(0, n).Where(i => (on[i] & 1 << first) == 0).ToArray();
-        var (second, _, more, _) = Best(rest.Select(i => on[i]).ToArray(), rest.Select(i => spikes[i]).ToArray(), hits);
+        var (second, _, more, _, _) = Best(rest.Select(i => on[i]).ToArray(), rest.Select(i => spikes[i]).ToArray(), hits);
         return second < 0 ? clue : clue with { Also = Named(Names[second]), AlsoShare = more };
     }
 
     /// <summary>The condition that accounts for the most stutters, -1 when none does beyond chance.</summary>
     /// <param name="all">What the share is a share of.</param>
-    static (int, float, int, string) Best(int[] on, bool[] spikes, int all)
+    static (int, float, int, string, int) Best(int[] on, bool[] spikes, int all)
     {
         int n = on.Length, hits = spikes.Count(s => s), best = -1, bestShare = 0;
         float bestLift = 0;
         string unsure = "";
-        double most = 0;
-        if (hits < 8 || n < 300) return (-1, 0, 0, "");
+        double most = 0, likely = 0;
+        int maybe = -1;
+        if (hits < 8 || n < 300) return (-1, 0, 0, "", -1);
         double least = hits == all ? 0.2 : 0.1; // the second answer explains what is left, so it can be smaller
         var hit = new Bits(n);
         for (int i = 0; i < n; i++) if (spikes[i]) hit.Set(i);
@@ -156,11 +158,17 @@ sealed class Detective
             int near = Math.Min(60, n / 60), span = n - 2 * near, rounds = Math.Min(600, span), asGood = 0;
             for (int k = 0; k < rounds; k++)
                 if (Bits.Common(hit, with, near + (int)((long)k * span / rounds)) >= inside) asGood++;
-            if ((asGood + 1.0) / (rounds + 1) > 0.005) continue;
+            double chance = (asGood + 1.0) / (rounds + 1);
+            if (chance > 0.005)
+            {
+                // Spells of ten seconds fit by chance now and then in a session of five minutes. A link as strong as this is worth a hint.
+                if (chance <= 0.1 && lift >= 5 && share >= 0.6 && inside >= 8 && share > likely) (likely, maybe) = (share, c);
+                continue;
+            }
             most = share;
             (best, bestLift, bestShare) = (c, (float)lift, (int)Math.Round(share * 100));
         }
-        return (best, bestLift, bestShare, unsure);
+        return (best, bestLift, bestShare, unsure, maybe);
     }
 
     /// <summary>Names the program when it is mostly the same one.</summary>

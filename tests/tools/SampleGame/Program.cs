@@ -6,9 +6,9 @@ using System.Text;
 namespace SampleGame;
 
 /// <summary>
-/// SampleGame seconds fps truth.json [--disk | --story] [--small]: shows pictures with Direct3D 11 at a steady rate. Now and
+/// SampleGame seconds fps truth.json [--disk | --busy | --story] [--small]: shows pictures with Direct3D 11 at a steady rate. Now and
 /// then, never at the same distance, it stops for a tenth of a second or more: to compile shaders with Direct3D 12, to read
-/// from the disk (--disk), or for no reason that anybody could see (--story). A story also has two loading screens, a cutscene
+/// from the disk (--disk), while another program, Indexer.exe, is busy in the background (--busy), or for no reason that anybody could see (--story). A story also has two loading screens, a cutscene
 /// and a freeze. It notes the moment of every picture and writes down what a perfect measurement would say about the
 /// gameplay. --small: a little window out of sight, to try it out.
 /// </summary>
@@ -26,8 +26,9 @@ static unsafe class Program
     [STAThread]
     static int Main(string[] a)
     {
+        if (a[0] == "--work") return Work(int.Parse(a[1]));
         int seconds = int.Parse(a[0]), fps = int.Parse(a[1]);
-        bool small = a.Contains("--small"), disk = a.Contains("--disk"), story = a.Contains("--story");
+        bool small = a.Contains("--small"), disk = a.Contains("--disk"), story = a.Contains("--story"), busy = a.Contains("--busy");
         // What is no gameplay: when it begins and ends, in seconds, and its frame rate. 0: no picture at all.
         var scenes = !story ? [] : new (string Kind, double From, double To, int Fps)[] { ("loading", 70, 77, 0), ("loading", 120, 130, 8), ("cutscene", 175, 200, 30), ("freeze", 250, 252.5, 0) };
         timeBeginPeriod(1);
@@ -57,6 +58,22 @@ static unsafe class Program
 
         var random = new Random(11);
         var salt = new Random();
+        // The same program under another name: works for eight to fifteen seconds now and then, not to a rhythm.
+        var shifts = new List<(double From, double To)>();
+        for (double t = 15_000 + new Random(4).Next(5000); busy && t < seconds * 1000;)
+        {
+            var dice = new Random((int)t);
+            double end = t + 8000 + dice.Next(7000);
+            shifts.Add((t, end));
+            t = end + 12_000 + dice.Next(28_000);
+        }
+        using var work = new EventWaitHandle(false, EventResetMode.ManualReset, Signal);
+        if (busy)
+        {
+            string other = Path.Combine(AppContext.BaseDirectory, "Indexer.exe");
+            File.Copy(Environment.ProcessPath!, other, true);
+            Process.Start(new ProcessStartInfo(other, "--work " + Environment.ProcessId) { UseShellExecute = false })!.Dispose();
+        }
         string file = Path.Combine(AppContext.BaseDirectory, "level.dat");
         if (disk) File.WriteAllBytes(file, Enumerable.Range(0, 64 << 20).Select(i => (byte)(i * 31 >> 7)).ToArray());
         // past the memory of Windows, so that the disk has to work
@@ -68,11 +85,15 @@ static unsafe class Program
         bool skip = false;
         double step = 1000.0 / fps, next = 0, stutterAt = 25_000;
         var clock = Stopwatch.StartNew();
+        var began = DateTime.UtcNow;
         float* colour = stackalloc float[4];
         while (clock.Elapsed.TotalSeconds < seconds && !window.IsDisposed)
         {
             Application.DoEvents();
             double now = clock.Elapsed.TotalMilliseconds;
+            var shift = shifts.Find(s => now > s.From && now < s.To);
+            bool working = shift.To > 0;
+            if (busy) { if (working) work.Set(); else work.Reset(); }
             int at = Array.FindIndex(scenes, s => now >= s.From * 1000 && now < s.To * 1000);
             if (at >= 0 && scenes[at].Fps == 0)
             {
@@ -83,17 +104,17 @@ static unsafe class Program
             else if (at >= 0) skip = true;
             double pace = at >= 0 && scenes[at].Fps > 0 ? 1000.0 / scenes[at].Fps : step;
             // Stutters keep away from where a scene begins or ends: which side they belong to would be a matter of opinion.
-            if (now >= stutterAt && now < seconds * 1000 - 5000 && !scenes.Any(s => now > s.From * 1000 - 4000 && now < s.To * 1000 + 4000))
+            if (now >= stutterAt && (!busy || working && now > shift.From + 1500) && now < seconds * 1000 - 5000 && !scenes.Any(s => now > s.From * 1000 - 4000 && now < s.To * 1000 + 4000))
             {
                 double from = now, atLeast = 110 + random.Next(120);
                 if (level != null)
                     while (clock.Elapsed.TotalMilliseconds - from < atLeast)
                         if (level.Read(new Span<byte>(room, 1 << 20)) < 1 << 20) level.Position = 0;
-                if (!story && level == null)
+                if (!story && !busy && level == null)
                     do { if (twelve) Compile(compiler, salt); } while (twelve && clock.Elapsed.TotalMilliseconds - from < atLeast);
                 while (clock.Elapsed.TotalMilliseconds - from < atLeast) Thread.Sleep(1);
                 stutters.Add(clock.Elapsed.TotalMilliseconds - from);
-                stutterAt = clock.Elapsed.TotalMilliseconds + 4000 + random.Next(9000);
+                stutterAt = clock.Elapsed.TotalMilliseconds + (busy ? 1200 + random.Next(2500) : 4000 + random.Next(9000));
                 next = clock.Elapsed.TotalMilliseconds;
             }
             // to the moment of the next picture: asleep for most of it, then awake
@@ -113,8 +134,23 @@ static unsafe class Program
 
         var worst = times.OrderDescending().ToList();
         double Low(double share) { int n = Math.Max(1, (int)Math.Ceiling(times.Count * share)); return 1000 / worst.Take(n).Average(); }
+        // every picture: when it was shown, and how long the one before had stayed
+        File.WriteAllLines(Path.ChangeExtension(a[2], ".csv"), frames.Skip(1).Select((t, i) => string.Create(CultureInfo.InvariantCulture, $"{(began - DateTime.UnixEpoch).TotalMilliseconds + t:0.00},{t - frames[i]:0.000}")));
         double Lasted(string kind) => scenes.Where(s => s.Kind == kind).Sum(s => s.To - s.From);
-        File.WriteAllText(a[2], string.Create(CultureInfo.InvariantCulture, $$"""{ "seconds": {{frames[^1] / 1000:0.0}}, "frames": {{frames.Count}}, "avg": {{1000 / times.Average():0.00}}, "low1": {{Low(.01):0.00}}, "low01": {{Low(.001):0.00}}, "stops": {{stutters.Count}}, "stutters": {{Stutters(times)}}, "longest": {{worst[0]:0.0}}, "cause": "{{(story ? "" : disk ? "reading from the disk" : twelve ? "compiling shaders" : "?")}}", "loads": {{scenes.Count(s => s.Kind == "loading")}}, "loading": {{Lasted("loading")}}, "cutscenes": {{scenes.Count(s => s.Kind == "cutscene")}}, "cutscene": {{Lasted("cutscene")}}, "freezes": {{scenes.Count(s => s.Kind == "freeze")}} }"""));
+        File.WriteAllText(a[2], string.Create(CultureInfo.InvariantCulture, $$"""{ "seconds": {{frames[^1] / 1000:0.0}}, "frames": {{frames.Count}}, "avg": {{1000 / times.Average():0.00}}, "low1": {{Low(.01):0.00}}, "low01": {{Low(.001):0.00}}, "stops": {{stutters.Count}}, "stutters": {{Stutters(times)}}, "longest": {{worst[0]:0.0}}, "cause": "{{(story ? "" : busy ? "Indexer being busy" : disk ? "reading from the disk" : twelve ? "compiling shaders" : "?")}}", "loads": {{scenes.Count(s => s.Kind == "loading")}}, "loading": {{Lasted("loading")}}, "cutscenes": {{scenes.Count(s => s.Kind == "cutscene")}}, "cutscene": {{Lasted("cutscene")}}, "freezes": {{scenes.Count(s => s.Kind == "freeze")}} }"""));
+        return 0;
+    }
+
+    const string Signal = "NotchHUD.SampleGame.Work";
+
+    /// <summary>The other program: two threads that calculate as long as the game says so, until the game ends.</summary>
+    static int Work(int game)
+    {
+        using var work = new EventWaitHandle(false, EventResetMode.ManualReset, Signal);
+        using var parent = Process.GetProcessById(game);
+        for (int i = 0; i < 2; i++)
+            new Thread(() => { while (true) { work.WaitOne(); for (int k = 0; k < 1000; k++) Thread.SpinWait(100); } }) { IsBackground = true }.Start();
+        parent.WaitForExit();
         return 0;
     }
 
