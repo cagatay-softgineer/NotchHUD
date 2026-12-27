@@ -86,8 +86,11 @@ sealed partial class NotchWindow
                         p.Dispose();
                 win._advisor.Update(win._stats, m, 60_000 + second * 1000, s.LastHist);
                 s.Acc.Add(m, "GPU-BOUND");
+                // The recorder skips a second while it is still at work on the last one, which here comes at once.
+                Thread.Sleep(1);
+                int had = win._box.Tape!.Count;
                 win.Tape(s, s.StartTick + second * 1000);
-                for (int w = 0; w < 200 && win._box.Tape!.Count <= second; w++)
+                for (int w = 0; w < 200 && win._box.Tape!.Count <= had; w++)
                     Thread.Sleep(2);
             }
 
