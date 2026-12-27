@@ -3,7 +3,7 @@
   <!-- The whole app with TESTS defined, plus the suites, as one console program. It needs no administrator rights. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <AssemblyName>NotchHUD</AssemblyName>
+    <AssemblyName>NotchHUD.Tests</AssemblyName>
     <RootNamespace>NotchHUD</RootNamespace>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>

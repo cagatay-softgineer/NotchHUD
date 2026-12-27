@@ -1,0 +1,57 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            17
+            21
+      - name: Build the app
+        run: dotnet build NotchHUD.csproj -c Release -warnaserror
+      - name: Texts and translations
+        run: dotnet run --project tools/texts
+      - name: Tests
+        shell: powershell
+        run: ./tests/run.ps1 -Java "$env:JAVA_HOME_8_X64\bin\java.exe,$env:JAVA_HOME_17_X64\bin\java.exe,$env:JAVA_HOME_21_X64\bin\java.exe"
+      - name: Pictures of every window
+        shell: pwsh
+        run: |
+          $env:__COMPAT_LAYER = 'RunAsInvoker'
+          Start-Process bin/Release/net10.0-windows/win-x64/NotchHUD.exe -ArgumentList '--preview', "$pwd\previews" -Wait
+          if ((Get-ChildItem previews -Filter *.png).Count -lt 90) { throw 'previews are missing' }
+      - name: Keep logs and pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: |
+            previews
+            ${{ env.TEMP }}/NotchHUD-tests/logs
+          if-no-files-found: ignore
+          retention-days: 7

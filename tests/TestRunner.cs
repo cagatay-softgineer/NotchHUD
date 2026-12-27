@@ -1,7 +1,7 @@
 namespace NotchHUD;
 
 /// <summary>
-/// Starts one suite: NotchHUD.exe suite [arguments]. Each suite is a process of its own with an empty data folder and
+/// Starts one suite: NotchHUD.Tests.exe suite [arguments]. Each suite is a process of its own with an empty data folder and
 /// its own trace name, so a test never touches the settings, the history or the frame trace of the NotchHUD in use.
 /// </summary>
 static class TestRunner

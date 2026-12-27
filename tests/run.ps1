@@ -21,7 +21,7 @@ if (-not $Real) { $Real = Join-Path $PSScriptRoot 'data' }
 Write-Host 'building'
 dotnet build (Join-Path $PSScriptRoot 'NotchHUD.Tests.csproj') -c Release -v q --nologo | Where-Object { $_ -match 'error' } | Sort-Object -Unique
 if ($LASTEXITCODE -ne 0) { exit 1 }
-$exe = Join-Path $PSScriptRoot 'bin\Release\net10.0-windows\win-x64\NotchHUD.exe'
+$exe = Join-Path $PSScriptRoot 'bin\Release\net10.0-windows\win-x64\NotchHUD.Tests.exe'
 
 # The long ones first, so that nothing long is left for the end.
 $suites = [ordered]@{
