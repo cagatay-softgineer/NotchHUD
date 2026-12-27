@@ -49,7 +49,7 @@ static class DressTestsMain
             foreach (var (name, r) in odd)
                 try
                 {
-                    using var f = new ReportForm(r) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
+                    using var f = new ReportForm(r) { StartPosition = FormStartPosition.Manual, Location = new Point(-14000, -9000), ShowInTaskbar = false };
                     f.Show();
                     var head = f.Controls.OfType<ReportHead>().Single();
                     foreach (int w in new[] { 1600, 820, 620 }) { f.Width = w; for (int i = -1; i < 60; i += 20) { head.Point(i); Shot(head).Dispose(); } }
@@ -89,7 +89,7 @@ static class DressTestsMain
         }
         var n = Replay.Count(Replay.Moments(t));
         Is(n.SequenceEqual(new[] { 6, 6, 6, 6, 0, 0, 0, 6 }), "families: " + string.Join(" ", n));
-        using var f = new ReplayForm(new(), null, t) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
+        using var f = new ReplayForm(new(), null, t) { StartPosition = FormStartPosition.Manual, Location = new Point(-14000, -9000), ShowInTaskbar = false };
         f.Show();
         Pump(200);
         var bar = Find<ReplayForm.Reasons>(f);
@@ -116,7 +116,7 @@ static class DressTestsMain
         foreach (string lang in new[] { "tr", "de", "es" }) { L.Use(lang); Is(Replay.Families.Skip(1).All(x => L.T(x) != x), "families in " + lang); }
         L.Use("en");
         f.Close();
-        using var none = new ReplayForm(new(), null, new Recording { Game = "G" }) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
+        using var none = new ReplayForm(new(), null, new Recording { Game = "G" }) { StartPosition = FormStartPosition.Manual, Location = new Point(-14000, -9000), ShowInTaskbar = false };
         none.Show();
         Pump();
         Is(true, "an empty recording opens");
@@ -131,7 +131,7 @@ static class DressTestsMain
         using var f = new Form { ShowInTaskbar = false };
         Dark.Apply(f, "test", new Size(700, 500));
         f.StartPosition = FormStartPosition.Manual;
-        f.Location = new Point(-4000, -4000);
+        f.Location = new Point(-14000, -9000); // not where other suites have theirs: a button asks Windows whether something lies over it
         var panel = new Panel { Dock = DockStyle.Fill };
         f.Controls.Add(panel);
         ListView New(int left, int width) { var l = new ListView { View = View.Details, FullRowSelect = true, Left = left, Top = 10, Width = width, Height = 200, BackColor = Dark.Back, ForeColor = Dark.Text, BorderStyle = BorderStyle.None, HideSelection = false }; l.Columns.Add("Name", 100); l.Columns.Add("Number", 60, HorizontalAlignment.Right); l.Columns.Add("Last", 80); return l; }
@@ -182,7 +182,7 @@ static class DressTestsMain
 
         // ---- buttons
         button.PerformClick();
-        for (int i = 0; i < 3 && clicks < 2; i++) Press(button, At(20, 10)); // a window of another suite can take the mouse away just then
+        Press(button, At(20, 10));
         Is(clicks == 2, "a button is pressed by code and by mouse: " + clicks);
         button.Enabled = false;
         Pump();

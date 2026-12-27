@@ -49,6 +49,13 @@ sealed class ReplayForm : Form
         _programs.Dock = DockStyle.Bottom;
         _programs.Height = 168;
         _lanes = new Lanes { Dock = DockStyle.Fill };
+        // On a short screen the readings come first.
+        right.ClientSizeChanged += (_, _) =>
+        {
+            if (!Visible) return;
+            int room = right.ClientSize.Height;
+            (_programs.Height, _why.Height) = (Math.Clamp(room * 28 / 100, LogicalToDeviceUnits(76), LogicalToDeviceUnits(168)), Math.Clamp(room * 17 / 100, LogicalToDeviceUnits(84), LogicalToDeviceUnits(104)));
+        };
         right.Controls.Add(_lanes);
         right.Controls.Add(_programs);
         right.Controls.Add(_why);
@@ -344,6 +351,14 @@ sealed class ReplayForm : Form
             int from = Math.Max(0, Middle - Around), to = Math.Min(t.Count - 1, Middle + Rows + Around);
             var rows = Shown.Where(s => s.column is not ("pause" or "driver" or "shaders") || Enumerable.Range(from, to - from + 1).Any(i => t.Value(s.column, i) >= 5)).ToArray();
             int S(int v) => LogicalToDeviceUnits(v);
+            // Where there is not enough height for all, those that stand out at the stutter stay.
+            int fit = Math.Max(3, (Height - S(24)) / (Font.Height + 3));
+            if (rows.Length > fit)
+            {
+                int Peak(string c) => Enumerable.Range(Middle, Math.Max(1, Math.Min(Rows, t.Count - Middle))).Max(i => t.Value(c, i));
+                var keep = rows.OrderByDescending(r => r.column == "worst" ? 2 : r.much > 0 && Peak(r.column) >= r.much ? 1 : 0).Take(fit).Select(r => r.column).ToHashSet();
+                rows = rows.Where(r => keep.Contains(r.column)).ToArray();
+            }
             float name = S(150), value = S(84), w = Width - name - value, h = (Height - S(24)) / (float)rows.Length, dx = w / (to - from + 1);
             using var dim = new SolidBrush(Dark.Dim); using var ink = new SolidBrush(Dark.Text); using var back = new SolidBrush(Color.FromArgb(32, 32, 36));
             using var bar = new SolidBrush(Color.FromArgb(150, T.Accent)); using var hot = new SolidBrush(Theme.Warn); using var bad = new SolidBrush(Theme.Hot);

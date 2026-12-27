@@ -113,7 +113,7 @@ sealed class SettingsForm : Form
         // Which profile the edits go into.
         var footer = new Label
         {
-            Left = 16, Top = 626, Width = NavWidth - 24, Height = 64, ForeColor = Dark.Dim, Font = new Font("Segoe UI", 8.5f),
+            Left = 16, Top = (int)(_nav.Height / Dark.Grown(this)) - 74, Anchor = AnchorStyles.Left | AnchorStyles.Bottom, Width = NavWidth - 24, Height = 64, ForeColor = Dark.Dim, Font = new Font("Segoe UI", 8.5f),
             Text = "Editing profile\n" + _host.ProfileInUse + (_host.ProfileByGame && _host.CurrentGame is { } g ? $"\n(for {g.Name})" : ""),
         };
         _nav.Controls.Add(footer);

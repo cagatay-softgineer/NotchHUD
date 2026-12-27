@@ -142,8 +142,8 @@ static class Dress
         last.Tag ??= last.Width; // no narrower than it was meant to be
         int left = l.ClientSize.Width - l.Columns.Cast<ColumnHeader>().Take(l.Columns.Count - 1).Sum(c => c.Width);
         int least = last.Tag is int meant ? meant : 0;
-        // A little narrower is better than a second scroll bar.
-        int want = left >= least - 48 ? left : least;
+        // Somewhat narrower is better than a second scroll bar.
+        int want = left >= least * 6 / 10 ? left : least;
         if (last.Width != want) last.Width = want;
     }
 

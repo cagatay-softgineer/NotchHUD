@@ -43,6 +43,8 @@ sealed class BenchForm : Form
         top.Controls.Add(_note);
 
         _board = new Board { Dock = DockStyle.Top, Height = 330 };
+        // On a short screen the bars move closer together, so that the lists below keep some lines.
+        ClientSizeChanged += (_, _) => { if (Visible) _board.Height = Math.Clamp(ClientSize.Height * 41 / 100, LogicalToDeviceUnits(240), LogicalToDeviceUnits(330)); };
         var foot = new Panel { Dock = DockStyle.Bottom, Width = 1180, Height = 140 };
         Push(foot, "Copy my result", 16, 10, 170, CopyMine);
         Push(foot, "Add a friend's result", 196, 10, 190, AddFriend);
