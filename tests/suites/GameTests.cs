@@ -1,0 +1,544 @@
+using System.Text.Json;
+
+namespace NotchHUD;
+static class GameTestsMain
+{
+    static int ok, bad;
+    static void Is(bool c, string w)
+    {
+        if (c)
+            ok++;
+        else
+        {
+            bad++;
+            Console.WriteLine("FAIL " + w);
+        }
+    }
+
+    static readonly Rig Pc = new("Radeon RX 570 Series", 4096, "AMD Ryzen 7 9800X3D 8-Core Processor", 31.1f, 200, 2560, 1440);
+    static SessionRecord Ses(string exe, float avg, string limit, float load, float vram = 2000, Dictionary<string, string>? set = null, int day = 1) => new()
+    {
+        Game = exe,
+        Exe = exe,
+        Start = new DateTime(2026, 12, day, 20, 0, 0),
+        Seconds = 1800,
+        Avg = avg,
+        Low1 = avg * .6f,
+        Limit = limit,
+        AvgGpuLoad = load,
+        PeakVramMB = vram,
+        Settings = set
+    };
+    static GameSettings Set(params (SettingDef, string)[] x) => new(x.ToList(), new() { "f" }, DateTime.Now);
+    static SettingDef D(string k, string v, int gpu = 0, int cpu = 0, int vram = 0, string role = "", int most = 0) => new()
+    {
+        Key = k,
+        Name = k,
+        Values = v,
+        Gpu = gpu,
+        Cpu = cpu,
+        Vram = vram,
+        Role = role,
+        Most = most
+    };
+    static SettingAdvice Of(GameAdvice a, string n) => a.Items.First(i => i.Name == n);
+    [STAThread]
+    internal static int Main(string[] a)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        Config.ReadOnly = true;
+        string repo = a[0];
+        string json = File.ReadAllText(repo + "/games.json");
+        var list = GameList.Current;
+        // ---- the list
+        Is(list.Games.Count > 110 && list.Power.Count > 150, "list ships in the program");
+        Is(GameList.Parse(json) != null, "own list is accepted");
+        Is(GameList.Parse("{}") == null && GameList.Parse("no") == null && GameList.Parse("[]") == null, "rubbish refused");
+        Is(GameList.Parse(json + new string (' ', 1100000)) == null, "too large refused");
+        foreach (var(evil, why)in new[]
+        {
+            ("{docs}/../../secret", "climbing out"),
+            ("C:/Windows/win.ini", "absolute path"),
+            ("{home}/x", "unknown place"),
+            ("//server/share/x", "network path"),
+            ("{docs}/a|C:/b", "second choice absolute"),
+            ("{game}\\\\..\\\\x", "climbing with backslashes")
+        }
+
+        )
+            Is(GameList.Parse(json.Replace("{game}/portal2/cfg/video.txt", evil)) == null, "path refused: " + why);
+        Is(GameList.Parse(json.Replace("\"docfolder\": \"Borderlands 2\"", "\"docfolder\": \"..\"").Replace("\"docfolder\": \"Borderlands 2\"", "\"docfolder\": \"../x\"")) == null, "folder name cannot climb");
+        Is(GameList.Parse(json.Replace("\"project\": \"FactoryGame\"", "\"project\": \"a/b\"")) == null, "project is one folder");
+        Is(GameList.Parse(json.Replace("\"project\": \"FactoryGame\"", "\"project\": \"C:\"")) == null, "project is no drive");
+        Is(!GameList.Accept(json), "same date is not newer");
+        Is(!GameList.Accept(json.Replace("\"updated\": \"" + list.Updated, "\"updated\": \"2020-01-01")), "older refused");
+        foreach (var g in list.Games)
+        {
+            Is(g.Profile == "" || list.Profiles.ContainsKey(g.Profile), "profile exists: " + g.Name);
+            if (g.Profile == "unreal")
+                Is(g.Project != "", "project known: " + g.Name);
+            if (g.Profile == "willow")
+                Is(g.DocFolder != "", "folder known: " + g.Name);
+        }
+
+        foreach (var(id, p)in list.Profiles)
+            foreach (var s in p.Settings)
+            {
+                Is(s.Steps.Select(x => x.raw).Distinct().Count() == s.Steps.Length, $"steps differ: {id} {s.Key}");
+                Is(s.Role is "cap" or "width" or "height" or "size" || s.Steps.Length >= 2, $"has steps: {id} {s.Key}");
+                Is(s.Gpu is >= 0 and <= 3 && s.Cpu is >= 0 and <= 3 && s.Vram is >= 0 and <= 3, "cost range " + s.Key);
+                foreach (var st in s.Steps)
+                    Is(s.IndexOf(st.raw) >= 0 && s.NameOf(st.raw) == s.Steps[s.IndexOf(st.raw)].name, $"value reads back: {id} {s.Key} {st.raw}");
+            }
+
+        Is(list.Games.SelectMany(g => g.Exe).GroupBy(e => e.ToLower()).All(g => g.Count() == 1), "no exe twice");
+        Is(list.Games.Where(g => g.Steam > 0).GroupBy(g => g.Steam).All(g => g.Count() == 1), "no Steam number twice");
+        // ---- strength
+        foreach (var(card, lo, hi)in new[]
+        {
+            ("Radeon RX 570 Series", 70f, 95f),
+            ("NVIDIA GeForce GTX 1060 6GB", 100, 100),
+            ("NVIDIA GeForce RTX 4070 Ti SUPER", 430, 460),
+            ("NVIDIA GeForce RTX 4070", 320, 350),
+            ("NVIDIA GeForce RTX 3050 Laptop GPU", 80, 95),
+            ("AMD Radeon RX 7900 XTX", 550, 650),
+            ("AMD Radeon RX 7900 XT", 450, 540),
+            ("Intel(R) Arc(TM) B580 Graphics", 200, 280),
+            ("Intel(R) UHD Graphics 770", 1, 20),
+            ("AMD Radeon(TM) Graphics", 5, 30),
+            ("AMD Radeon 780M Graphics", 40, 80),
+            ("NVIDIA GeForce RTX 5090", 700, 1000),
+            ("AMD Radeon RX 9070 XT", 450, 600),
+            ("", 0, 0),
+            ("Microsoft Basic Display Adapter", 0, 0)
+        }
+
+        )
+            Is(list.PowerOf(card) >= lo && list.PowerOf(card) <= hi, $"{card} = {list.PowerOf(card)}");
+        foreach (var(t, lo, hi)in new[]
+        {
+            ("Video Card Shader model 3.0. NVidia 7600, ATI X1600 or better", 0f, 0f),
+            ("ATI X800, NVidia 6600 or better", 0, 0),
+            ("GeForce GTX 1060 or Radeon RX 580", 95, 105),
+            ("NVIDIA GeForce RTX 3060 (8GB VRAM) | AMD Radeon RX 6600XT (8GB VRAM)", 150, 230),
+            ("4GB dedicated VRAM or better", 0, 0),
+            ("", 0, 0)
+        }
+
+        )
+            Is(list.PowerNeeded(t) >= lo && list.PowerNeeded(t) <= hi, $"needs '{t}' = {list.PowerNeeded(t)}");
+        // ---- reading files
+        string V(string f, string text, string k) => GameLibrary.Parse(f, text).GetValueOrDefault(k, "?");
+        Is(V("valve", "\"video.cfg\"\n{\n\t\"setting.msaa_samples\"\t\t\"4\"\n}", "setting.msaa_samples") == "4", "valve");
+        Is(V("ini", "[A]\r\n; c=1\r\nsg.ShadowQuality=2\r\nX=\"y\"\r\n", "sg.ShadowQuality") == "2" && V("ini", "X=\"y\"", "x") == "y" && V("ini", "; c=1", "c") == "?", "ini");
+        Is(V("cfg", "seta r_vsync \"1\"\nset a \"b\"", "r_vsync") == "1", "cfg");
+        Is(V("colon", "renderDistance:12\nlastServer:a:b", "renderDistance") == "12" && V("colon", "enableShaders=true", "enableShaders") == "true", "minecraft");
+        Is(V("xml", "<S><g><ShadowQuality value=\"2\" /></g><t>kSettingLevel_High</t></S>", "ShadowQuality") == "2" && V("xml", "<S><t>kSettingLevel_High</t></S>", "t") == "kSettingLevel_High", "xml");
+        Is(V("options", "{\"data\":[{\"group_name\":\"/g\",\"options\":[{\"name\":\"VSync\",\"value\":\"Off\"},{\"name\":\"RT\",\"value\":true}]}]}", "RT") == "True", "cyberpunk json");
+        foreach (var f in new[]
+        {
+            "xml",
+            "options"
+        }
+
+        )
+        {
+            bool threw = false;
+            try
+            {
+                GameLibrary.Parse(f, "<<{");
+            }
+            catch
+            {
+                threw = true;
+            }
+
+            Is(threw, "damaged " + f + " is noticed by the reader");
+        }
+
+        Is(GameLibrary.GameDir("java -cp x net.main --username Bob --gameDir \"D:\\Packs\\My Pack\" --x") == @"D:\Packs\My Pack" && GameLibrary.GameDir("java --gameDir C:/a/b --y") == @"C:\a\b" && GameLibrary.GameDir("java \"--gameDir\" \"D:\\P Q\\\"") == @"D:\P Q" && GameLibrary.GameDir("java x") == "", "minecraft folder");
+        // a damaged file on disk: no exception, no settings
+        string tmp = Path.Combine(Path.GetTempPath(), "nhud-games-test");
+        Directory.CreateDirectory(tmp + "/portal2/cfg");
+        var pg = new FoundGame
+        {
+            Name = "P",
+            Key = "portal2",
+            Info = list.BySteam(620),
+            Folder = tmp
+        };
+        File.WriteAllText(tmp + "/portal2/cfg/video.txt", "\"setting.mat_vsync\" \"1\"");
+        Is(GameLibrary.Read(pg)?.Items.Count == 1, "reads a file");
+        using (var hold = new FileStream(tmp + "/portal2/cfg/video.txt", FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            Is(GameLibrary.Read(pg) != null, "reads while the game has it open");
+        using (var hold = new FileStream(tmp + "/portal2/cfg/video.txt", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Is(GameLibrary.Read(pg) == null, "locked: no settings, no crash");
+        File.WriteAllText(tmp + "/portal2/cfg/video.txt", "");
+        Is(GameLibrary.Read(pg) == null, "empty file");
+        File.Delete(tmp + "/portal2/cfg/video.txt");
+        Is(GameLibrary.Read(pg) == null, "no file");
+        Directory.Delete(tmp, true);
+        // values between and outside the steps
+        var rd = list.Profiles["minecraft"].Settings.First(s => s.Key == "renderDistance");
+        Is(rd.NameOf("2") == "2 chunks" && rd.NameOf("14") == "14 chunks" && rd.IndexOf("32") == rd.Steps.Length - 1, "numbers between steps " + rd.NameOf("2"));
+        var sh = D("s", "0=Low;1=High");
+        Is(sh.IndexOf("7") == -1 && sh.NameOf("7") == "7", "unknown code stays unknown");
+        Is(D("s", "0.5=Half;1=Full").NameOf("1.000000") == "Full", "1.000000 is 1");
+        // ---- advice
+        var game = new FoundGame
+        {
+            Name = "G",
+            Key = "g",
+            Info = new GameInfo
+            {
+                Name = "G",
+                Rec = new Needs
+                {
+                    Gpu = "GeForce GTX 1060",
+                    Ram = "16 GB RAM"
+                }
+            }
+        };
+        var none = new List<SessionRecord>();
+        var gfx = D("Shadows", "Low;Medium;High;Ultra", 3);
+        var mid = D("Water", "Low;Medium;High", 2);
+        var cpu = D("Crowd", "Low;Medium;High", 0, 3);
+        var tex = D("Textures", "Low;Medium;High;Ultra", 0, 0, 3, "texture");
+        var vs = D("V-Sync", "Off;On", role: "vsync");
+        var now = Set((gfx, "Ultra"), (mid, "High"), (cpu, "High"), (tex, "High"), (vs, "On"));
+        GameAdvice Go(GameSettings? s, List<SessionRecord> h, string goal = "Automatic", FoundGame? g = null, Rig? r = null) => GameAdvisor.For(g ?? game, s, r ?? Pc, h, goal);
+        var x = Go(now, new() { Ses("g", 60, "GPU", 98) });
+        Is(x.Measured && x.Level == 1 && Of(x, "Shadows").Dir == -1 && Of(x, "Crowd").Dir == 0 && x.Target == 90, "short, graphics card is the limit");
+        Is(x.Items[0].Dir != 0 && x.Items[^1].Dir == 0, "changes come first");
+        Is(x.Todo.All(t => t.Why.Length > 0), "each has a reason");
+        x = Go(now, new() { Ses("g", 60, "CPU", 50) });
+        Is(Of(x, "Crowd").Dir == -1 && Of(x, "Shadows").Dir == 0 && x.Verdict.Contains("processor"), "processor is the limit");
+        x = Go(now, new() { Ses("g", 60, "Cap", 40) });
+        Is(Of(x, "V-Sync").Want == "Off" && Of(x, "Shadows").Dir == 0, "capped: V-Sync");
+        x = Go(Set((D("Frame limit", "", role: "cap"), "60")), new() { Ses("g", 60, "Cap", 40) });
+        Is(Of(x, "Frame limit").Want == "90", "capped: limit raised");
+        x = Go(Set((D("Frame limit", "", role: "cap"), "0")), new() { Ses("g", 60, "Cap", 40) });
+        Is(x.Items.Count == 0, "limit 0 means none");
+        x = Go(Set((gfx, "Low"), (mid, "Low")), new() { Ses("g", 200, "GPU", 97) });
+        Is(x.Todo.Any() && x.Todo.All(t => t.Dir == 1) && x.Level == 0, "room: raise");
+        x = Go(Set((gfx, "Low"), (mid, "Low"), (cpu, "Low")), new() { Ses("g", 100, "CPU", 45) });
+        Is(Of(x, "Shadows").Dir == 1 && Of(x, "Crowd").Dir == 0, "processor limit with room: raise what the card pays");
+        x = Go(Set((gfx, "Low")), new() { Ses("g", 600, "GPU", 97) }, "FPS");
+        Is(!x.Todo.Any(), "goal FPS never raises");
+        x = Go(now, new() { Ses("g", 95, "GPU", 97, 4000) });
+        Is(Of(x, "Textures").Dir == -1 && Of(x, "Textures").Why.Contains("98%"), "video memory full");
+        x = Go(Set((tex, "Low")), new() { Ses("g", 95, "GPU", 97, 1500) });
+        Is(Of(x, "Textures").Dir == 1, "video memory free");
+        x = Go(now, none);
+        Is(!x.Measured && x.Basis.StartsWith("Estimate") && x.Verdict.Length > 0, "estimate");
+        Is(Go(now, none, r: Pc with { Gpu = "NVIDIA GeForce RTX 5090", VramMB = 32768 }).Todo.All(t => t.Dir >= 1), "strong card: nothing lowered");
+        Is(Go(now, none, r: Pc with { Gpu = "NVIDIA GeForce GT 1030", VramMB = 2048 }).Level == 2, "weak card says so");
+        Is(Go(now, none, r: Pc with { Gpu = "Strange 9" }).Basis.Contains("not in the list"), "unknown card");
+        Is(Go(null, none, g: new FoundGame { Name = "Z", Key = "z" }).Basis.Contains("not in the list"), "unknown game");
+        Is(Go(null, none).Items.Count == 0, "no file, no settings");
+        var old = now.Snapshot();
+        old["Shadows"] = "Low";
+        x = Go(now, new() { Ses("g", 150, "GPU", 97, set: old) });
+        Is(!x.Measured && x.Verdict.StartsWith("You changed 1 setting."), "changed since: measure first " + x.Verdict);
+        x = Go(now, new() { Ses("g", 150, "GPU", 97, set: old, day: 1), Ses("g", 70, "GPU", 97, set: now.Snapshot(), day: 2) });
+        Is(x.Measured && x.Verdict.StartsWith("70") && x.Effects.Count == 1 && x.Effects[0].Contains("Shadows Low → Ultra") && x.Effects[0].Contains("150 → 70"), "effect of a change: " + string.Join(";", x.Effects));
+        x = Go(now, new() { Ses("g", 150, "GPU", 97, day: 1), Ses("g", 150, "GPU", 97, set: old, day: 2) });
+        Is(!x.Measured, "records from before a change do not count");
+        Is(Go(now, new() { Ses("other", 10, "GPU", 97) }).Measured == false, "other games do not count");
+        Is(Go(now, new() { Ses("G", 60, "GPU", 97) }).Measured, "exe in any case");
+        var other = Ses("g", 60, "GPU", 97);
+        other.Gpu = "Old card";
+        Is(!Go(now, new() { other }).Measured, "sessions on the old card do not count");
+        Is(GameAdvisor.TargetFor("FPS", 200) == 200 && GameAdvisor.TargetFor("FPS", 360) == 240 && GameAdvisor.TargetFor("FPS", 0) == 60 && GameAdvisor.TargetFor("Looks", 144) == 60 && GameAdvisor.TargetFor("Balanced", 60) == 60 && GameAdvisor.TargetFor("Balanced", 75) == 60 && GameAdvisor.TargetFor("Balanced", 144) == 90, "targets");
+        Is(GameAdvisor.GoalFor("Automatic", new() { Goal = "fps" }) == "FPS" && GameAdvisor.GoalFor("Looks", new() { Goal = "fps" }) == "Looks" && GameAdvisor.GoalFor("junk", null) == "Balanced", "goals");
+        Is(GameAdvisor.Gigabytes("512 MB RAM") == .5f && GameAdvisor.Gigabytes("16 GB RAM") == 16 && GameAdvisor.Gigabytes("lots") == 0, "memory text");
+        x = Go(Set((D("RT", "False=Off;True=On", 3, role: "rt"), "True")), none);
+        Is(Of(x, "RT").Want == "Off" && Of(x, "RT").Why.Contains("no hardware"), "ray tracing on a card without it");
+        x = Go(Set((D("Up", "DLSS;FSR2=FSR 2;FSR3=FSR 3;Off", 3, role: "upscaler"), "Off")), new() { Ses("g", 50, "GPU", 97) });
+        Is(Of(x, "Up").Want == "FSR 3", "upscaler for AMD");
+        x = Go(Set((D("Up", "DLSS;FSR2=FSR 2;FSR3=FSR 3;Off", 3, role: "upscaler"), "Off")), new() { Ses("g", 50, "GPU", 97) }, r: Pc with { Gpu = "NVIDIA GeForce RTX 2060" });
+        Is(Of(x, "Up").Want == "DLSS", "upscaler for RTX");
+        Is(Of(Go(Set((D("M", "A;B;C", 2, most: 1), "B")), new() { Ses("g", 400, "GPU", 97) }), "M").Dir == 0, "stops at the highest step worth it");
+        // ---- anything goes in, sense comes out
+        var rnd = new Random(11);
+        string[] cards =
+        {
+            "",
+            "Radeon RX 570 Series",
+            "NVIDIA GeForce RTX 4090",
+            "Intel(R) UHD Graphics 630",
+            "NVIDIA GeForce GTX 750 Ti",
+            "AMD Radeon RX 6600M"
+        };
+        string[] limits =
+        {
+            "",
+            "GPU",
+            "CPU",
+            "Cap"
+        };
+        int runs = 0;
+        foreach (var g in list.Games)
+            for (int k = 0; k < 12; k++)
+            {
+                var f = new FoundGame
+                {
+                    Name = g.Name,
+                    Key = g.Exe.FirstOrDefault() ?? "x",
+                    Info = g
+                };
+                var p = f.Profile;
+                GameSettings? s = null;
+                if (p != null && k % 4 != 0)
+                    s = Set(p.Settings.Select(d => (d, d.Steps.Length > 0 && rnd.Next(9) > 0 ? d.Steps[rnd.Next(d.Steps.Length)].raw : rnd.Next(3000).ToString())).ToArray());
+                var h = Enumerable.Range(0, k % 3).Select(i =>
+                {
+                    var r = Ses(f.Key, rnd.Next(400), limits[rnd.Next(4)], rnd.Next(101), rnd.Next(9000), rnd.Next(2) == 0 ? s?.Snapshot() : null, 1 + i);
+                    r.Game = g.Name;
+                    return r;
+                }).ToList();
+                var rig = new Rig(cards[rnd.Next(cards.Length)], rnd.Next(3) * 4096, "", rnd.Next(64), new[] { 0, 60, 144, 360 }[rnd.Next(4)], 1920, 1080);
+                string goal = GameAdvisor.Goals[rnd.Next(4)];
+                var r2 = GameAdvisor.For(f, s, rig, h, goal);
+                runs++;
+                if (r2.Verdict.Length == 0 || r2.Basis.Length == 0 || r2.Target <= 0)
+                    Is(false, "empty advice " + g.Name);
+                foreach (var i in r2.Items)
+                {
+                    if ((i.Dir == 0) != (i.Now == i.Want))
+                        Is(false, $"direction {g.Name} {i}");
+                    if (i.Dir != 0 && i.Why.Length == 0)
+                        Is(false, $"no reason {g.Name} {i}");
+                    if (i.Name.Length == 0 || i.Want.Length == 0 && i.Now.Length > 0)
+                        Is(false, "blank " + g.Name + i);
+                }
+
+                if (GameAdvisor.Text(r2).Length < 10)
+                    Is(false, "text");
+            }
+
+        Is(runs > 1000, "ran " + runs);
+        // ---- changes noted by themselves
+        var one = new Dictionary<string, string>
+        {
+            ["setting.shaderquality"] = "1",
+            ["setting.mat_vsync"] = "0"
+        };
+        var two = new Dictionary<string, string>(one)
+        {
+            ["setting.shaderquality"] = "0"
+        };
+        var found = Changes.FoundIn(new() { Ses("cs2", 100, "GPU", 97, set: one, day: 1), Ses("cs2", 100, "GPU", 97, set: one, day: 2), Ses("cs2", 140, "GPU", 97, set: two, day: 3), Ses("cs2", 140, "GPU", 97, day: 4) });
+        Is(found.Count == 1 && found[0].Text == "Shader detail High → Low" && found[0].Exe == "cs2" && found[0].Found && found[0].At.Day == 3, "settings change found: " + string.Join(";", found.Select(f => f.Text)));
+        Is(Changes.FoundIn(new() { Ses("zzz", 1, "GPU", 1, set: new() { ["q"] = "1" }, day: 1), Ses("zzz", 1, "GPU", 1, set: new() { ["q"] = "2" }, day: 2) }).Count == 0, "unknown keys are left out");
+        // ---- records and config, old and new
+        var back = JsonSerializer.Deserialize<SessionRecord>(JsonSerializer.Serialize(Ses("g", 1, "GPU", 1, set: one)))!;
+        Is(back.Settings!["setting.shaderquality"] == "1", "settings are kept");
+        Is(JsonSerializer.Deserialize<SessionRecord>("{\"Game\":\"x\"}")!.Settings == null && !JsonSerializer.Serialize(Ses("g", 1, "GPU", 1)).Contains("Settings"), "old records");
+        var c = JsonSerializer.Deserialize<Config>("{\"GameGoals\":null,\"CockpitTheme\":\"nope\",\"Goal\":\"x\",\"CockpitScreen\":null}")!;
+        c.Upgrade();
+        Is(c.GameGoals != null && c.CockpitTheme == "Ice" && c.Goal == "Automatic" && c.CockpitScreen == "", "config repaired");
+        c = JsonSerializer.Deserialize<Config>("{}")!;
+        c.Upgrade();
+        Is(!c.Cockpit && c.CockpitTheme == "", "off until asked for");
+        Is(Hotkeys.Commands.Select(h => h.Default).Distinct().Count() == Hotkeys.Commands.Length, "no shortcut twice");
+        // ---- the Cockpit in every theme and size
+        var sizes = new[]
+        {
+            new Size(2560, 1440),
+            new Size(1920, 1080),
+            new Size(1366, 768),
+            new Size(1280, 720),
+            new Size(3440, 1440),
+            new Size(1080, 1920),
+            new Size(1024, 600),
+            new Size(5120, 1440),
+            new Size(3840, 2160),
+            new Size(1024, 1280),
+            new Size(480, 1920)
+        };
+        string lng = string.Concat(Enumerable.Repeat("Wörter ohne Ende 漢字 ", 30));
+        var wild = CockpitPreview.Sample(true);
+        wild.Game = lng;
+        wild.Music = lng;
+        wild.CpuName = lng;
+        wild.GpuName = lng;
+        wild.Fps = 12345;
+        wild.Median = 0;
+        wild.Insights = Enumerable.Range(0, 30).Select(i => (lng, i % 3)).ToList();
+        wild.Events = Enumerable.Range(0, 400).Select(i => i % 2 == 0 ? lng : "").ToList();
+        wild.Programs = Enumerable.Range(0, 40).Select(i => new Busy(lng, 1e6f, 1e9f)).ToList();
+        wild.Parts = Enumerable.Range(0, 40).Select(i => (lng, lng, 2)).ToList();
+        wild.Threads = Enumerable.Repeat(200f, 256).ToArray();
+        wild.Advice!.Verdict = lng;
+        wild.Advice.Basis = lng;
+        wild.Alert = new Alert("x", lng, lng, Color.Red);
+        wild.Advice.Items = Enumerable.Range(0, 60).Select(i => new SettingAdvice(lng, lng, lng + "x", i % 4 - 1, lng)).ToList();
+        wild.Timeline = new()
+        {
+            float.NaN,
+            5,
+            float.PositiveInfinity
+        };
+        var nan = new CockpitData
+        {
+            Now = DateTime.Now,
+            InGame = true,
+            CpuLoads = Enumerable.Repeat(float.NaN, 50).ToList(),
+            Pings = new()
+            {
+                float.NaN,
+                float.NaN,
+                float.NaN
+            },
+            Timeline = new()
+            {
+                0,
+                0,
+                0
+            },
+            Frames = new float[5],
+            FrameCount = 5,
+            Threads = new[]
+            {
+                float.NaN
+            },
+            Advice = new GameAdvice()
+        };
+        var problems = new System.Collections.Concurrent.ConcurrentBag<string>();
+        int drawn = 0;
+        Parallel.ForEach(Theme.AccentNames, theme =>
+        {
+            foreach (var size in sizes)
+            {
+                using var view = new CockpitView();
+                foreach (var d in new[]
+                {
+                    CockpitPreview.Sample(true),
+                    CockpitPreview.Sample(false),
+                    new CockpitData(),
+                    nan,
+                    wild
+                }
+
+                )
+                {
+                    try
+                    {
+                        view.Setup(size, theme, d.InGame);
+                        using var bmp = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                        float t = view.T.Animated ? 3 : 0;
+                        view.Draw(bmp, d, true, true, t);
+                        var again = view.Draw(bmp, d, false, true, t);
+                        if (again.Count > 0)
+                            problems.Add($"{theme} {size}: draws again without a change");
+                        Interlocked.Increment(ref drawn);
+                        var boxes = view.Boxes();
+                        for (int i = 0; i < boxes.Count; i++)
+                        {
+                            if (boxes[i].r.X < 0 || boxes[i].r.Y < 0 || boxes[i].r.Right > size.Width + 1 || boxes[i].r.Bottom > size.Height + 1 || boxes[i].r.Width < 40 || boxes[i].r.Height < 30)
+                                problems.Add($"{theme} {size}: {boxes[i].id} {boxes[i].r}");
+                            for (int j = 0; j < i; j++)
+                            {
+                                var o = RectangleF.Intersect(boxes[i].r, boxes[j].r);
+                                if (o.Width > 1 && o.Height > 1)
+                                    problems.Add($"{theme} {size}: {boxes[i].id} over {boxes[j].id}");
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        problems.Add($"{theme} {size}: {ex.GetType().Name} {ex.Message} {ex.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("Cockpit"))?.Trim()}");
+                    }
+                }
+            }
+        });
+        foreach (var p in problems.Distinct().Take(12))
+            Console.WriteLine("  " + p);
+        Is(problems.IsEmpty, $"cockpit pictures: {problems.Count} problems in {drawn}");
+        Is(drawn == 21 * sizes.Length * 5, "all drawn " + drawn);
+        // only what changed is drawn again
+        using (var view = new CockpitView())
+        {
+            var d = CockpitPreview.Sample(true);
+            view.Setup(new Size(1920, 1080), "Mint", true);
+            using var bmp = new Bitmap(1920, 1080, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            view.Draw(bmp, d, true, true, 0);
+            d.Ping = 99;
+            Is(view.Draw(bmp, d, false, false, 0).Count == 0, "slow cards wait for the second");
+            Is(view.Draw(bmp, d, false, true, 0).Count == 1, "one value, one card");
+            d.Fps = 20;
+            Is(view.Draw(bmp, d, false, false, 0).Count == 1, "frame rate at once");
+            using var fresh = new Bitmap(1920, 1080, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using var v2 = new CockpitView();
+            v2.Setup(new Size(1920, 1080), "Mint", true);
+            v2.Draw(fresh, d, true, true, 0);
+            int diff = 0;
+            for (int y = 0; y < 1080; y += 3)
+                for (int xx = 0; xx < 1920; xx += 3)
+                    if (bmp.GetPixel(xx, y) != fresh.GetPixel(xx, y))
+                        diff++;
+            Is(diff == 0, "piece by piece looks the same as at once: " + diff);
+        }
+
+        // the window itself, far off the screen
+        {
+            string clicked = "";
+            IntPtr before = GetForegroundWindow();
+            using var f = new CockpitForm(Screen.PrimaryScreen!, s => clicked = s);
+            f.Bounds = new Rectangle(-9000, -9000, 1920, 1080);
+            f.Show();
+            f.Feed(CockpitPreview.Sample(true), "Cyberpunk", true, 20, true);
+            f.Feed(CockpitPreview.Sample(false), "Aurora", true, 20, true);
+            f.Feed(CockpitPreview.Sample(false), "Aurora", false, 20, false);
+            Application.DoEvents();
+            Is(GetForegroundWindow() != f.Handle, "does not take the focus");
+            Is(SendMessage(f.Handle, 0x21, IntPtr.Zero, IntPtr.Zero) == (IntPtr)3, "a click does not take it either");
+            int ex = GetWindowLong(f.Handle, -20);
+            Is((ex & 0x08000000) != 0 && (ex & 0x8) == 0, "never activates, not on top");
+            using var shot = new Bitmap(1920, 1080);
+            f.DrawToBitmap(shot, new Rectangle(0, 0, 1920, 1080));
+        }
+
+        // the games window
+        {
+            var cfg = new Config();
+            int told = 0;
+            using var f = new GamesForm(cfg, Pc, ("g", ""), () => told++, new() { (game, now), (new FoundGame { Name = "Unknown", Key = "u" }, null) }, new() { Ses("g", 60, "GPU", 97) });
+            f.StartPosition = FormStartPosition.Manual;
+            f.Location = new Point(-9000, -9000);
+            f.Show();
+            Application.DoEvents();
+            Is(f.Listed == 2, "games listed");
+            var box = All(f).OfType<ComboBox>().First();
+            box.SelectedIndex = 1;
+            Is(cfg.GameGoals["g"] == "Looks" && told == 1, "goal kept for the game");
+            box.SelectedIndex = 0;
+            Is(cfg.GameGoals.Count == 0, "back to the usual goal");
+            f.Size = new Size(900, 520);
+            Application.DoEvents();
+        }
+
+        {
+            using var f = new GamesForm(new Config(), Pc, ("", ""), () =>
+            {
+            }, new(), new());
+            f.StartPosition = FormStartPosition.Manual;
+            f.Location = new Point(-9000, -9000);
+            f.Show();
+            Is(f.Listed == 0, "no games at all");
+        }
+
+        Is(Guide.Find("own-cockpit") != null && Guide.Find("pre-settings") != null, "guide entries");
+        Console.WriteLine($"{ok} passed, {bad} failed");
+        return bad;
+    }
+
+    static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => All(x).Prepend(x));
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern int GetWindowLong(IntPtr h, int i);
+}

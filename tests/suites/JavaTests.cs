@@ -1,0 +1,181 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO.Compression;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace NotchHUD;
+/// Java pauses: against what Java itself logs, on every version given; old recordings; false alarms.
+static class JavaTestsMain
+{
+    static int ok, bad;
+    static void Is(bool c, string what)
+    {
+        if (c)
+            ok++;
+        else
+        {
+            bad++;
+            Console.WriteLine("FAILED " + what);
+        }
+    }
+
+    /// <summary>Java 8 has other switches for its log.</summary>
+    static bool Old(string java)
+    {
+        using var p = Process.Start(new ProcessStartInfo(java, "-version") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardError = true })!;
+        return p.StandardError.ReadToEnd().Contains("\"1.8");
+    }
+
+    [STAThread]
+    internal static int Main(string[] a)
+    {
+        Config.ReadOnly = true;
+        string classes = a[0], tape = a[1];
+        var javas = a[2..];
+        // units
+        Is(JavaPauses.PerSecond(8, 10_000_000, 50_000_000, 6) == 10_000_000, "Java 8 counts ticks");
+        Is(JavaPauses.PerSecond(17, 10_000_000, 1, 6) == 1_000_000_000 && JavaPauses.PerSecond(25, 10_000_000, 1, 0) == 1_000_000_000, "17 and 25 count nanoseconds");
+        Is(JavaPauses.PerSecond(0, 10_000_000, 6_000_000_000, 6) == 1_000_000_000, "unknown version, impossible as ticks");
+        Is(JavaPauses.PerSecond(0, 10_000_000, 60_000_000, 6) == 10_000_000, "unknown version, possible as ticks");
+        Is(JavaPauses.PerSecond(11, 10_000_000, 6_000_000_000, 0) == 10_000_000, "age unknown: no guess");
+        // against Java's own log
+        var runs = javas.SelectMany(j => new[] { "-XX:+UseG1GC", "-XX:+UseSerialGC", "-XX:+UseZGC" }.Select(gc => (j, gc))).Where(x => !(x.gc.Contains("ZGC") && Old(x.j))).ToList();
+        var gate = new object ();
+        Parallel.ForEach(runs, new ParallelOptions { MaxDegreeOfParallelism = 3 }, x =>
+        {
+            string log = Path.GetTempFileName();
+            bool old = Old(x.j);
+            var psi = new ProcessStartInfo(x.j)
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                WorkingDirectory = Path.GetTempPath()
+            };
+            foreach (string s in new[]
+            {
+                "-Xmx1500m",
+                x.gc
+            }.Concat(old ? new[] { "-XX:+PrintGCApplicationStoppedTime", "-Xloggc:" + log } : new[] { $"-Xlog:safepoint=info:file=\"{log}\"" }).Concat(new[] { "-cp", classes, "Alloc", "6" }))
+                psi.ArgumentList.Add(s);
+            using var p = Process.Start(psi)!;
+            Thread.Sleep(700);
+            using var j = new JavaPauses(p.Id);
+            int sum = 0, most = 0;
+            string text()
+            {
+                try
+                {
+                    using var f = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    return new StreamReader(f).ReadToEnd();
+                }
+                catch
+                {
+                    return "";
+                }
+            }
+
+            double Truth(string t) => old ? Regex.Matches(t, @"stopped: ([\d.,]+) seconds").Sum(m => double.Parse(m.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture)) * 1000 : Regex.Matches(t, @"Total: +(\d+) ns").Sum(m => double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)) / 1e6;
+            j.Take();
+            double from = Truth(text());
+            for (int i = 0; i < 9; i++)
+            {
+                Thread.Sleep(500);
+                int v = j.Take();
+                sum += v;
+                most = Math.Max(most, v);
+            }
+
+            double truth = Truth(text()) - from;
+            try
+            {
+                p.Kill();
+            }
+            catch
+            {
+            }
+
+            p.WaitForExit();
+            try
+            {
+                File.Delete(log);
+            }
+            catch
+            {
+            }
+
+            lock (gate)
+            {
+                string n = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(x.j)))!;
+                Console.WriteLine($"{n} {x.gc}: read {sum} ms, Java's log {truth:0} ms, most in half a second {most} ms");
+                Is(Math.Abs(sum - truth) <= Math.Max(60, truth * .15) && most <= 700, $"{n} {x.gc}");
+            }
+        });
+        if (!File.Exists(tape))
+        {
+            Console.WriteLine($"{ok} passed, {bad} failed");
+            return bad;
+        }
+
+        // an old recording
+        Recording Load()
+        {
+            using var z = new GZipStream(File.OpenRead(tape), CompressionMode.Decompress);
+            return JsonSerializer.Deserialize<Recording>(z)!;
+        }
+
+        var r = Load();
+        int before = r.Columns["pause"].Max();
+        r.Mend();
+        int after = r.Columns["pause"].Max();
+        Console.WriteLine($"old recording: longest {before} -> {after} ms");
+        Is(before == 10_000 && after == 100, "mended");
+        r.Mend();
+        Is(r.Columns["pause"].Max() == 100, "mended once only");
+        var n2 = Load();
+        n2.App = "3.1.1";
+        n2.Mend();
+        Is(n2.Columns["pause"].Max() == 10_000, "new recordings are left alone");
+        // the detective on it, and slid along itself: nothing may be found then
+        Clue Judge(Recording t, int slide)
+        {
+            var d = new Detective();
+            var m = new Sensors();
+            int n = t.Count;
+            for (int i = 0; i < n; i++)
+            {
+                if (t.Phases.ContainsKey(i))
+                    continue;
+                int k = (i + slide) % n;
+                m.VramUsedMB = t.Value("vram", k);
+                m.VramTotalMB = 100;
+                m.DiskReadMBs = t.Value("disk", k);
+                m.CpuMaxThread = t.Value("core", k);
+                m.RamUsedGB = t.Value("ram", k);
+                m.RamTotalGB = 100;
+                m.JavaPauseMs = t.Value("pause", k);
+                m.DriverPct = t.Value("driver", k);
+                d.Add(t.Value("stutters", i), false, m);
+            }
+
+            m.Dispose();
+            return d.Find(true);
+        }
+
+        Console.WriteLine("the session: " + Judge(r, 0));
+        int wrong = 0;
+        for (int k = 1; k <= 60; k++)
+            if (Judge(r, k * 250).Cause.Length > 0)
+                wrong++;
+        Console.WriteLine($"slid along: {wrong} of 60 blamed");
+        Is(wrong <= 1, "false alarms");
+        var sw = Stopwatch.StartNew();
+        var moments = Replay.Moments(r);
+        Console.WriteLine(Replay.Summary(r, moments) + $" ({sw.ElapsedMilliseconds} ms)");
+        foreach (var g in moments.GroupBy(m => m.Findings.Count > 0 ? m.Findings[0].Key : "-").OrderByDescending(g => g.Count()))
+            Console.WriteLine($"  {g.Key} {g.Count()}");
+        Console.WriteLine($"{ok} passed, {bad} failed");
+        return bad;
+    }
+}

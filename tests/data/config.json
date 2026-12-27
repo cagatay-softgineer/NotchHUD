@@ -1,0 +1,660 @@
+{
+ "Position": "Center",
+ "Scale": 1,
+ "Opacity": 70,
+ "Accent": "Cyberpunk",
+ "ShowGraph": true,
+ "Alerts": true,
+ "Intro": true,
+ "Summary": true,
+ "Optimizer": true,
+ "Animate": true,
+ "Motion": true,
+ "Voice": false,
+ "NowPlaying": true,
+ "HealthWatch": true,
+ "NetWatch": true,
+ "Wide": true,
+ "FullscreenFix": true,
+ "AlwaysOn": true,
+ "CheckUpdates": true,
+ "EventWatch": true,
+ "OffsetX": 0,
+ "Monitor": "",
+ "Layout": {
+  "Game": [
+   {
+    "Id": "icon",
+    "On": true
+   },
+   {
+    "Id": "graph",
+    "On": true
+   },
+   {
+    "Id": "fps",
+    "On": true
+   },
+   {
+    "Id": "avg",
+    "On": true
+   },
+   {
+    "Id": "low1",
+    "On": true
+   },
+   {
+    "Id": "low01",
+    "On": true
+   },
+   {
+    "Id": "frametime",
+    "On": true
+   },
+   {
+    "Id": "score",
+    "On": true
+   },
+   {
+    "Id": "stutter",
+    "On": true
+   },
+   {
+    "Id": "cputemp",
+    "On": true
+   },
+   {
+    "Id": "gputemp",
+    "On": true
+   },
+   {
+    "Id": "cpuload",
+    "On": true
+   },
+   {
+    "Id": "gpuload",
+    "On": true
+   },
+   {
+    "Id": "vram",
+    "On": true
+   },
+   {
+    "Id": "ram",
+    "On": true
+   },
+   {
+    "Id": "ping",
+    "On": true
+   },
+   {
+    "Id": "clock",
+    "On": true
+   },
+   {
+    "Id": "session",
+    "On": true
+   },
+   {
+    "Id": "status",
+    "On": true
+   }
+  ],
+  "Idle": [
+   {
+    "Id": "clock",
+    "On": true
+   },
+   {
+    "Id": "date",
+    "On": true
+   },
+   {
+    "Id": "cputemp",
+    "On": true
+   },
+   {
+    "Id": "gputemp",
+    "On": false
+   },
+   {
+    "Id": "cpuload",
+    "On": true
+   },
+   {
+    "Id": "gpuload",
+    "On": false
+   },
+   {
+    "Id": "ram",
+    "On": false
+   },
+   {
+    "Id": "ping",
+    "On": false
+   },
+   {
+    "Id": "throttle",
+    "On": true
+   },
+   {
+    "Id": "music",
+    "On": true
+   }
+  ],
+  "WideGame": [
+   {
+    "Id": "icon",
+    "On": true
+   },
+   {
+    "Id": "name",
+    "On": true
+   },
+   {
+    "Id": "fps",
+    "On": true
+   },
+   {
+    "Id": "avg",
+    "On": true
+   },
+   {
+    "Id": "low1",
+    "On": true
+   },
+   {
+    "Id": "low01",
+    "On": true
+   },
+   {
+    "Id": "frametime",
+    "On": true
+   },
+   {
+    "Id": "graph",
+    "On": true
+   },
+   {
+    "Id": "score",
+    "On": true
+   },
+   {
+    "Id": "stutter",
+    "On": true
+   },
+   {
+    "Id": "status",
+    "On": true
+   }
+  ],
+  "WideSystem": [
+   {
+    "Id": "throttle",
+    "On": true
+   },
+   {
+    "Id": "cpu",
+    "On": true
+   },
+   {
+    "Id": "cpudetail",
+    "On": true
+   },
+   {
+    "Id": "gpu",
+    "On": true
+   },
+   {
+    "Id": "gpudetail",
+    "On": true
+   },
+   {
+    "Id": "vram",
+    "On": true
+   },
+   {
+    "Id": "ram",
+    "On": true
+   },
+   {
+    "Id": "ping",
+    "On": true
+   }
+  ]
+ },
+ "Profiles": [
+  {
+   "Name": "Default",
+   "Accent": "Cyberpunk",
+   "Position": "Center",
+   "Scale": 1,
+   "Opacity": 70,
+   "OffsetX": 0,
+   "Wide": true,
+   "Layout": {
+    "Game": [
+     {
+      "Id": "icon",
+      "On": true
+     },
+     {
+      "Id": "graph",
+      "On": true
+     },
+     {
+      "Id": "fps",
+      "On": true
+     },
+     {
+      "Id": "avg",
+      "On": true
+     },
+     {
+      "Id": "low1",
+      "On": true
+     },
+     {
+      "Id": "low01",
+      "On": true
+     },
+     {
+      "Id": "frametime",
+      "On": true
+     },
+     {
+      "Id": "score",
+      "On": true
+     },
+     {
+      "Id": "stutter",
+      "On": true
+     },
+     {
+      "Id": "cputemp",
+      "On": true
+     },
+     {
+      "Id": "gputemp",
+      "On": true
+     },
+     {
+      "Id": "cpuload",
+      "On": true
+     },
+     {
+      "Id": "gpuload",
+      "On": true
+     },
+     {
+      "Id": "vram",
+      "On": true
+     },
+     {
+      "Id": "ram",
+      "On": true
+     },
+     {
+      "Id": "ping",
+      "On": true
+     },
+     {
+      "Id": "clock",
+      "On": true
+     },
+     {
+      "Id": "session",
+      "On": true
+     },
+     {
+      "Id": "status",
+      "On": true
+     }
+    ],
+    "Idle": [
+     {
+      "Id": "clock",
+      "On": true
+     },
+     {
+      "Id": "date",
+      "On": true
+     },
+     {
+      "Id": "cputemp",
+      "On": true
+     },
+     {
+      "Id": "gputemp",
+      "On": true
+     },
+     {
+      "Id": "cpuload",
+      "On": false
+     },
+     {
+      "Id": "gpuload",
+      "On": false
+     },
+     {
+      "Id": "ram",
+      "On": false
+     },
+     {
+      "Id": "ping",
+      "On": false
+     },
+     {
+      "Id": "throttle",
+      "On": true
+     },
+     {
+      "Id": "music",
+      "On": true
+     }
+    ],
+    "WideGame": [
+     {
+      "Id": "icon",
+      "On": true
+     },
+     {
+      "Id": "name",
+      "On": true
+     },
+     {
+      "Id": "fps",
+      "On": true
+     },
+     {
+      "Id": "avg",
+      "On": true
+     },
+     {
+      "Id": "low1",
+      "On": true
+     },
+     {
+      "Id": "low01",
+      "On": true
+     },
+     {
+      "Id": "frametime",
+      "On": true
+     },
+     {
+      "Id": "graph",
+      "On": true
+     },
+     {
+      "Id": "score",
+      "On": true
+     },
+     {
+      "Id": "stutter",
+      "On": true
+     },
+     {
+      "Id": "status",
+      "On": true
+     }
+    ],
+    "WideSystem": [
+     {
+      "Id": "throttle",
+      "On": true
+     },
+     {
+      "Id": "cpu",
+      "On": true
+     },
+     {
+      "Id": "cpudetail",
+      "On": true
+     },
+     {
+      "Id": "gpu",
+      "On": true
+     },
+     {
+      "Id": "gpudetail",
+      "On": true
+     },
+     {
+      "Id": "vram",
+      "On": true
+     },
+     {
+      "Id": "ram",
+      "On": true
+     },
+     {
+      "Id": "ping",
+      "On": true
+     }
+    ]
+   }
+  },
+  {
+   "Name": "P1",
+   "Accent": "Cyberpunk",
+   "Position": "Center",
+   "Scale": 1,
+   "Opacity": 70,
+   "OffsetX": 0,
+   "Wide": true,
+   "Layout": {
+    "Game": [
+     {
+      "Id": "icon",
+      "On": true
+     },
+     {
+      "Id": "graph",
+      "On": true
+     },
+     {
+      "Id": "fps",
+      "On": true
+     },
+     {
+      "Id": "avg",
+      "On": true
+     },
+     {
+      "Id": "low1",
+      "On": true
+     },
+     {
+      "Id": "low01",
+      "On": true
+     },
+     {
+      "Id": "frametime",
+      "On": true
+     },
+     {
+      "Id": "score",
+      "On": true
+     },
+     {
+      "Id": "stutter",
+      "On": true
+     },
+     {
+      "Id": "cputemp",
+      "On": true
+     },
+     {
+      "Id": "gputemp",
+      "On": true
+     },
+     {
+      "Id": "cpuload",
+      "On": true
+     },
+     {
+      "Id": "gpuload",
+      "On": true
+     },
+     {
+      "Id": "vram",
+      "On": true
+     },
+     {
+      "Id": "ram",
+      "On": true
+     },
+     {
+      "Id": "ping",
+      "On": true
+     },
+     {
+      "Id": "clock",
+      "On": true
+     },
+     {
+      "Id": "session",
+      "On": true
+     },
+     {
+      "Id": "status",
+      "On": true
+     }
+    ],
+    "Idle": [
+     {
+      "Id": "clock",
+      "On": true
+     },
+     {
+      "Id": "date",
+      "On": true
+     },
+     {
+      "Id": "cputemp",
+      "On": true
+     },
+     {
+      "Id": "gputemp",
+      "On": false
+     },
+     {
+      "Id": "cpuload",
+      "On": true
+     },
+     {
+      "Id": "gpuload",
+      "On": false
+     },
+     {
+      "Id": "ram",
+      "On": false
+     },
+     {
+      "Id": "ping",
+      "On": false
+     },
+     {
+      "Id": "throttle",
+      "On": true
+     },
+     {
+      "Id": "music",
+      "On": true
+     }
+    ],
+    "WideGame": [
+     {
+      "Id": "icon",
+      "On": true
+     },
+     {
+      "Id": "name",
+      "On": true
+     },
+     {
+      "Id": "fps",
+      "On": true
+     },
+     {
+      "Id": "avg",
+      "On": true
+     },
+     {
+      "Id": "low1",
+      "On": true
+     },
+     {
+      "Id": "low01",
+      "On": true
+     },
+     {
+      "Id": "frametime",
+      "On": true
+     },
+     {
+      "Id": "graph",
+      "On": true
+     },
+     {
+      "Id": "score",
+      "On": true
+     },
+     {
+      "Id": "stutter",
+      "On": true
+     },
+     {
+      "Id": "status",
+      "On": true
+     }
+    ],
+    "WideSystem": [
+     {
+      "Id": "throttle",
+      "On": true
+     },
+     {
+      "Id": "cpu",
+      "On": true
+     },
+     {
+      "Id": "cpudetail",
+      "On": true
+     },
+     {
+      "Id": "gpu",
+      "On": true
+     },
+     {
+      "Id": "gpudetail",
+      "On": true
+     },
+     {
+      "Id": "vram",
+      "On": true
+     },
+     {
+      "Id": "ram",
+      "On": true
+     },
+     {
+      "Id": "ping",
+      "On": true
+     }
+    ]
+   }
+  }
+ ],
+ "ActiveProfile": "P1",
+ "GameProfiles": [],
+ "CpuWarn": 75,
+ "CpuHot": 88,
+ "GpuWarn": 75,
+ "GpuHot": 85,
+ "PingWarn": 60,
+ "PingHot": 120,
+ "AlertTime": 100,
+ "MotionFps": 60
+}

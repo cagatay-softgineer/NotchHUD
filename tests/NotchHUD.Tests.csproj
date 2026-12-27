@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The whole app with TESTS defined, plus the suites, as one console program. It needs no administrator rights. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>NotchHUD</AssemblyName>
+    <RootNamespace>NotchHUD</RootNamespace>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DefineConstants>$(DefineConstants);TESTS</DefineConstants>
+    <StartupObject>NotchHUD.TestRunner</StartupObject>
+    <NoWarn>$(NoWarn);CS7022</NoWarn>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- The version and the pinned packages come from the app, so that they cannot drift apart. -->
+    <App>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\NotchHUD.csproj'))</App>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($(App), '&lt;Version&gt;(.*?)&lt;').Groups[1].Value)</Version>
+    <SensorLib>$([System.Text.RegularExpressions.Regex]::Match($(App), "&lt;SensorLib[^&gt;]*&gt;(.*?)&lt;").Groups[1].Value)</SensorLib>
+    <TraceLib>$([System.Text.RegularExpressions.Regex]::Match($(App), 'TraceEvent" Version="(.*?)"').Groups[1].Value)</TraceLib>
+    <QrLib>$([System.Text.RegularExpressions.Regex]::Match($(App), 'QRCoder" Version="(.*?)"').Groups[1].Value)</QrLib>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\*.cs;*.cs;suites\*.cs" />
+    <EmbeddedResource Include="..\hardware.json" LogicalName="hardware.json" />
+    <EmbeddedResource Include="..\games.json" LogicalName="games.json" />
+    <EmbeddedResource Include="..\lang\*.json" LogicalName="lang.%(Filename).json" />
+    <EmbeddedResource Include="..\phone.html" LogicalName="phone.html" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="LibreHardwareMonitorLib" Version="$(SensorLib)" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="$(TraceLib)" />
+    <PackageReference Include="QRCoder" Version="$(QrLib)" />
+  </ItemGroup>
+
+</Project>
