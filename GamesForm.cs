@@ -216,6 +216,7 @@ sealed class GamesForm : Form
         int a = w * 24 / 100, b = w * 16 / 100, c = w * 17 / 100;
         void Set(int i, int width) { if (_list.Columns[i].Width != width) _list.Columns[i].Width = width; }
         Set(0, a); Set(1, b); Set(2, c); Set(3, w - a - b - c);
+        _games.Columns[1].Width = LogicalToDeviceUnits(110);
         _games.Columns[0].Width = _games.ClientSize.Width - _games.Columns[1].Width;
     }
 

@@ -57,6 +57,7 @@ sealed class LearnedForm : Form
 
     void Fit()
     {
+        _list.Columns[0].Width = LogicalToDeviceUnits(230);
         int rest = _list.ClientSize.Width - _list.Columns[0].Width;
         _list.Columns[1].Width = rest * 57 / 100;
         _list.Columns[2].Width = rest - _list.Columns[1].Width;

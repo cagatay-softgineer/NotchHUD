@@ -25,10 +25,40 @@ static class Dark
         f.Font = new Font("Segoe UI", 9.5f);
         f.StartPosition = FormStartPosition.CenterScreen;
         f.ShowIcon = false;
-        f.AutoScaleMode = AutoScaleMode.Dpi;
+        f.AutoScaleMode = AutoScaleMode.None;
+        f.Load += (_, _) => Fit(f);
         f.TopMost = true; // stays visible over a borderless game while you adjust things
         Dress.Watch(f);
     }
+
+    /// <summary>
+    /// Every number in these windows is meant for a screen without scaling; here the finished window grows to what the screen
+    /// has. Windows Forms would do that as soon as the first control is added, and leave out all that come later: only the
+    /// letters grew and no longer fitted their places.
+    /// </summary>
+    static void Fit(Form f)
+    {
+        var before = f.Size;
+        f.AutoScaleMode = AutoScaleMode.Dpi;
+        f.AutoScaleDimensions = new SizeF(Base, Base);
+        f.PerformAutoScale();
+        // It can become larger than the screen: then it takes what there is.
+        var room = Screen.FromControl(f).WorkingArea;
+        if (f.Width > room.Width || f.Height > room.Height)
+        {
+            f.MinimumSize = new Size(Math.Min(f.MinimumSize.Width, room.Width), Math.Min(f.MinimumSize.Height, room.Height));
+            f.Size = new Size(Math.Min(f.Width, room.Width), Math.Min(f.Height, room.Height));
+        }
+        if (f.Size == before || f.StartPosition is not (FormStartPosition.CenterScreen or FormStartPosition.CenterParent)) return;
+        // It grew to the right and down; back to the middle of where it was, and not over the edge.
+        f.Location = new Point(Math.Clamp(f.Left - (f.Width - before.Width) / 2, room.Left, Math.Max(room.Left, room.Right - f.Width)), Math.Clamp(f.Top - (f.Height - before.Height) / 2, room.Top, Math.Max(room.Top, room.Bottom - f.Height)));
+    }
+
+    /// <summary>Dots per inch the numbers are meant for. A test sets it lower to see windows grow on any screen.</summary>
+    internal static float Base = 96;
+
+    /// <summary>How many times as large as in its numbers the window is by now: 1 until it has been scaled.</summary>
+    internal static float Grown(Control c) => c.FindForm() is { AutoScaleMode: AutoScaleMode.Dpi } f ? f.AutoScaleDimensions.Width / Base : 1;
 }
 
 /// <summary>Live hardware health: temperatures, clocks, throttling, drives, fans and battery.</summary>

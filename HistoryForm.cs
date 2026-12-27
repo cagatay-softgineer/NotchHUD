@@ -201,7 +201,7 @@ sealed class HistoryForm : Form
     {
         var b = new Button { Text = text, Width = width, Height = 30, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text, Margin = new Padding(6, 2, 0, 0) };
         b.FlatAppearance.BorderColor = Color.FromArgb(70, 70, 78);
-        b.Width = Math.Max(width, TextRenderer.MeasureText(b.Text, b.Font).Width + 22); // other languages need more room
+        b.Width = Math.Max(width, (int)(TextRenderer.MeasureText(b.Text, b.Font).Width * 96f / b.DeviceDpi) + 22); // other languages need more room
         b.Click += (_, _) => click();
         return b;
     }

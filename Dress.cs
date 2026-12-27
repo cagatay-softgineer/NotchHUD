@@ -93,7 +93,7 @@ static class Dress
         l.DrawItem += (_, e) => e.DrawDefault = l.View != View.Details;
         l.DrawSubItem += (_, e) => Cell(l, e);
         string theme = "";
-        bool busy = false;
+        bool busy = false, grown = false;
         void Fit()
         {
             // Every change of a width or of the theme can bring or take a scroll bar, which calls this again.
@@ -116,7 +116,20 @@ static class Dress
             finally { busy = false; }
         }
         // Twice, for .NET sets its own theme the same way. The window of a list added to an open one is there already.
-        void Later() => l.BeginInvoke(() => l.BeginInvoke(() => { theme = ""; Fit(); }));
+        void Later() => l.BeginInvoke(() => l.BeginInvoke(() => { theme = ""; Grow(); Fit(); }));
+        // Windows Forms makes a list larger on a scaled screen, but not its columns.
+        void Grow()
+        {
+            float k = Dark.Grown(l);
+            if (grown || l.OwnWidths || k == 1) return;
+            grown = true;
+            foreach (ColumnHeader c in l.Columns)
+            {
+                int meant = c.Tag is int own ? own : c.Width; // the last one may have been stretched by now
+                c.Tag = null;
+                c.Width = (int)(meant * k);
+            }
+        }
         l.HandleCreated += (_, _) => Later();
         if (l.IsHandleCreated) Later();
         l.ClientSizeChanged += (_, _) => Fit(); // a scroll bar that comes or goes changes it too
@@ -134,8 +147,8 @@ static class Dress
         last.Tag ??= last.Width; // no narrower than it was meant to be
         int left = l.ClientSize.Width - l.Columns.Cast<ColumnHeader>().Take(l.Columns.Count - 1).Sum(c => c.Width);
         int least = last.Tag is int meant ? meant : 0;
-        // A little narrower is better than a second scroll bar.
-        int want = left >= least - 48 ? left : least;
+        // Somewhat narrower is better than a second scroll bar.
+        int want = left >= least * 6 / 10 ? left : least;
         if (last.Width != want) last.Width = want;
     }
 

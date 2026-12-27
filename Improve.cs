@@ -207,7 +207,8 @@ sealed class ImproveForm : Form
         void Text(string text, bool head = false, bool dim = false)
         {
             var l = new Label { Text = text, Left = 22, Top = y, Width = 516, ForeColor = dim ? Dark.Dim : Dark.Text, Font = head ? new Font("Segoe UI Semibold", 11.5f) : new Font("Segoe UI", 9.5f) };
-            l.Height = TextRenderer.MeasureText(L.T(text), l.Font, new Size(l.Width, 9999), TextFormatFlags.WordBreak).Height + 2;
+            float k = DeviceDpi / 96f; // measured on this screen, noted down as if it had no scaling
+            l.Height = (int)Math.Ceiling(TextRenderer.MeasureText(L.T(text), l.Font, new Size((int)(l.Width * k), 9999), TextFormatFlags.WordBreak).Height / k) + 2;
             Controls.Add(l);
             y += l.Height + 12;
         }
