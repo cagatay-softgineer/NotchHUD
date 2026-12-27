@@ -120,9 +120,10 @@ static class Dress
         // Windows Forms makes a list larger on a scaled screen, but not its columns.
         void Grow()
         {
-            if (grown || l.OwnWidths || l.DeviceDpi == 96) return;
+            float k = Dark.Grown(l);
+            if (grown || l.OwnWidths || k == 1) return;
             grown = true;
-            foreach (ColumnHeader c in l.Columns) { c.Tag = null; c.Width = l.LogicalToDeviceUnits(c.Width); }
+            foreach (ColumnHeader c in l.Columns) { c.Tag = null; c.Width = (int)(c.Width * k); }
         }
         l.HandleCreated += (_, _) => Later();
         if (l.IsHandleCreated) Later();

@@ -123,7 +123,7 @@ sealed class SettingsForm : Form
     /// <summary>What is put together while the window is open comes after it was scaled, and has to catch up.</summary>
     void Grow(Control parent)
     {
-        float k = AutoScaleDimensions.Width / 96f; // 96 until the window has been scaled
+        float k = Dark.Grown(this);
         if (k == 1) return;
         foreach (Control c in parent.Controls) c.Scale(new SizeF(k, k));
     }
