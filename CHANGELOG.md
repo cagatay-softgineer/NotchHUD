@@ -2,6 +2,17 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.4.9 (2026-12-27)
+
+### Improved
+- On its very first start NotchHUD says once which keys show the details, and that everything else is behind the icon next to the clock. Whoever has used it before does not see this.
+
+### Fixed
+- An empty history was crossed by vertical lines and had a scroll bar.
+
+### Development
+- Every push takes pictures of the first minute on a clean machine.
+
 ## 3.4.8 (2026-12-27)
 
 ### Fixed

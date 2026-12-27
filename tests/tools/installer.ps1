@@ -26,7 +26,7 @@ function Picture([string]$name) { # what somebody new gets to see
 }
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 $p = Start-Process "$app\NotchHUD.exe" -PassThru
-Start-Sleep 2; Picture 'first-02s'; Start-Sleep 3; Picture 'first-05s'; Start-Sleep 5; Picture 'first-10s'; Start-Sleep 8; Picture 'first-18s'; Start-Sleep 12; Picture 'first-30s'; Start-Sleep 15; Picture 'first-45s'
+Start-Sleep 2; Picture 'first-02s'; Start-Sleep 3; Picture 'first-05s'; Start-Sleep 9; Picture 'first-14s'; Start-Sleep 4; Picture 'first-18s'; Start-Sleep 12; Picture 'first-30s'; Start-Sleep 15; Picture 'first-45s'
 foreach ($w in 'panel', 'settings', 'history', 'problems', 'cockpit') { Set-Content "$data\command.txt" $w -NoNewline; Start-Sleep 5; Picture "new-$w"; Set-Content "$data\command.txt" $w -NoNewline; Start-Sleep 3 }
 Check (-not $p.HasExited) 'it runs'
 $log = Log
@@ -38,6 +38,7 @@ $frames = [regex]::Matches($log, 'events=(\d+)') | ForEach-Object { [int]$_.Grou
 "      frames seen from all programs: $($frames.Maximum)"
 $p.Refresh(); "      memory $([math]::Round($p.PrivateMemorySize64 / 1MB)) MB, processor $([math]::Round($p.TotalProcessorTime.TotalSeconds, 1)) s in 45 s"
 Check (Test-Path "$data\config.json") 'it saves its settings'
+Check ((Get-Content "$data\config.json" -Raw | ConvertFrom-Json).Welcomed) 'it has greeted, and knows it'
 
 # An update: the setup asks the running one to quit, replaces it, and the script starts it again.
 Install

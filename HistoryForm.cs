@@ -120,6 +120,7 @@ sealed class HistoryForm : Form
                 r.Limit, r.Smoothness.ToString(), r.ThrottleSeconds >= 10 ? $"{r.ThrottleSeconds}s {r.ThrottleWhat}" : "–", r.Note,
             }) { Tag = r });
         _list.EndUpdate();
+        Dress.Refit(_list);
 
         bool all = _games.SelectedIndex <= 0;
         long sec = shown.Sum(r => (long)r.Seconds);

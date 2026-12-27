@@ -88,6 +88,11 @@ static class Dress
     /// <summary>What a column needs to show its head.</summary>
     internal static int HeadWidth(ListView l, ColumnHeader c) => c.Text.Length == 0 ? 0 : TextRenderer.MeasureText(L.T(c.Text), l.Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 14;
 
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ListView, Action> Fits = new();
+
+    /// <summary>After a list was filled or emptied: it may need a scroll bar now, or none any more.</summary>
+    public static void Refit(ListView l) { if (Fits.TryGetValue(l, out var fit)) fit(); }
+
     static void List(ListView l)
     {
         typeof(Control).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(l, true);
@@ -118,6 +123,7 @@ static class Dress
             }
             finally { busy = false; }
         }
+        Fits.AddOrUpdate(l, Fit);
         // Twice, for .NET sets its own theme the same way. The window of a list added to an open one is there already.
         void Later() => l.BeginInvoke(() => l.BeginInvoke(() => { theme = ""; Grow(); Heads(); Fit(); }));
         // Windows Forms makes a list larger on a scaled screen, but not its columns.
@@ -181,7 +187,7 @@ static class Dress
         int left = l.ClientSize.Width - l.Columns.Cast<ColumnHeader>().Take(l.Columns.Count - 1).Sum(c => c.Width);
         int least = last.Tag is int meant ? meant : 0;
         // Somewhat narrower is better than a second scroll bar.
-        int want = left >= least * 6 / 10 ? left : least;
+        int want = left >= least * 6 / 10 || l.Items.Count == 0 && left > 40 ? left : least; // an empty list needs no scroll bar
         if (last.Width != want) last.Width = want;
     }
 

@@ -79,6 +79,21 @@ static class DressTestsMain
     }
 
     /// <summary>The replay's bar of reasons: right numbers, and a click that filters the list and nothing else.</summary>
+    /// <summary>An empty history has no scroll bar, which would draw lines down to its end. With sessions the columns are as wide as they were meant.</summary>
+    static void Empty()
+    {
+        History.Remove(History.All().ToList());
+        using var f = new HistoryForm { StartPosition = FormStartPosition.Manual, Location = new Point(-14000, -9000), ShowInTaskbar = false };
+        f.Show();
+        var l = f.Controls.OfType<ListView>().Concat(f.Controls.Cast<Control>().SelectMany(c => c.Controls.OfType<ListView>())).First();
+        for (int i = 0; i < 6; i++) { Application.DoEvents(); Thread.Sleep(20); }
+        int Sum() => l.Columns.Cast<ColumnHeader>().Sum(c => c.Width);
+        Is(l.Items.Count == 0 && Sum() <= l.ClientSize.Width, $"empty: the columns take {Sum()} of {l.ClientSize.Width}");
+        for (int i = 0; i < 40; i++) l.Items.Add(new ListViewItem(Enumerable.Repeat("x", l.Columns.Count).ToArray()));
+        Dress.Refit(l);
+        Is(l.Columns[^1].Width >= 300, "with sessions the summary has room again: " + l.Columns[^1].Width);
+    }
+
     static void Breakdown()
     {
         var t = new Recording { Game = "G", Start = DateTime.Now, App = "9" };
@@ -194,6 +209,7 @@ static class DressTestsMain
         Is(plain.SelectedIndex == 1, "plain list: " + plain.SelectedIndex);
 
         Breakdown();
+        Empty();
         Reports();
         Is(Sensors.FanName("Fan #1", "IT8", new[] { "Fan #1", "Fan #2" }) == "Fan #1" && Sensors.FanName("Fan #2", "IT8", new[] { "Fan #2", "Fan #2" }) == "Fan #2 (IT8)", "two fans of one name");
 
