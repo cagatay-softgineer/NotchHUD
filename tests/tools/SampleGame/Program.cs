@@ -39,8 +39,8 @@ static unsafe class Program
         // a picture to show, on the graphics card or, where there is none, by the processor
         byte* d = stackalloc byte[72];
         new Span<byte>(d, 72).Clear();
-        (*(int*)d, *(int*)(d + 4), *(int*)(d + 16)) = (area.Width, area.Height, 87); // size, colours
-        (*(int*)(d + 28), *(int*)(d + 36), *(int*)(d + 40)) = (1, 0x20, 2);          // no smoothing, to draw on, two pictures
+        (*(int*)d, *(int*)(d + 4), *(int*)(d + 16)) = (480, 270, 87); // size, colours. Windows stretches it: small, because a processor may have to paint it
+        (*(int*)(d + 28), *(int*)(d + 36), *(int*)(d + 40)) = (1, 0x20, 3);          // no smoothing, to draw on, three pictures
         (*(nint*)(d + 48), *(int*)(d + 56), *(int*)(d + 60)) = (window.Handle, 1, 4); // in the window, handed over as it is
         nint chain = 0, device = 0, context = 0;
         int made = -1;
@@ -112,8 +112,21 @@ static unsafe class Program
         var worst = times.OrderDescending().ToList();
         double Low(double share) { int n = Math.Max(1, (int)Math.Ceiling(times.Count * share)); return 1000 / worst.Take(n).Average(); }
         double Lasted(string kind) => scenes.Where(s => s.Kind == kind).Sum(s => s.To - s.From);
-        File.WriteAllText(a[2], string.Create(CultureInfo.InvariantCulture, $$"""{ "seconds": {{frames[^1] / 1000:0.0}}, "frames": {{frames.Count}}, "avg": {{1000 / times.Average():0.00}}, "low1": {{Low(.01):0.00}}, "low01": {{Low(.001):0.00}}, "stops": {{stutters.Count}}, "stutters": {{times.Count(t => t > step * 2.5 && t > step + 12)}}, "longest": {{worst[0]:0.0}}, "cause": "{{(story ? "" : disk ? "reading from the disk" : twelve ? "compiling shaders" : "?")}}", "loads": {{scenes.Count(s => s.Kind == "loading")}}, "loading": {{Lasted("loading")}}, "cutscenes": {{scenes.Count(s => s.Kind == "cutscene")}}, "cutscene": {{Lasted("cutscene")}}, "freezes": {{scenes.Count(s => s.Kind == "freeze")}} }"""));
+        File.WriteAllText(a[2], string.Create(CultureInfo.InvariantCulture, $$"""{ "seconds": {{frames[^1] / 1000:0.0}}, "frames": {{frames.Count}}, "avg": {{1000 / times.Average():0.00}}, "low1": {{Low(.01):0.00}}, "low01": {{Low(.001):0.00}}, "stops": {{stutters.Count}}, "stutters": {{Stutters(times)}}, "longest": {{worst[0]:0.0}}, "cause": "{{(story ? "" : disk ? "reading from the disk" : twelve ? "compiling shaders" : "?")}}", "loads": {{scenes.Count(s => s.Kind == "loading")}}, "loading": {{Lasted("loading")}}, "cutscenes": {{scenes.Count(s => s.Kind == "cutscene")}}, "cutscene": {{Lasted("cutscene")}}, "freezes": {{scenes.Count(s => s.Kind == "freeze")}} }"""));
         return 0;
+    }
+
+    /// <summary>Pictures that took far longer than usual, the usual being the middle of the hundred around them.</summary>
+    static int Stutters(List<double> times)
+    {
+        int found = 0;
+        for (int i = 0; i < times.Count; i++)
+        {
+            if (times[i] < 12) continue;
+            double usual = times.Skip(Math.Max(0, i - 50)).Take(100).Order().ElementAt(Math.Min(50, times.Count / 2));
+            if (times[i] > usual * 2.5 && times[i] > usual + 12) found++;
+        }
+        return found;
     }
 
     /// <summary>One pipeline that nobody has made before, so that no store of finished ones can answer.</summary>

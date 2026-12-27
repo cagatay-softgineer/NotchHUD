@@ -47,6 +47,7 @@ Check ($s.Count -eq 1) "one session in the history, called '$($s[0].Game)'"
 $s = $s[0]
 "      the game knows:  $($truth.avg) FPS, 1% low $($truth.low1), 0.1% low $($truth.low01), $($truth.stutters) stutters in $($truth.seconds) s, longest $($truth.longest) ms"
 "      NotchHUD found:  $([math]::Round($s.Avg, 2)) FPS, 1% low $([math]::Round($s.Low1, 2)), 0.1% low $([math]::Round($s.Low01, 2)), $($s.Stutters) stutters in $($s.Seconds) s"
+Check ($truth.avg -ge $Fps * 0.75) "the game reaches its $Fps FPS"
 "      why: $($s.StutterCause) ($([math]::Round($s.StutterLift, 1)) times as often, $($s.StutterShare) %), then $($s.StutterAlso)"
 "      $($s.Note)"
 Check (Near $s.Avg $truth.avg 2) 'average FPS within 2 %'
@@ -59,6 +60,7 @@ Check ($s.Loads -eq $truth.loads -and $s.Cutscenes -eq $truth.cutscenes -and $s.
 Check ([math]::Abs($s.LoadingSeconds - $truth.loading) -le 3 -and [math]::Abs($s.CutsceneSeconds - $truth.cutscene) -le 3 -and $s.MenuSeconds -eq 0) "and how long: $($truth.loading) and $($truth.cutscene) s"
 Check ($s.Note -notmatch 'laggy') 'blocked pings are no bad connection'
 Check ((Get-Content "$results\log.txt" -Raw) -notmatch 'like clockwork') 'irregular stutters are not taken for a timer'
+if ($truth.cutscene) { $line = @($s.Events | Where-Object { $_ -match 'Cutscene ended' })[0]; Check ($line -match 'at (29|30|31) FPS') "the cutscene ran at 30 FPS: $line" }
 Check (@(Get-ChildItem "$data\replays" -Filter *.json.gz -ErrorAction SilentlyContinue).Count -eq 1) 'a recording for stutter replay'
 Check ((Get-Content "$results\log.txt" -Raw) -notmatch 'Exception|Unhandled') 'no error in the log'
 if ($bad) { throw "$bad checks failed" }
