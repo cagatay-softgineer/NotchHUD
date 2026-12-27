@@ -25,7 +25,7 @@ sealed class ChangesForm : Form
     public ChangesForm(string key, string game, List<SessionRecord>? sample = null, List<Change>? changes = null)
     {
         Dark.Apply(this, "Did it help?", new Size(1240, 520));
-        MinimumSize = new Size(900, 360);
+        MinimumSize = new Size(1000, 360);
         _all = sample ?? History.Snapshot();
         _sample = changes;
 
@@ -36,9 +36,8 @@ sealed class ChangesForm : Form
             Text = "Changed something? Note it, play on, and see whether it really made a difference.",
         });
         Label Head(string text, int left) => new() { Text = text, Left = left, Top = 46, Width = 220, Height = 20, ForeColor = Dark.Dim };
-        top.Controls.Add(Head("What you changed", 14));
-        top.Controls.Add(Head("Where", 370));
-        top.Controls.Add(Head("Since", 680));
+        Label[] heads = { Head("What you changed", 14), Head("Where", 370), Head("Since", 680), Head("Show", 1078) };
+        top.Controls.AddRange(heads);
         _what = new TextBox
         {
             Left = 14, Top = 68, Width = 340, BackColor = Dark.Field, ForeColor = Dark.Text, BorderStyle = BorderStyle.FixedSingle, MaxLength = 80,
@@ -65,9 +64,20 @@ sealed class ChangesForm : Form
         SettingsForm.DarkCombo(_show);
         _show.Items.AddRange(Kinds.Select(k => (object)k.name).ToArray());
         _show.SelectedIndex = 0;
-        top.Controls.Add(Head("Show", 1078));
         _show.SelectedIndexChanged += (_, _) => Fill();
         top.Controls.AddRange(new Control[] { _what, _games, _since, add, _remove, _show });
+        // The two long fields share what the others leave.
+        void Row()
+        {
+            int gap = LogicalToDeviceUnits(14), room = top.ClientSize.Width - 7 * gap - _since.Width - add.Width - _remove.Width - _show.Width, x = gap;
+            if (room < 100) return;
+            (_what.Width, _games.Width) = (room * 54 / 100, room - room * 54 / 100);
+            foreach (var c in new Control[] { _what, _games, _since, add, _remove, _show }) { c.Left = x; x += c.Width + gap; }
+            (heads[0].Left, heads[1].Left, heads[2].Left, heads[3].Left) = (_what.Left, _games.Left, _since.Left, _show.Left);
+            (heads[0].Width, heads[1].Width) = (_what.Width, _games.Width);
+        }
+        top.ClientSizeChanged += (_, _) => Row();
+        Load += (_, _) => Row();
 
         var foot = new Label
         {
@@ -76,6 +86,7 @@ sealed class ChangesForm : Form
         };
         _list = new ListView
         {
+            OwnWidths = true,
             Dock = DockStyle.Fill, View = System.Windows.Forms.View.Details, FullRowSelect = true, ShowItemToolTips = true, MultiSelect = false,
             BackColor = Dark.Back, ForeColor = Dark.Text, BorderStyle = BorderStyle.None, HeaderStyle = ColumnHeaderStyle.Nonclickable,
         };

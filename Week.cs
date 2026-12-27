@@ -222,7 +222,7 @@ sealed class WeekForm : Form
         _all = all;
         _day = Week.MondayOf(day);
         Dark.Apply(this, "Weekly report", new Size(720, 960));
-        MinimumSize = new Size(560, 640);
+        MinimumSize = new Size(720, 640);
         var bar = new Panel { Dock = DockStyle.Top, Height = 50 };
         Button Push(string text, int x, int w, Action click)
         {

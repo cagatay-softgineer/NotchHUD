@@ -45,20 +45,21 @@ sealed class GamesForm : Form
         _title = new Label { Dock = DockStyle.Top, Height = 36, Font = new Font("Segoe UI Semibold", 15f), AutoEllipsis = true, Text = "Looking for your games…" };
         _verdict = new Label { Dock = DockStyle.Top, Height = 30, Font = new Font("Segoe UI Semibold", 11f), AutoEllipsis = true };
         _basis = new Label { Dock = DockStyle.Top, Height = 26, ForeColor = Dark.Dim, AutoEllipsis = true };
-        var bar = new Panel { Dock = DockStyle.Top, Height = 46 };
-        bar.Controls.Add(new Label { Text = "Goal for this game", Left = 0, Top = 13, Width = 130, ForeColor = Dark.Dim });
-        _goal = new ComboBox { Left = 136, Top = 9, Width = 220, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text };
+        // In a narrow window the buttons go on in a second row.
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(0, 4, 0, 6) };
+        bar.Controls.Add(new Label { Text = "Goal for this game", Margin = new Padding(0, 9, 0, 0), Width = 130, ForeColor = Dark.Dim });
+        _goal = new ComboBox { Margin = new Padding(6, 5, 6, 0), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text };
         SettingsForm.DarkCombo(_goal);
         _goal.Items.AddRange(new object[] { "Automatic", "Looks (60 FPS)", "Balanced (90 FPS)", $"FPS ({GameAdvisor.TargetFor("FPS", rig.Hz)}, your screen)" });
         _goal.SelectedIndexChanged += (_, _) => SetGoal();
         bar.Controls.Add(_goal);
-        _copy = Button("Copy the list", 368, 112);
+        _copy = Button("Copy the list", 112);
         _copy.Click += (_, _) => { if (Selected is { } r) try { Clipboard.SetText(GameAdvisor.Text(r.Advice)); _copy.Text = "Copied"; } catch { _copy.Text = "Clipboard is busy"; } };
-        _open = Button("Show the file", 486, 124);
+        _open = Button("Show the file", 124);
         _open.Click += (_, _) => { if (Selected?.Settings is { } s) try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{s.Files[0]}\"") { UseShellExecute = true }); } catch { } };
-        _apply = Button("Apply", 616, 106);
+        _apply = Button("Apply", 106);
         _apply.Click += (_, _) => Apply();
-        _undo = Button("Undo", 728, 92);
+        _undo = Button("Undo", 92);
         _undo.Click += (_, _) => Undo();
         bar.Controls.AddRange(new Control[] { _copy, _open, _apply, _undo });
         _facts = new Label { Dock = DockStyle.Bottom, Height = 150, ForeColor = Dark.Dim, Padding = new Padding(0, 10, 0, 0) };
@@ -103,13 +104,14 @@ sealed class GamesForm : Form
 
     static ListView Make() => new()
     {
+        OwnWidths = true,
         View = System.Windows.Forms.View.Details, FullRowSelect = true, ShowItemToolTips = true,
         BackColor = Dark.Back, ForeColor = Dark.Text, BorderStyle = BorderStyle.None,
     };
 
-    static Button Button(string text, int x, int w)
+    static Button Button(string text, int w)
     {
-        var b = new Button { Text = text, Left = x, Top = 7, Width = w, Height = 30, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text };
+        var b = new Button { Text = text, Margin = new Padding(6, 3, 0, 3), Width = w, Height = 30, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text };
         b.FlatAppearance.BorderSize = 0;
         return b;
     }

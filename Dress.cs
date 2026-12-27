@@ -93,15 +93,27 @@ static class Dress
         l.DrawItem += (_, e) => e.DrawDefault = l.View != View.Details;
         l.DrawSubItem += (_, e) => Cell(l, e);
         string theme = "";
+        bool busy = false;
         void Fit()
         {
-            Stretch(l);
-            if (!l.IsHandleCreated) return;
-            // The theme with dark scroll bars also draws a line down every column to the end of the list, which looks
-            // odd below a few rows. Without scroll bars another one does.
-            const int Bars = 0x300000; // WS_HSCROLL and WS_VSCROLL
-            string want = (GetWindowLongW(l.Handle, -16) & Bars) != 0 ? "DarkMode_Explorer" : "DarkMode_CFD";
-            if (want != theme && Application.IsDarkModeEnabled) SetWindowTheme(l.Handle, theme = want, null);
+            // Every change of a width or of the theme can bring or take a scroll bar, which calls this again.
+            if (busy || !l.IsHandleCreated) return;
+            busy = true;
+            try
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    int width = l.ClientSize.Width;
+                    if (!l.OwnWidths) Stretch(l);
+                    // The theme with dark scroll bars also draws a line down every column to the end of the list, which looks
+                    // odd below a few rows. Without scroll bars another one does.
+                    const int Bars = 0x300000; // WS_HSCROLL and WS_VSCROLL
+                    string want = (GetWindowLongW(l.Handle, -16) & Bars) != 0 ? "DarkMode_Explorer" : "DarkMode_CFD";
+                    if (want != theme && Application.IsDarkModeEnabled) SetWindowTheme(l.Handle, theme = want, null);
+                    if (l.ClientSize.Width == width) break;
+                }
+            }
+            finally { busy = false; }
         }
         // Twice, for .NET sets its own theme the same way. The window of a list added to an open one is there already.
         void Later() => l.BeginInvoke(() => l.BeginInvoke(() => { theme = ""; Fit(); }));

@@ -67,6 +67,10 @@ class ListViewItem : System.Windows.Forms.ListViewItem
 
 class ListView : System.Windows.Forms.ListView
 {
+    /// <summary>The window sets the widths of the columns by itself; <see cref="Dress"/> leaves them alone. Two that set them would answer each other for ever.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool OwnWidths { get; init; }
+
     /// <summary>Column titles are set in many ways; all of them are there once the window is.</summary>
     protected override void OnHandleCreated(EventArgs e)
     {

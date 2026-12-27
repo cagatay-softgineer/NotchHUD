@@ -75,6 +75,11 @@ sealed partial class NotchWindow
         foreach (var b in shots) b.Dispose();
     }
 
+#if TESTS
+    /// <summary>Told about every window with what it shows, so that a test can go on with it.</summary>
+    internal static Action<Form, string>? Drawn;
+#endif
+
     /// <summary>Screenshots of every Settings page, drawn off-screen.</summary>
     void PreviewSettings(string dir)
     {
@@ -128,6 +133,9 @@ sealed partial class NotchWindow
             using var bmp = new Bitmap(f.Width, f.Height);
             f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
             bmp.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png);
+#if TESTS
+            Drawn?.Invoke(f, name);
+#endif
         }
         using var history = new HistoryForm(records);
         Shot(history, "history-all");

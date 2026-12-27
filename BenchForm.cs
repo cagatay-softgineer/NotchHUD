@@ -52,10 +52,10 @@ sealed class BenchForm : Form
         _share = Push(foot, "Share my results", 16, 54, 170, Share);
         _what = Push(foot, "What is sent?", 196, 54, 140, What);
         _forget = Push(foot, "Delete what I sent", 346, 54, 160, Forget);
-        _games = new CheckBox { Left = 522, Top = 48, Width = 620, Checked = config.ShareGames, Text = "Also the average FPS of games in NotchHUD's list" };
+        _games = new CheckBox { Left = 522, Top = 48, Width = 620, Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right, AutoEllipsis = true, Checked = config.ShareGames, Text = "Also the average FPS of games in NotchHUD's list" };
         _games.CheckedChanged += (_, _) => { _config.ShareGames = _games.Checked; _config.Save(); };
         foot.Controls.Add(_games);
-        _list = new CheckBox { Left = 522, Top = 72, Width = 620, Checked = config.ShareList, Text = "Show this PC in the public list on notchhud.dreamywizards.com" };
+        _list = new CheckBox { Left = 522, Top = 72, Width = 620, Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right, AutoEllipsis = true, Checked = config.ShareList, Text = "Show this PC in the public list on notchhud.dreamywizards.com" };
         _list.CheckedChanged += (_, _) => { _config.ShareList = _list.Checked; _config.Save(); };
         foot.Controls.Add(_list);
         foot.Controls.Add(new Label { Left = 18, Top = 98, Width = 1140, Height = 36, ForeColor = Dark.Dim, Text = "Shared under a random number: no name, no address, no times. Only sent when you press the button. The public list on the website shows this PC's parts, memory size and scores. Without the tick this PC only counts in groups of three or more." });

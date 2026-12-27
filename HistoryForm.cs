@@ -26,7 +26,7 @@ sealed class HistoryForm : Form
         _sample = records != null;
         _records = records ?? History.All();
         Dark.Apply(this, "NotchHUD history", new Size(1320, 720));
-        MinimumSize = new Size(900, 480);
+        MinimumSize = new Size(1000, 480);
 
         var bar = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Dark.Back };
         _games = new ComboBox
@@ -201,6 +201,7 @@ sealed class HistoryForm : Form
     {
         var b = new Button { Text = text, Width = width, Height = 30, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text, Margin = new Padding(6, 2, 0, 0) };
         b.FlatAppearance.BorderColor = Color.FromArgb(70, 70, 78);
+        b.Width = Math.Max(width, TextRenderer.MeasureText(b.Text, b.Font).Width + 22); // other languages need more room
         b.Click += (_, _) => click();
         return b;
     }

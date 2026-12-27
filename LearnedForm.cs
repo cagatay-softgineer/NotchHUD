@@ -25,6 +25,7 @@ sealed class LearnedForm : Form
         };
         _list = new ListView
         {
+            OwnWidths = true,
             Dock = DockStyle.Fill, View = System.Windows.Forms.View.Details, FullRowSelect = true, ShowItemToolTips = true,
             BackColor = Dark.Back, ForeColor = Dark.Text, BorderStyle = BorderStyle.None, HeaderStyle = ColumnHeaderStyle.Nonclickable,
         };

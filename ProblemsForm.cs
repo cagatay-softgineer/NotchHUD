@@ -28,6 +28,7 @@ sealed class ProblemsForm : Form
         _summary = new Label { Dock = DockStyle.Top, Height = 50, Padding = new Padding(14, 12, 0, 0), Font = new Font("Segoe UI Semibold", 11f) };
         _list = new ListView
         {
+            OwnWidths = true,
             Dock = DockStyle.Fill, View = System.Windows.Forms.View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false, ShowItemToolTips = true,
             BackColor = Dark.Back, ForeColor = Dark.Text, BorderStyle = BorderStyle.None, HeaderStyle = ColumnHeaderStyle.Nonclickable,
         };

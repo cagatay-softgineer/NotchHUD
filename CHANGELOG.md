@@ -5,11 +5,14 @@ What changed in each version. Downloads and full notes are on the [releases page
 ## 3.4.1 (2026-12-27)
 
 ### Fixed
+- **NotchHUD could freeze when *Games and settings* was made larger or smaller.** Versions 3.3.0 and 3.4.0 are affected: two parts of the program set the width of the same column and answered each other for ever.
+- In small windows, buttons were cut off: *Apply* and *Undo* in *Games and settings*, *Add* and *Remove* in *Did it help?*, saving the picture of the weekly report. Some labels were too long for their buttons in German and Turkish.
 - When another program ended the frame trace, NotchHUD could answer with a pop-up and the riddle "The instance name passed was not recognized as valid by a WMI data provider". It now says what happened, and starts measuring again without a pop-up, as it always did when Windows reported it the usual way.
 - The date field in *Did it help?* is dark like the rest.
 
 ### Development
 - Every push is built and tested on a clean Windows machine, and pictures of every window are kept for a week.
+- A test opens every window at its smallest size in every language and looks for anything that is cut off.
 
 ## 3.4.0 (2026-12-27)
 
