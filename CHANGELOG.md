@@ -2,6 +2,14 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+### Fixed
+- The timeline of a session names the frame rate of a cutscene without the moment in which the game speeds up again. A cutscene at 30 FPS was noted with 37.
+
+### Development
+- The game with known numbers is played in three versions at once: stutters from shaders at 60 FPS, stutters from the disk at more than 200 FPS, and a story at 144 FPS with loading screens, a cutscene and a freeze that must not count.
+
 ## 3.4.4 (2026-12-27)
 
 ### Fixed

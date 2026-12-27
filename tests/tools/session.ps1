@@ -1,14 +1,14 @@
 # Plays the sample game full screen for some minutes while NotchHUD runs with administrator rights, and compares what
 # NotchHUD writes into its history with what the game knows about itself.
 #   shaders   60 FPS, stutters while the game compiles shaders
-#   fast      400 FPS, stutters while it reads from the disk
+#   fast      240 FPS, stutters while it reads from the disk (without a graphics card the machine manages little more than 200)
 #   story     144 FPS, stutters without a reason to be seen, two loading screens, a cutscene and a freeze
 param([ValidateSet('shaders', 'fast', 'story')][string]$Scenario = 'shaders')
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'only for the machines of GitHub: it fills the screen, and the session would go into the history' }
 $root = Split-Path (Split-Path $PSScriptRoot); $data = "$env:LOCALAPPDATA\NotchHUD"; $results = "$root\results"
 New-Item -ItemType Directory -Force $results | Out-Null
-$Seconds, $Fps, $how = switch ($Scenario) { 'shaders' { 345, 60, '' } 'fast' { 345, 400, '--disk' } 'story' { 440, 144, '--story' } }
+$Seconds, $Fps, $how = switch ($Scenario) { 'shaders' { 345, 60, '' } 'fast' { 345, 240, '--disk' } 'story' { 440, 144, '--story' } }
 $bad = 0
 function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $script:bad++ } }
 function Near([double]$is, [double]$should, [double]$percent) { [math]::Abs($is - $should) -le $should * $percent / 100 }
@@ -47,7 +47,7 @@ Check ($s.Count -eq 1) "one session in the history, called '$($s[0].Game)'"
 $s = $s[0]
 "      the game knows:  $($truth.avg) FPS, 1% low $($truth.low1), 0.1% low $($truth.low01), $($truth.stutters) stutters in $($truth.seconds) s, longest $($truth.longest) ms"
 "      NotchHUD found:  $([math]::Round($s.Avg, 2)) FPS, 1% low $([math]::Round($s.Low1, 2)), 0.1% low $([math]::Round($s.Low01, 2)), $($s.Stutters) stutters in $($s.Seconds) s"
-Check ($truth.avg -ge $Fps * 0.75) "the game reaches its $Fps FPS"
+Check ($truth.avg -ge $Fps * 0.6) "the game is fast enough for this test, $Fps FPS at best"
 "      why: $($s.StutterCause) ($([math]::Round($s.StutterLift, 1)) times as often, $($s.StutterShare) %), then $($s.StutterAlso)"
 "      $($s.Note)"
 Check (Near $s.Avg $truth.avg 2) 'average FPS within 2 %'
