@@ -32,8 +32,8 @@ static class TestRunner
     [STAThread]
     static int Main(string[] args)
     {
-        if (args.Length == 0 || !Suites.TryGetValue(args[0], out var run)) { Console.WriteLine("suites: " + string.Join(" ", Suites.Keys)); return 2; }
-        Suite = args[0];
+        if (args.Length == 0 || !Suites.TryGetValue(args[0].TrimEnd('1', '2', '3'), out var run)) { Console.WriteLine("suites: " + string.Join(" ", Suites.Keys)); return 2; }
+        Suite = args[0]; // "game2" is another run of "game", with a folder of its own
         Hidden = Suite is "live" or "soak";
         Folder = Path.Combine(Path.GetTempPath(), "NotchHUD-tests", Suite);
         if (Directory.Exists(Folder)) Directory.Delete(Folder, true);

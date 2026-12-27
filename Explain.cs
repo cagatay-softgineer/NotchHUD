@@ -226,8 +226,12 @@ static class Explain
     }
 
     /// <summary>Why event tracing, where FPS come from, could not start.</summary>
+    /// <summary>The trace is not there any more: ERROR_WMI_INSTANCE_NOT_FOUND.</summary>
+    public static bool TraceGone(Exception ex) => (ex.HResult & 0xFFFF) == 4201;
+
     public static Reason Tracing(Exception? ex)
     {
+        if (ex != null && TraceGone(ex)) ex = null;
         int code = ex == null ? 0 : ex.HResult & 0xFFFF;
         if (ex is UnauthorizedAccessException || code == 5)
             return new("administrator rights are missing", "Windows lets only administrators read frame times.", new[] { "Close NotchHUD and start it with a right click, Run as administrator.", "Or turn on Start with Windows in Settings, Advanced: then it always starts with these rights." });

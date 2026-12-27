@@ -425,7 +425,8 @@ static class LinkTestsMain
         Is(!Display.Set(scr, 7, tryOnly: true), "a rate it cannot do");
         var outs = Sound.Outputs();
         string snd = Sound.Now();
-        Is(outs.Count > 0 && outs.Any(o => o.Id == snd), "sound outputs: " + outs.Count);
+        if (outs.Count == 0) Console.WriteLine("no sound output on this PC");
+        else Is(outs.Any(o => o.Id == snd), "sound outputs: " + outs.Count);
         Is(GameMode.Begin(new ModeSet { Power = plan, Hz = dn.Hz, Sound = snd }, "x", IntPtr.Zero).Count == 0, "already so: nothing to do");
         Is(GameMode.Begin(new ModeSet { Power = "00000000-0000-0000-0000-000000000001", Hz = 7, Sound = "nope" }, "x", IntPtr.Zero).Count == 0, "what does not exist is left alone");
         GameMode.End();

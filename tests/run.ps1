@@ -25,14 +25,14 @@ $exe = Join-Path $PSScriptRoot 'bin\Release\net10.0-windows\win-x64\NotchHUD.Tes
 
 # The long ones first, so that nothing long is left for the end.
 $suites = [ordered]@{
-    game = @($root); combo = @(); three = @($root); fix = @($root); improve = @((Join-Path $root 'server\notchhud_server.py'), (Join-Path $out 'improve.db'), $out)
+    game1 = @($root, '1/3'); game2 = @($root, '2/3'); game3 = @($root, '3/3'); combo = @(); three = @($root); fix = @($root); improve = @((Join-Path $root 'server\notchhud_server.py'), (Join-Path $out 'improve.db'), $out)
     link = @(); learn = @(); play = @(); new = @(); apply = @(); friend = @(); dress = @(); share = @($out); tests = @((Join-Path $root 'hardware.json'), $Real)
 }
 if ($Online) { $suites.patch = @('https://notchhud.dreamywizards.com') }
 if ($Java) { $suites.replay = @($Java[-1]); $suites.java = @((Join-Path $PSScriptRoot 'data'), $(if ($Tape) { $Tape } else { '-' })) + $Java }
 else { $suites.replay = @(); Write-Host 'no Java found: its pauses are not measured (-Java)' }
 $suites.cause = @()
-if ($Only) { foreach ($n in @($suites.Keys)) { if ($Only -notcontains $n) { $suites.Remove($n) } } }
+if ($Only) { foreach ($n in @($suites.Keys)) { if ($Only -notcontains $n -and $Only -notcontains $n.TrimEnd('1', '2', '3')) { $suites.Remove($n) } } }
 
 $todo = New-Object System.Collections.Queue; $suites.Keys | ForEach-Object { $todo.Enqueue($_) }
 $running = @(); $failed = @(); $alone = 'java', 'replay', 'cause' # these measure time

@@ -158,7 +158,7 @@ static class GameTestsMain
 
         Is(GameLibrary.GameDir("java -cp x net.main --username Bob --gameDir \"D:\\Packs\\My Pack\" --x") == @"D:\Packs\My Pack" && GameLibrary.GameDir("java --gameDir C:/a/b --y") == @"C:\a\b" && GameLibrary.GameDir("java \"--gameDir\" \"D:\\P Q\\\"") == @"D:\P Q" && GameLibrary.GameDir("java x") == "", "minecraft folder");
         // a damaged file on disk: no exception, no settings
-        string tmp = Path.Combine(Path.GetTempPath(), "nhud-games-test");
+        string tmp = Path.Combine(Log.Folder, "games-test");
         Directory.CreateDirectory(tmp + "/portal2/cfg");
         var pg = new FoundGame
         {
@@ -407,7 +407,10 @@ static class GameTestsMain
         };
         var problems = new System.Collections.Concurrent.ConcurrentBag<string>();
         int drawn = 0;
-        Parallel.ForEach(Theme.AccentNames, theme =>
+        // Every theme in every size takes long, and Windows draws one picture at a time in a program: "1/3" is the first of three programs.
+        var share = a.Length > 1 ? a[1].Split('/').Select(int.Parse).ToArray() : new[] { 1, 1 };
+        var themes = Theme.AccentNames.Where((_, i) => i % share[1] == share[0] - 1).ToArray();
+        Parallel.ForEach(themes, theme =>
         {
             foreach (var size in sizes)
             {
@@ -456,7 +459,7 @@ static class GameTestsMain
         foreach (var p in problems.Distinct().Take(12))
             Console.WriteLine("  " + p);
         Is(problems.IsEmpty, $"cockpit pictures: {problems.Count} problems in {drawn}");
-        Is(drawn == 21 * sizes.Length * 5, "all drawn " + drawn);
+        Is(drawn == themes.Length * sizes.Length * 5 && Theme.AccentNames.Count() == 21, "all drawn " + drawn);
         // only what changed is drawn again
         using (var view = new CockpitView())
         {

@@ -409,6 +409,10 @@ static class FixTestsMain
         Is(Updater.LastResult(wk, v18)?.Ok == true, "updated by a version without expected.txt");
         Directory.Delete(wk, true);
         Is(Updater.LastResult(wk, v18) == null, "no folder");
+        // ---- a trace that somebody ended, told in two ways
+        var gone = new System.Runtime.InteropServices.COMException("The instance name passed was not recognized as valid by a WMI data provider.", unchecked((int)0x80071069));
+        Is(Explain.TraceGone(gone) && Explain.Tracing(gone).Short == Explain.Tracing(null).Short && Explain.Tracing(null).Short.Contains("another program"), "an ended trace is no riddle: " + Explain.Tracing(gone).Short);
+        Is(!Explain.TraceGone(new UnauthorizedAccessException()) && Explain.Tracing(new UnauthorizedAccessException()).Short.Contains("administrator"), "missing rights are something else");
         // ---- start with Windows
         string xml = File.ReadAllText(Path.Combine(TestRunner.Data, "task.xml"));
         Is(Autostart.CommandOf(xml) == @"C:\Program Files\NotchHUD\NotchHUD.exe", "command " + Autostart.CommandOf(xml));

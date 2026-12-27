@@ -39,7 +39,7 @@ jobs:
       - name: Tests
         shell: powershell
         run: |
-          "LOGS=$env:TEMP\NotchHUD-tests\logs" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "LOGS=$env:TEMP\NotchHUD-tests\logs`n")
           ./tests/run.ps1 -Java "$env:JAVA_HOME_8_X64\bin\java.exe,$env:JAVA_HOME_17_X64\bin\java.exe,$env:JAVA_HOME_21_X64\bin\java.exe"
       - name: Pictures of every window
         shell: pwsh

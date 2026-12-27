@@ -290,6 +290,8 @@ public sealed class FrameTracker : IDisposable
             {
                 Exception? end = null;
                 try { session.Source.Process(); }
+                // Mostly Processing just returns when somebody ends the trace; now and then it says that the trace is unknown.
+                catch (Exception ex) when (Explain.TraceGone(ex)) { }
                 catch (Exception ex) { end = ex; Log.Write("ETW loop failed: " + ex); }
                 if (_closing || _session != session) return; // ended on purpose
                 // Processing also just returns when another program stops the trace.
