@@ -545,7 +545,8 @@ public sealed class FrameTracker : IDisposable
         else if (p.Phase.Length > 0)
         {
             Drop(p, p.Cur, Code(p.Phase));
-            p.PhaseFps = p.PhaseFps + (fps - p.PhaseFps) * 0.3;
+            // The window in which it ends is faster already and says nothing about it.
+            if (raw == p.Phase) p.PhaseFps = p.PhaseFps + (fps - p.PhaseFps) * 0.3;
         }
         else if (p.Grace > 0)
         {
