@@ -93,7 +93,7 @@ static class Dress
         l.DrawItem += (_, e) => e.DrawDefault = l.View != View.Details;
         l.DrawSubItem += (_, e) => Cell(l, e);
         string theme = "";
-        bool busy = false;
+        bool busy = false, grown = false;
         void Fit()
         {
             // Every change of a width or of the theme can bring or take a scroll bar, which calls this again.
@@ -116,7 +116,14 @@ static class Dress
             finally { busy = false; }
         }
         // Twice, for .NET sets its own theme the same way. The window of a list added to an open one is there already.
-        void Later() => l.BeginInvoke(() => l.BeginInvoke(() => { theme = ""; Fit(); }));
+        void Later() => l.BeginInvoke(() => l.BeginInvoke(() => { theme = ""; Grow(); Fit(); }));
+        // Windows Forms makes a list larger on a scaled screen, but not its columns.
+        void Grow()
+        {
+            if (grown || l.OwnWidths || l.DeviceDpi == 96) return;
+            grown = true;
+            foreach (ColumnHeader c in l.Columns) { c.Tag = null; c.Width = l.LogicalToDeviceUnits(c.Width); }
+        }
         l.HandleCreated += (_, _) => Later();
         if (l.IsHandleCreated) Later();
         l.ClientSizeChanged += (_, _) => Fit(); // a scroll bar that comes or goes changes it too

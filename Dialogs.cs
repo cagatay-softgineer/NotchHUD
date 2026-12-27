@@ -25,9 +25,23 @@ static class Dark
         f.Font = new Font("Segoe UI", 9.5f);
         f.StartPosition = FormStartPosition.CenterScreen;
         f.ShowIcon = false;
+        // Every number in these windows is meant for a screen without scaling. Said here, Windows Forms makes all of it larger
+        // on others; without it only the letters grew and no longer fitted their places.
         f.AutoScaleMode = AutoScaleMode.Dpi;
+        f.AutoScaleDimensions = new SizeF(96, 96);
+        f.Load += (_, _) => KeepOnScreen(f);
         f.TopMost = true; // stays visible over a borderless game while you adjust things
         Dress.Watch(f);
+    }
+
+    /// <summary>With scaling a window can become larger than the screen: then it takes what there is.</summary>
+    static void KeepOnScreen(Form f)
+    {
+        var room = Screen.FromControl(f).WorkingArea;
+        if (f.Width <= room.Width && f.Height <= room.Height) return;
+        f.MinimumSize = new Size(Math.Min(f.MinimumSize.Width, room.Width), Math.Min(f.MinimumSize.Height, room.Height));
+        f.Size = new Size(Math.Min(f.Width, room.Width), Math.Min(f.Height, room.Height));
+        if (f.StartPosition == FormStartPosition.CenterScreen) f.Location = new Point(room.X + (room.Width - f.Width) / 2, room.Y + (room.Height - f.Height) / 2);
     }
 }
 

@@ -268,7 +268,8 @@ sealed class ReplayForm : Form
 
         public Strip() { DoubleBuffered = true; ResizeRedraw = true; Cursor = Cursors.Hand; }
 
-        RectangleF Area => new(16, 6, Math.Max(10, Width - 32), Height - 26);
+        int S(int v) => LogicalToDeviceUnits(v);
+        RectangleF Area => new(S(16), S(6), Math.Max(10, Width - S(32)), Height - S(26));
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
@@ -342,10 +343,11 @@ sealed class ReplayForm : Form
             if (Tape is not { Count: > 1 } t || Middle < 0) return;
             int from = Math.Max(0, Middle - Around), to = Math.Min(t.Count - 1, Middle + Rows + Around);
             var rows = Shown.Where(s => s.column is not ("pause" or "driver" or "shaders") || Enumerable.Range(from, to - from + 1).Any(i => t.Value(s.column, i) >= 5)).ToArray();
-            float name = 150, value = 84, w = Width - name - value, h = (Height - 24f) / rows.Length, dx = w / (to - from + 1);
+            int S(int v) => LogicalToDeviceUnits(v);
+            float name = S(150), value = S(84), w = Width - name - value, h = (Height - S(24)) / (float)rows.Length, dx = w / (to - from + 1);
             using var dim = new SolidBrush(Dark.Dim); using var ink = new SolidBrush(Dark.Text); using var back = new SolidBrush(Color.FromArgb(32, 32, 36));
             using var bar = new SolidBrush(Color.FromArgb(150, T.Accent)); using var hot = new SolidBrush(Theme.Warn); using var bad = new SolidBrush(Theme.Hot);
-            using (var here = new SolidBrush(Color.FromArgb(40, Theme.Hot))) g.FillRectangle(here, name + (Middle - from) * dx, 0, Rows * dx, Height - 22);
+            using (var here = new SolidBrush(Color.FromArgb(40, Theme.Hot))) g.FillRectangle(here, name + (Middle - from) * dx, 0, Rows * dx, Height - S(22));
             for (int k = 0; k < rows.Length; k++)
             {
                 var (column, title, unit, full, much) = rows[k];
@@ -371,7 +373,7 @@ sealed class ReplayForm : Form
                 float x = name + (Middle - from + off + 0.5f) * dx;
                 if (x < name || x > name + w) continue;
                 string s = off == 0 ? L.T("stutter") : $"{off:+0;−0} s";
-                g.DrawString(s, Font, dim, Math.Clamp(x - g.MeasureString(s, Font).Width / 2, name, name + w - 40), Height - 20);
+                g.DrawString(s, Font, dim, Math.Clamp(x - g.MeasureString(s, Font).Width / 2, name, name + w - S(40)), Height - S(20));
             }
         }
     }

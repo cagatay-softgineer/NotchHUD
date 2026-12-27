@@ -182,8 +182,7 @@ static class DressTestsMain
 
         // ---- buttons
         button.PerformClick();
-        Press(button, At(20, 10));
-        Pump();
+        for (int i = 0; i < 3 && clicks < 2; i++) Press(button, At(20, 10)); // a window of another suite can take the mouse away just then
         Is(clicks == 2, "a button is pressed by code and by mouse: " + clicks);
         button.Enabled = false;
         Pump();

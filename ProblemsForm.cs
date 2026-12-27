@@ -69,10 +69,10 @@ sealed class ProblemsForm : Form
     void Fit()
     {
         int w = _list.ClientSize.Width;
-        _list.Columns[0].Width = 120;
-        _list.Columns[2].Width = 220;
-        _list.Columns[3].Width = 60;
-        _list.Columns[1].Width = Math.Max(200, w - 400);
+        _list.Columns[0].Width = LogicalToDeviceUnits(120);
+        _list.Columns[2].Width = LogicalToDeviceUnits(220);
+        _list.Columns[3].Width = LogicalToDeviceUnits(60);
+        _list.Columns[1].Width = Math.Max(200, w - LogicalToDeviceUnits(400));
     }
 
     static string When(DateTime t) => t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("d MMM HH:mm");

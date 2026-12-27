@@ -43,7 +43,8 @@ sealed class SettingsForm : Form
     static readonly Color Hover = Color.FromArgb(34, 34, 39);
 
     readonly ISettingsHost _host;
-    readonly Panel _nav = new() { Dock = DockStyle.Left, Width = 176, BackColor = Side };
+    const int NavWidth = 176;
+    readonly Panel _nav = new() { Dock = DockStyle.Left, Width = NavWidth, BackColor = Side };
     readonly Panel _content = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(0, 0, 0, 20) };
     readonly List<Button> _navButtons = new();
     string _page = "Appearance";
@@ -97,7 +98,7 @@ sealed class SettingsForm : Form
         {
             var b = new Button
             {
-                Text = "   " + page, Left = 0, Top = y, Width = _nav.Width, Height = 38, FlatStyle = FlatStyle.Flat,
+                Text = "   " + page, Left = 0, Top = y, Width = NavWidth, Height = 38, FlatStyle = FlatStyle.Flat,
                 TextAlign = ContentAlignment.MiddleLeft, ForeColor = Dark.Text, BackColor = Side, Tag = page,
                 Font = new Font("Segoe UI", 10f), Cursor = Cursors.Hand,
             };
@@ -112,10 +113,19 @@ sealed class SettingsForm : Form
         // Which profile the edits go into.
         var footer = new Label
         {
-            Left = 16, Top = 626, Width = _nav.Width - 24, Height = 64, ForeColor = Dark.Dim, Font = new Font("Segoe UI", 8.5f),
+            Left = 16, Top = 626, Width = NavWidth - 24, Height = 64, ForeColor = Dark.Dim, Font = new Font("Segoe UI", 8.5f),
             Text = "Editing profile\n" + _host.ProfileInUse + (_host.ProfileByGame && _host.CurrentGame is { } g ? $"\n(for {g.Name})" : ""),
         };
         _nav.Controls.Add(footer);
+        Grow(_nav);
+    }
+
+    /// <summary>What is put together while the window is open comes after it was scaled, and has to catch up.</summary>
+    void Grow(Control parent)
+    {
+        float k = AutoScaleDimensions.Width / 96f; // 96 until the window has been scaled
+        if (k == 1) return;
+        foreach (Control c in parent.Controls) c.Scale(new SizeF(k, k));
     }
 
     public void Open(string page) => ShowPage(page);
@@ -154,6 +164,7 @@ sealed class SettingsForm : Form
             default: AdvancedPage(); break;
         }
         _content.Controls.Add(new Label { Left = 0, Top = _y + 10, Width = 1, Height = 1 }); // bottom padding when scrolling
+        Grow(_content);
         _content.ResumeLayout();
     }
 
@@ -183,7 +194,12 @@ sealed class SettingsForm : Form
             BuildNavAccent();
         });
         swatch.Top = _y;
-        swatch.Paint += (_, e) => PaintSwatch(e.Graphics, swatch.ClientRectangle, Theme.Get(C.Accent));
+        swatch.Paint += (_, e) =>
+        {
+            float k = swatch.DeviceDpi / 96f;
+            e.Graphics.ScaleTransform(k, k);
+            PaintSwatch(e.Graphics, new Rectangle(0, 0, (int)(swatch.Width / k), (int)(swatch.Height / k)), Theme.Get(C.Accent));
+        };
         _content.Controls.Add(swatch);
         _y += 52;
         about.Top = _y;
@@ -806,8 +822,10 @@ sealed class SettingsForm : Form
     void Note(string text)
     {
         var l = new Label { Text = text, Left = 28, Top = _y, Width = 536, ForeColor = Dark.Dim, Font = new Font("Segoe UI", 9f) };
+        // Measured as it will be on this screen, and taken back to the numbers of the page.
+        float k = DeviceDpi / 96f;
         using (var g = CreateGraphics())
-            l.Height = (int)Math.Ceiling(g.MeasureString(L.T(text), l.Font, l.Width).Height) + 4;
+            l.Height = (int)Math.Ceiling(g.MeasureString(L.T(text), l.Font, (int)(l.Width * k)).Height / k) + 4;
         _content.Controls.Add(l);
         _y += l.Height + 6;
     }
@@ -887,7 +905,7 @@ sealed class SettingsForm : Form
     internal static void DarkCombo(ComboBox box)
     {
         box.DrawMode = DrawMode.OwnerDrawFixed;
-        box.ItemHeight = 20;
+        box.ItemHeight = box.LogicalToDeviceUnits(20);
         box.DrawItem += (_, e) =>
         {
             if (e.Index < 0) return;
