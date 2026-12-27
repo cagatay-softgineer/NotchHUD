@@ -313,7 +313,12 @@ static class ReplayTestsMain
             )
                 psi.ArgumentList.Add(x);
             java = System.Diagnostics.Process.Start(psi)!;
-            Thread.Sleep(1500);
+            // Until it answers: a slow PC needs longer than others.
+            using var first = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+            for (int k = 0; k < 60; k++)
+                try { first.GetStringAsync("http://127.0.0.1:18999/").GetAwaiter().GetResult(); break; }
+                catch { Thread.Sleep(250); }
+            Thread.Sleep(500);
         }
 
         int pid = java?.Id ?? Environment.ProcessId;
@@ -325,7 +330,7 @@ static class ReplayTestsMain
         for (int i = 0; i < 8; i++)
         {
             if (java != null)
-                await0(Task.WhenAll(Enumerable.Range(0, 300).Select(async _ =>
+                await0(Task.WhenAll(Enumerable.Range(0, 3000).Select(async _ => // enough waste for its small memory to need tidying up every second
                 {
                     try
                     {
