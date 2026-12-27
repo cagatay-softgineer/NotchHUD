@@ -17,8 +17,17 @@ Check ((Get-Item "$app\NotchHUD.exe").VersionInfo.ProductVersion.StartsWith($ver
 $task = cmd /c 'schtasks /Query /TN NotchHUD /XML 2>nul' | Out-String
 Check ($task -match 'HighestAvailable' -and $task -match 'NotchHUD.exe') 'it starts with Windows, with administrator rights'
 
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Set-DisplayResolution -Width 1920 -Height 1080 -Force
+function Picture([string]$name) { # what somebody new gets to see
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i)
+    $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$results\$name.png"); $g.Dispose(); $i.Dispose()
+}
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 $p = Start-Process "$app\NotchHUD.exe" -PassThru
-Start-Sleep 45
+Start-Sleep 2; Picture 'first-02s'; Start-Sleep 3; Picture 'first-05s'; Start-Sleep 9; Picture 'first-14s'; Start-Sleep 4; Picture 'first-18s'; Start-Sleep 12; Picture 'first-30s'; Start-Sleep 15; Picture 'first-45s'
+foreach ($w in 'panel', 'settings', 'history', 'problems', 'cockpit') { Set-Content "$data\command.txt" $w -NoNewline; Start-Sleep 5; Picture "new-$w"; Set-Content "$data\command.txt" $w -NoNewline; Start-Sleep 3 }
 Check (-not $p.HasExited) 'it runs'
 $log = Log
 Check ($log -match 'NotchHUD started') 'it writes its log'
@@ -29,6 +38,7 @@ $frames = [regex]::Matches($log, 'events=(\d+)') | ForEach-Object { [int]$_.Grou
 "      frames seen from all programs: $($frames.Maximum)"
 $p.Refresh(); "      memory $([math]::Round($p.PrivateMemorySize64 / 1MB)) MB, processor $([math]::Round($p.TotalProcessorTime.TotalSeconds, 1)) s in 45 s"
 Check (Test-Path "$data\config.json") 'it saves its settings'
+Check ((Get-Content "$data\config.json" -Raw | ConvertFrom-Json).Welcomed) 'it has greeted, and knows it'
 
 # An update: the setup asks the running one to quit, replaces it, and the script starts it again.
 Install

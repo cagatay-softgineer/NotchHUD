@@ -235,6 +235,7 @@ sealed class Config
     public Dictionary<string, string> Hotkeys { get; set; } = new(); // command id -> keys, only the ones changed; "" = none
 
     // Parts seen at the last start, to notice a new processor or graphics card.
+    public bool Welcomed { get; set; }               // has been told once where everything is
     public string LastCpu { get; set; } = "";
     public string LastGpu { get; set; } = "";
 

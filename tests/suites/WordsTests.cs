@@ -149,6 +149,7 @@ static class WordsTestsMain
     static void Fixed(HashSet<string> said, Rig rig)
     {
         Collect(Guide.All, said);
+        Collect(NotchWindow.Greeting(new Config()), said);
         string[] codes = { "c0000006", "c0000017", "c000007b", "c0000005", "c0000409", "c000001d", "c0000374", "e0434352", "80000003", "c0000135", "c0000142", "c00000fd", "40000015", "887a0005", "887a0006", "12345678", "" };
         string[] modules = { "nvwgf2umx.dll", "amdxx64.dll", "atidxx64.dll", "igd10iumd64.dll", "ntdll.dll", "KERNELBASE.dll", "RTSSHooks64.dll", "GameOverlayRenderer64.dll", "DiscordHook64.dll", "racer.exe", "UnityPlayer.dll", "jvm.dll", "d3d12.dll", "vulkan-1.dll", "mod.dll_unloaded", "unknown", "" };
         foreach (string code in codes) foreach (string module in modules) Collect(Explain.Crash("racer.exe", code, module), said);

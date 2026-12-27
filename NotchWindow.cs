@@ -151,11 +151,12 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
     public NotchWindow() : this(preview: false) { }
 
-    readonly bool _preview;
+    readonly bool _preview, _firstStart;
 
     NotchWindow(bool preview)
     {
         _preview = preview;
+        _firstStart = _config.LastCpu.Length == 0;
         _goalUsed = _config.Goal;
         if (!preview) L.Use(_config.Language); // before the first text is shown
         FormBorderStyle = FormBorderStyle.None;
@@ -666,6 +667,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
                     ? new Alert("update", "The update did not work", Clip(_updater.State[7..], 70) + " · fix: tray menu, Problems and fixes", Theme.Warn)
                     : new Alert("update", "NotchHUD is up to date", "Version " + Updater.CurrentText, Theme.Good), _updater.State.StartsWith("error") ? 7000 : 3500);
         }
+
+        if (second && !_config.Welcomed && _tick > 12 && _alert == null && !_panel && _session == null && !_preview) Welcome();
 
         // A problem of NotchHUD itself pops up once a week at most; the tray menu always has it.
         if (second && _tick > 40 && _alert == null && !_panel && _config.Alerts && Problems.TakeNews() is { } own
@@ -1207,6 +1210,17 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
         return all.OrderBy(x => x.sec).Select(x => x.line).ToList();
     }
+
+    /// <summary>Says once, on the first start, where everything is. Whoever has used NotchHUD before knows.</summary>
+    void Welcome()
+    {
+        _config.Welcomed = true;
+        _config.Save();
+        if (_firstStart && History.All().Count == 0) ShowAlert(Greeting(_config), 10_000);
+    }
+
+    internal static Alert Greeting(Config c) => new("welcome", "Welcome to NotchHUD",
+        (Hotkeys.For(c, "panel") is { Length: > 0 } k ? k + " shows the details · " : "") + "settings, history and more: the icon next to the clock", Theme.Accent(c.Accent));
 
     void ShowAlert(Alert a, int ms)
     {
