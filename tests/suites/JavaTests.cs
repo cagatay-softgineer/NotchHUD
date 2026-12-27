@@ -60,7 +60,10 @@ static class JavaTestsMain
             }.Concat(old ? new[] { "-XX:+PrintGCApplicationStoppedTime", "-Xloggc:" + log } : new[] { $"-Xlog:safepoint=info:file=\"{log}\"" }).Concat(new[] { "-cp", classes, "Alloc", "6" }))
                 psi.ArgumentList.Add(s);
             using var p = Process.Start(psi)!;
-            Thread.Sleep(700);
+            // Until Java has its file of counters: on a slow PC that takes longer than on others.
+            for (int i = 0; i < 100 && !Directory.GetDirectories(Path.GetTempPath(), "hsperfdata_*").Any(d => File.Exists(Path.Combine(d, p.Id.ToString()))); i++)
+                Thread.Sleep(100);
+            Thread.Sleep(500);
             using var j = new JavaPauses(p.Id);
             int sum = 0, most = 0;
             string text()
@@ -107,7 +110,7 @@ static class JavaTestsMain
 
             lock (gate)
             {
-                string n = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(x.j)))!;
+                string n = string.Join("/", x.j.Replace('\\', '/').Split('/').SkipLast(2).TakeLast(2));
                 Console.WriteLine($"{n} {x.gc}: read {sum} ms, Java's log {truth:0} ms, most in half a second {most} ms");
                 Is(Math.Abs(sum - truth) <= Math.Max(60, truth * .15) && most <= 700, $"{n} {x.gc}");
                 string about = j.About, collector = x.gc.Contains("G1") ? "G1" : x.gc.Contains("ZGC") ? "ZGC" : "Serial";
