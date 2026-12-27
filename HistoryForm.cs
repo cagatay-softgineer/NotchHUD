@@ -287,7 +287,7 @@ sealed class HistoryChart : Control
             var bar = new RectangleF(label, y + (row - h) / 2, Math.Max(Px(2), w), h);
             using (var path = RightRounded(bar, Px(4))) g.FillPath(fill, path);
             float hours = (float)_bars[i].hours;
-            g.DrawString(hours >= 1 ? $"{hours:0.0} h" : $"{hours * 60:0} min", small, dim, bar.Right + Px(6), y + (row - small.GetHeight(g)) / 2);
+            g.DrawString(L.T(hours >= 1 ? $"{hours:0.0} h" : $"{hours * 60:0} min"), small, dim, bar.Right + Px(6), y + (row - small.GetHeight(g)) / 2);
         }
     }
 

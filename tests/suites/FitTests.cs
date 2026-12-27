@@ -59,12 +59,19 @@ static class FitTestsMain
                     }
                 }
                 f.Size = usual;
+                foreach (var l in All(f).OfType<System.Windows.Forms.ListView>().Where(l => l.Visible && l.View == View.Details && l.HeaderStyle != ColumnHeaderStyle.None))
+                    foreach (ColumnHeader c in l.Columns)
+                        Is(c.Text.Length == 0 || TextRenderer.MeasureText(L.T(c.Text), l.Font, Size.Empty, TextFormatFlags.NoPadding).Width <= c.Width - 10, $"{lang} {name}: the head '{L.T(c.Text)}' is cut off at {c.Width}");
                 if (Dark.Base == 96 && lang == "en" && f.DeviceDpi == 96) Moved(f, name);
             };
             string dir = Path.Combine(Log.Folder, lang);
             NotchWindow.RenderPreviews(dir);
             Is(windows >= 12, "windows seen: " + windows);
             Settings();
+            // English that is left on the windows. Dates and names in the samples have none of these words.
+            if (lang != "en")
+                foreach (var (from, to) in L.Shown.Where(x => !x.Key.Contains("Shadows to low"))) // a note of the player
+                    Is(WordsTestsMain.Left(to, lang).Length == 0, $"{lang}: English left in '{to}' ({from})");
         }
         Console.WriteLine($"{ok} passed, {bad} failed");
         return bad;

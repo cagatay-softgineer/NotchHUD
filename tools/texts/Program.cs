@@ -84,7 +84,7 @@ void Take(ExpressionSyntax n, string file, SyntaxTree tree)
         foreach (string line in way.Split('\n'))
         {
             // ". Froze twice" is a sentence that is added to others.
-            string s = Regex.Replace(Regex.Replace(line, @"^\. (?=\p{L})", ""), Gap + "+", Gap.ToString()).Trim(' ', '•', '·', '▲', '●', '✓');
+            string s = Regex.Replace(Regex.Replace(line, "^" + Gap + @"*\. (?=\p{L})", ""), Gap + "+", Gap.ToString()).Trim(' ', '•', '·', '▲', '●', '✓');
             // The app looks up what stands between two dots on its own, for something else can be filled in after it.
             // What is glued to the end, such as a reason that is not always known, may be missing as well.
             string Bare(string p) => p.Length > 6 && p[^1] == Gap && (char.IsLetterOrDigit(p[^2]) || p[^2] is '%' or '°') ? p[..^1] : p;

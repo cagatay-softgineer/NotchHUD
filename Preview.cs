@@ -263,7 +263,7 @@ sealed partial class NotchWindow
             new() { Id = "win-crash", What = "Arena crashed: " + crash.Short, Why = crash.Why, Fix = crash.Fix, Game = "Arena", Level = 1, First = at.AddMinutes(-4), Last = at.AddMinutes(-4) },
             new() { Id = "vram", What = "Video memory is full: 7.9 / 8.0 GB in use", Game = "Arena", Level = 1, First = at.AddMinutes(-50), Last = at.AddMinutes(-12), Count = 3 },
             new() { Id = "win-bsod", What = "Blue screen: " + stop.Short, Why = stop.Why, Fix = stop.Fix, Level = 2, First = at.AddDays(-1), Last = at.AddDays(-1) },
-            new() { Id = "own-fps", What = "FPS cannot be measured: another program stopped the measurement", First = at.AddDays(-1), Last = at.AddDays(-1), Lasting = true, Solved = true },
+            new() { Id = "own-fps", What = "FPS cannot be measured", First = at.AddDays(-1), Last = at.AddDays(-1), Lasting = true, Solved = true },
         });
         Shot(problems, "problems");
     }
@@ -323,7 +323,7 @@ sealed partial class NotchWindow
         }, S(28)));
 
         // Alert.
-        _alert = new Alert("heat", "GPU running hot", "86° · near its limit · check the fans", Theme.Hot);
+        _alert = new Alert("heat", "GPU running hot", "91° · check fans and airflow", Theme.Hot);
         shots.Add(Shoot(View.Alert, new List<Item>
         {
             new() { Kind = K.Dot, Color = Theme.Hot },

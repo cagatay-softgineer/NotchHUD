@@ -32,7 +32,7 @@ $suites = [ordered]@{
 if ($Online) { $suites.patch = @('https://notchhud.dreamywizards.com') }
 if ($Java) { $suites.replay = @($Java[-1]); $suites.java = @((Join-Path $PSScriptRoot 'data'), $(if ($Tape) { $Tape } else { '-' })) + $Java }
 else { $suites.replay = @(); Write-Host 'no Java found: its pauses are not measured (-Java)' }
-$suites.cause = @()
+$suites.cause = @(); $suites.words = @()
 if ($Only) { foreach ($n in @($suites.Keys)) { if ($Only -notcontains $n -and $Only -notcontains $n.TrimEnd('1', '2', '3')) { $suites.Remove($n) } } }
 
 $todo = New-Object System.Collections.Queue; $suites.Keys | ForEach-Object { $todo.Enqueue($_) }

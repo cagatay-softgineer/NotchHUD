@@ -6,11 +6,11 @@ using System.Text;
 namespace SampleGame;
 
 /// <summary>
-/// SampleGame seconds fps truth.json [--disk | --busy | --story] [--small]: shows pictures with Direct3D 11 at a steady rate. Now and
+/// SampleGame seconds fps truth.json [--disk | --busy | --story] [--window | --small]: shows pictures with Direct3D 11 at a steady rate. Now and
 /// then, never at the same distance, it stops for a tenth of a second or more: to compile shaders with Direct3D 12, to read
 /// from the disk (--disk), while another program, Indexer.exe, is busy in the background (--busy), or for no reason that anybody could see (--story). A story also has two loading screens, a cutscene
 /// and a freeze. It notes the moment of every picture and writes down what a perfect measurement would say about the
-/// gameplay. --small: a little window out of sight, to try it out.
+/// gameplay. --window: in a window of its own size, for very many pictures a second. --small: a little window out of sight, to try it out.
 /// </summary>
 static unsafe class Program
 {
@@ -32,7 +32,8 @@ static unsafe class Program
         // What is no gameplay: when it begins and ends, in seconds, and its frame rate. 0: no picture at all.
         var scenes = !story ? [] : new (string Kind, double From, double To, int Fps)[] { ("loading", 70, 77, 0), ("loading", 120, 130, 8), ("cutscene", 175, 200, 30), ("freeze", 250, 252.5, 0) };
         timeBeginPeriod(1);
-        var area = small ? new Rectangle(-3000, -3000, 320, 200) : Screen.PrimaryScreen!.Bounds;
+        bool windowed = a.Contains("--window");
+        var area = windowed ? new Rectangle(700, 420, 320, 180) : small ? new Rectangle(-3000, -3000, 320, 200) : Screen.PrimaryScreen!.Bounds;
         using var window = new Quiet(small) { Text = "Sample Game", FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = area, ShowInTaskbar = !small };
         window.Show();
         if (!small) { window.Activate(); SetForegroundWindow(window.Handle); }
@@ -40,7 +41,7 @@ static unsafe class Program
         // a picture to show, on the graphics card or, where there is none, by the processor
         byte* d = stackalloc byte[72];
         new Span<byte>(d, 72).Clear();
-        (*(int*)d, *(int*)(d + 4), *(int*)(d + 16)) = (480, 270, 87); // size, colours. Windows stretches it: small, because a processor may have to paint it
+        (*(int*)d, *(int*)(d + 4), *(int*)(d + 16)) = (windowed ? 320 : 480, windowed ? 180 : 270, 87); // size, colours. Windows stretches it: small, because a processor may have to paint it
         (*(int*)(d + 28), *(int*)(d + 36), *(int*)(d + 40)) = (1, 0x20, 3);          // no smoothing, to draw on, three pictures
         (*(nint*)(d + 48), *(int*)(d + 56), *(int*)(d + 60)) = (window.Handle, 1, 4); // in the window, handed over as it is
         // Many pictures a second: copied to the window like older games do it, as handing over waits for Windows without a graphics card.

@@ -85,6 +85,9 @@ static class Dress
 
     // ------------------------------------------------------------ lists
 
+    /// <summary>What a column needs to show its head.</summary>
+    internal static int HeadWidth(ListView l, ColumnHeader c) => c.Text.Length == 0 ? 0 : TextRenderer.MeasureText(L.T(c.Text), l.Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 14;
+
     static void List(ListView l)
     {
         typeof(Control).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(l, true);
@@ -116,7 +119,7 @@ static class Dress
             finally { busy = false; }
         }
         // Twice, for .NET sets its own theme the same way. The window of a list added to an open one is there already.
-        void Later() => l.BeginInvoke(() => l.BeginInvoke(() => { theme = ""; Grow(); Fit(); }));
+        void Later() => l.BeginInvoke(() => l.BeginInvoke(() => { theme = ""; Grow(); Heads(); Fit(); }));
         // Windows Forms makes a list larger on a scaled screen, but not its columns.
         void Grow()
         {
@@ -128,6 +131,16 @@ static class Dress
                 int meant = c.Tag is int own ? own : c.Width; // the last one may have been stretched by now
                 c.Tag = null;
                 c.Width = (int)(meant * k);
+            }
+        }
+        // The widths are meant for English. Where a head is longer, the column gets the room it needs; the last one is stretched anyway.
+        void Heads()
+        {
+            if (l.OwnWidths) return;
+            for (int i = 0; i < l.Columns.Count - 1; i++)
+            {
+                int need = HeadWidth(l, l.Columns[i]);
+                if (l.Columns[i].Width < need) l.Columns[i].Width = need;
             }
         }
         // To a screen with another scaling the window goes along, and again without the columns.

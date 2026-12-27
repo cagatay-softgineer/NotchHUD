@@ -2,14 +2,15 @@
 # NotchHUD writes into its history with what the game knows about itself.
 #   shaders   60 FPS, stutters while the game compiles shaders
 #   fast      240 FPS, stutters while it reads from the disk (without a graphics card the machine manages little more than 200)
+#   swift     800 FPS in a small window, stutters while it compiles shaders; known as a game by its folder alone
 #   busy      60 FPS, stutters while another program works in the background
 #   story     144 FPS, stutters without a reason to be seen, two loading screens, a cutscene and a freeze
-param([ValidateSet('shaders', 'fast', 'busy', 'story')][string]$Scenario = 'shaders')
+param([ValidateSet('shaders', 'fast', 'swift', 'busy', 'story')][string]$Scenario = 'shaders')
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'only for the machines of GitHub: it fills the screen, and the session would go into the history' }
 $root = Split-Path (Split-Path $PSScriptRoot); $data = "$env:LOCALAPPDATA\NotchHUD"; $results = "$root\results"
 New-Item -ItemType Directory -Force $results | Out-Null
-$Seconds, $Fps, $how = switch ($Scenario) { 'shaders' { 345, 60, '' } 'fast' { 345, 240, '--disk' } 'busy' { 540, 60, '--busy' } 'story' { 440, 144, '--story' } }
+$Seconds, $Fps, $how = switch ($Scenario) { 'shaders' { 345, 60, '' } 'fast' { 345, 240, '--disk' } 'swift' { 345, 800, '--window' } 'busy' { 540, 60, '--busy' } 'story' { 440, 144, '--story' } }
 $bad = 0
 function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $script:bad++ } }
 function Near([double]$is, [double]$should, [double]$percent) { [math]::Abs($is - $should) -le $should * $percent / 100 }
@@ -22,11 +23,12 @@ function Picture([string]$name) {
 }
 
 dotnet publish "$root\NotchHUD.csproj" -c Release -r win-x64 --self-contained true -o "$root\obj\session\app" -v q --nologo | Out-Null
-dotnet build "$PSScriptRoot\SampleGame" -c Release -o "$root\obj\session\game" -v q --nologo | Out-Null
+$folder = "$root\obj\session\" + $(if ($Scenario -eq 'swift') { 'steamapps\common\Sample Game' } else { 'game' })
+dotnet build "$PSScriptRoot\SampleGame" -c Release -o $folder -v q --nologo | Out-Null
 New-Item -ItemType Directory -Force $data | Out-Null
 $notch = Start-Process "$root\obj\session\app\NotchHUD.exe" -PassThru
 Start-Sleep 15
-$game = Start-Process "$root\obj\session\game\SampleGame.exe" -ArgumentList "$Seconds $Fps `"$results\truth.json`" $how" -PassThru
+$game = Start-Process "$folder\SampleGame.exe" -ArgumentList "$Seconds $Fps `"$results\truth.json`" $how" -PassThru
 Start-Sleep 60
 Picture 'playing'
 $before = $notch.TotalProcessorTime.TotalSeconds; Start-Sleep 60; $notch.Refresh()
