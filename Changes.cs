@@ -179,8 +179,9 @@ static class Changes
         {
             double sum = 0, weight = 0, free = 0;
             var olds = new List<double>(); var news = new List<double>();
-            foreach (var (b, a) in games)
+            foreach (var (b0, a0) in games)
             {
+                var (b, a) = name == "1% low" ? SameLows(b0, a0) : (b0, a0);
                 double Value(SessionRecord r) => ratio ? Math.Log(pick(r)) : pick(r);
                 var x = b.Where(r => pick(r) > 0).Select(Value).ToList();
                 var y = a.Where(r => pick(r) > 0).Select(Value).ToList();
@@ -202,7 +203,8 @@ static class Changes
                 limit = $"Less than {(Math.Exp(reach) - 1) * 100:0}% would not stand out yet";
             }
             if (Math.Abs(d) <= reach || Math.Abs(d) < least) continue;
-            if (games.Count == 1 && BetterDate(games[0].before, games[0].after, r => pick(r) > 0 ? ratio ? Math.Log(pick(r)) : pick(r) : double.NaN) is { } other)
+            var one = name == "1% low" ? SameLows(games[0].before, games[0].after) : games[0];
+            if (games.Count == 1 && BetterDate(one.before, one.after, r => pick(r) > 0 ? ratio ? Math.Log(pick(r)) : pick(r) : double.NaN) is { } other)
             {
                 elsewhere = $"{name} did move{values}, but on {other:d MMM}, not with this";
                 continue;
@@ -220,6 +222,17 @@ static class Changes
         if (clear.All(t => t.Contains("peak"))) basis += ". The room's temperature counts too";
         return new Verdict(better && worse ? 4 : better ? 2 : 3,
             (better && worse ? "Mixed: " : better ? "It helped: " : "It got worse: ") + string.Join(", ", clear), basis);
+    }
+
+    /// <summary>
+    /// Lows of 3.4.4 and later against older ones would show the better measuring, not the change. Where both kinds are
+    /// there, the kind with more sessions counts, and nothing when it is missing on one side.
+    /// </summary>
+    static (List<SessionRecord> before, List<SessionRecord> after) SameLows(List<SessionRecord> before, List<SessionRecord> after)
+    {
+        if (before.Concat(after).Select(r => r.TrueLows).Distinct().Count() < 2) return (before, after);
+        return new[] { true, false }.Select(k => (before: before.Where(r => r.TrueLows == k).ToList(), after: after.Where(r => r.TrueLows == k).ToList()))
+            .Where(s => s.before.Count >= 2 && s.after.Count >= 2).OrderByDescending(s => s.before.Count + s.after.Count).FirstOrDefault((new(), new()));
     }
 
     /// <summary>

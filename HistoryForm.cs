@@ -436,9 +436,14 @@ sealed class CompareForm : Form
         Text("Game", a.Game, b.Game);
         Text("Length", HistoryForm.Clock(a.Seconds), HistoryForm.Clock(b.Seconds));
         Num("Average FPS", a.Avg, b.Avg, "", 3, 1, true);
+        int lows = rows.Count;
         Num("1% low", a.Low1, b.Low1, "", 3, 1, true);
         Num("0.1% low", a.Low01, b.Low01, "", 5, 1, true);
         Num("Smoothness", a.Smoothness, b.Smoothness, "", 3, 1, false);
+        // Before 3.4.4 long stutters pulled the lows down too far. Without any stutter both ways of measuring agree.
+        if (a.TrueLows != b.TrueLows && (a.TrueLows ? b : a).Stutters > 0)
+            for (int i = lows; i < rows.Count; i++)
+                if (rows[i].Item4 != "same") rows[i] = (rows[i].Item1, rows[i].Item2, rows[i].Item3, "measured differently", 0);
         Num("Stutters per minute", PerMin(a), PerMin(b), "", 0.2f, -1, false, "0.0");
         Num("Freezes", a.Freezes, b.Freezes, "", 1, -1, false);
         Num("CPU peak", a.MaxCpuTemp, b.MaxCpuTemp, "°", 2, -1, false);

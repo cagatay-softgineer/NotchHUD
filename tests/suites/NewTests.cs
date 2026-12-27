@@ -221,6 +221,23 @@ static class NewTestsMain
         var v = V(C(8), up);
         Is(v.State == 2 && v.Text.StartsWith("It helped: average FPS +") && v.Basis.StartsWith("8 sessions before, 8 after"), "helped: " + v);
         Is(V(C(8), Enumerable.Range(0, 16).Select(k => S(k, J(k < 8 ? 150 : 100))).ToList()).State == 3, "worse");
+        // the lows of 3.4.4 are measured better: that must not look like the change's doing
+        {
+            Is(!new SessionRecord { App = "3.4.3" }.TrueLows && !new SessionRecord().TrueLows && new SessionRecord { App = "3.4.4" }.TrueLows && new SessionRecord { App = "3.10.0" }.TrueLows, "which lows are true");
+            var own = new Random(8); // the checks below keep their numbers
+            float N(float f) => f * (1 + (float)(own.NextDouble() - .5) * .04f);
+            List<SessionRecord> Lows(Func<int, string> app, Func<int, float> low) => Enumerable.Range(0, 16).Select(k => { var r = S(k, N(100)); r.App = app(k); r.Low1 = N(low(k)); return r; }).ToList();
+            var same = V(C(8), Lows(_ => "3.4.4", k => k < 8 ? 40 : 65));
+            Is(same.State == 2 && same.Text.Contains("1% low"), "same version, better lows: " + same);
+            var update = V(C(8), Lows(k => k < 8 ? "3.4.2" : "3.4.4", k => k < 8 ? 40 : 65));
+            Is(update.State == 1 && !update.Text.Contains("1% low"), "only NotchHUD changed: " + update);
+            var later = V(C(8), Lows(k => k < 13 ? "3.4.2" : "3.4.4", k => k < 8 ? 40 : k < 13 ? 55 : 90));
+            SessionRecord One(string app, float low, int stutters) => new() { Game = "G", Exe = "g", Seconds = 600, Avg = 100, Low1 = low, Low01 = low / 2, Smoothness = (int)low, Stutters = stutters, App = app };
+            string Row(SessionRecord a, SessionRecord b, string name) { var x = CompareForm.Rows(a, b).Single(r => r.name == name); return x.change + x.better; }
+            Is(Row(One("3.4.2", 40, 9), One("3.4.4", 60, 9), "1% low") == "measured differently0" && Row(One("3.4.4", 60, 9), One("3.4.2", 40, 9), "Smoothness") == "measured differently0", "two sessions of different kinds");
+            Is(Row(One("3.4.2", 40, 0), One("3.4.4", 60, 9), "1% low") == "+50%1" && Row(One("3.4.4", 40, 9), One("3.4.4", 60, 9), "0.1% low") == "+50%1", "and of the same");
+            Is(later.State == 2 && later.Text.Contains("(40 → 55)"), "the update came later: " + later);
+        }
         v = V(C(8), Enumerable.Range(0, 16).Select(k => S(k, J(100))).ToList());
         Is(v.State == 1 && v.Basis.Contains("would not stand out"), "no difference: " + v);
         Is(V(C(8), up.Take(9).ToList())is { State: 0 } w0 && w0.Text.StartsWith("Waiting"), "waits");

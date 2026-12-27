@@ -287,6 +287,13 @@ static class LearnTestsMain
             }
             Is(wrong == 0, $"the newer round counts, {wrong} of 20 times it did not");
         }
+        // lows that only NotchHUD measures better are no lasting change of the game
+        {
+            List<SessionRecord> Lows(string later) => Mk(24, _ => J(100), (k, r) => { r.App = k < 12 ? "3.4.2" : later; r.Low1 = J(k < 12 ? 40 : 62); });
+            bool Told(string later) => Learner.Lessons(Lows(later)).Any(l => l.Kind == "shift" && l.Text.StartsWith("The 1% low"));
+            Is(Told("3.4.3"), "better lows are told");
+            Is(!Told("3.4.4"), "but not when they are only measured better");
+        }
         // power
         Put(Mk(12, _ => J(100), (k, r) =>
         {
