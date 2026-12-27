@@ -5,7 +5,7 @@ What changed in each version. Downloads and full notes are on the [releases page
 ## 3.4.2 (2026-12-27)
 
 ### Fixed
-- **Windows are readable on screens with scaling** (125 %, 150 % and more, as on most laptops). Only the letters grew there: texts were cut in half, labels lay under fields and buttons were too narrow. Now all of a window grows, columns of lists and drawings included. The notch and the Cockpit always did.
+- **Windows are readable on screens with scaling** (125 %, 150 % and more, as on most laptops). Only the letters grew there: texts were cut in half, labels lay under fields and buttons were too narrow. Now all of a window grows, columns of lists and drawings included. The notch itself always did.
 - A window never opens larger than the screen. On short ones stutter replay and the benchmark make room for what matters.
 - Two texts of the settings were too long in German and Spanish.
 
