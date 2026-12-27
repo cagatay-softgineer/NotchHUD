@@ -30,6 +30,54 @@ static class DressTestsMain
 
     static T Find<T>(Control c) where T : Control => c.Controls.OfType<T>().FirstOrDefault() ?? c.Controls.Cast<Control>().Select(Find<T>).FirstOrDefault(x => x != null)!;
 
+    /// <summary>The report of a session: events land where they belong, and odd or old sessions open as well.</summary>
+    static void Reports()
+    {
+        var m = ReportHead.Parse("107:06  FPS drop · 25 now · 137 average");
+        Is(m is { Sec: 6426, Kind: 2 } && m.Text == "FPS drop · 25 now · 137 average", "past an hour: " + m);
+        Is(ReportHead.Parse("0:24  Loading screen ended · 10 s, left out of the stats").Kind == 0 && ReportHead.Parse("9:13  Video memory filling up · full in about 63 s").Kind == 1 && ReportHead.Parse("something else").Text == "" && ReportHead.Parse("").Text == "" && ReportHead.Parse("99999999999:00  x").Text == "", "kinds, and lines that are no events");
+        SessionRecord R(Action<SessionRecord>? more = null) { var r = new SessionRecord { Game = "G", Start = new DateTime(2020, 1, 1), Seconds = 1200, Avg = 100, Low1 = 60, Low01 = 40, Smoothness = 70, Stutters = 9, Curve = Enumerable.Repeat(100, 20).ToList(), CurveSec = 60, Events = new() { "1:30  Stutter · 3 frame spikes in 10 s", "1:59  FPS drop · 40 now", "90:00  later than the curve goes" } }; more?.Invoke(r); return r; }
+        using (var h = new ReportHead(R())) Is(h.At(1).Count == 2 && h.At(0).Count == 0 && h.At(19).Count == 1, "events in their step");
+        var odd = new (string, SessionRecord)[]
+        {
+            ("usual", R()), ("no curve", R(r => r.Curve = null)), ("no events", R(r => r.Events = new())), ("all zero", R(r => { r.Curve = new List<int>(new int[8]); r.Avg = r.Low1 = r.Low01 = 0; })),
+            ("enormous", R(r => { r.Curve = Enumerable.Range(0, 60).Select(i => i * 1000).ToList(); r.CurveSec = 3600; r.Avg = 99999; r.Stutters = 1234567; r.Game = new string('W', 300); })), ("short", R(r => { r.Seconds = 5; r.Curve = new() { 1, 2, 3 }; })), ("not numbers", R(r => (r.Avg, r.Low1) = (float.NaN, float.PositiveInfinity))),
+        };
+        foreach (string lang in new[] { "en", "tr", "de", "es" })
+        {
+            L.Use(lang);
+            foreach (var (name, r) in odd)
+                try
+                {
+                    using var f = new ReportForm(r) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
+                    f.Show();
+                    var head = f.Controls.OfType<ReportHead>().Single();
+                    foreach (int w in new[] { 1600, 820, 620 }) { f.Width = w; for (int i = -1; i < 60; i += 20) { head.Point(i); Shot(head).Dispose(); } }
+                    ok++;
+                }
+                catch (Exception ex) { Is(false, $"{lang} {name}: {ex.GetType().Name} {ex.Message}"); }
+        }
+        // What a timeline is made of most, in every language: a piece between two dots that is not known stays English.
+        string[] lines =
+        {
+            "Stutter · 7 frame spikes in 10 s", "Stutter · 7 frame spikes in 10 s · memory is nearly full", "Stutter · 7 frame spikes in 10 s · the game was compiling shaders", "FPS drop · 71 now · 164 average", "FPS drop · 71 now · 164 average · a heavier scene for the graphics card",
+            "Game froze · 1.2 s without a new frame", "Video memory filling up · full in about 71 s · lower texture quality", "Video memory full · 3.8 / 3.9 GB · lower texture quality", "CPU heating up · 84° now · 90° in about 1 min · check the cooler", "GPU clocks dropping · 390 MHz under full load · held back by a power or driver limit",
+            "Background load · chrome is using 9% of the CPU · close it while you play", "Stutter on a timer · a hitch every 8.9 s · close monitoring or RGB software one by one", "V-Sync is halving your FPS · locked at 100 on a 200 Hz display · use FreeSync or a frame cap instead", "22% below your usual · 131 vs 168 FPS", "Memory nearly full · 30.0 / 31.1 GB in use · close other programs",
+            "Loading screen ended · 10 s, left out of the stats", "Mostly smooth session at 121 FPS, 19% below last time, 66 stutters.", "Smooth session at 99 FPS, in line with your usual.", "Smooth run at 100 FPS.", "Rough session at 44 FPS, 69 stutters mostly during throttling.", "CPU running hot · 92° · the limit is 95° · check the cooler", "Rough session at 188 FPS, 14% above your usual, 3232 stutters. Limited by the graphics card. Froze 3 times. 2 loading screens left out of the numbers.",
+        };
+        var english = new System.Text.RegularExpressions.Regex(@"\b(the|is|are|in|of|and|at|session|run|usual|stutters|now|average|about|under|your|while|without|out|frame|full|below|above|close|check|lower|limit|by|times|loading|screens?|cooler|locked)\b");
+        foreach (string lang in new[] { "tr", "de", "es" })
+        {
+            L.Use(lang);
+            foreach (string line in lines)
+            {
+                string t = L.T(line);
+                Is(!english.IsMatch(t.Replace("in 10 s", "").Replace("Boost", "")) || lang == "de" && !System.Text.RegularExpressions.Regex.IsMatch(t, @"\b(the|is|are|and|now|average|about|frame|full|above|below|check|lower|session|usual|stutters)\b"), $"{lang}: {t}");
+            }
+        }
+        L.Use("en");
+    }
+
     /// <summary>The replay's bar of reasons: right numbers, and a click that filters the list and nothing else.</summary>
     static void Breakdown()
     {
@@ -146,6 +194,7 @@ static class DressTestsMain
         Is(plain.SelectedIndex == 1, "plain list: " + plain.SelectedIndex);
 
         Breakdown();
+        Reports();
         Is(Sensors.FanName("Fan #1", "IT8", new[] { "Fan #1", "Fan #2" }) == "Fan #1" && Sensors.FanName("Fan #2", "IT8", new[] { "Fan #2", "Fan #2" }) == "Fan #2 (IT8)", "two fans of one name");
 
         var ticks = new CheckedListBox { Left = 350, Top = 230, Width = 200, Height = 100, BackColor = Dark.Field, ForeColor = Dark.Text, CheckOnClick = true };

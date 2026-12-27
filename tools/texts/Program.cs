@@ -83,11 +83,19 @@ void Take(ExpressionSyntax n, string file, SyntaxTree tree)
     foreach (string way in Ways(n))
         foreach (string line in way.Split('\n'))
         {
-            string s = Regex.Replace(line, Gap + "+", Gap.ToString()).Trim(' ', '•', '·', '▲', '●', '✓');
-            if (!Shown(s)) continue;
-            int i = 0;
-            s = Regex.Replace(s, Gap.ToString(), _ => $"{{{i++}}}");
-            if (i <= 9) texts.TryAdd(s, $"{Path.GetFileName(file)}:{tree.GetLineSpan(n.Span).StartLinePosition.Line + 1}");
+            // ". Froze twice" is a sentence that is added to others.
+            string s = Regex.Replace(Regex.Replace(line, @"^\. (?=\p{L})", ""), Gap + "+", Gap.ToString()).Trim(' ', '•', '·', '▲', '●', '✓');
+            // The app looks up what stands between two dots on its own, for something else can be filled in after it.
+            // What is glued to the end, such as a reason that is not always known, may be missing as well.
+            string Bare(string p) => p.Length > 6 && p[^1] == Gap && (char.IsLetterOrDigit(p[^2]) || p[^2] is '%' or '°') ? p[..^1] : p;
+            foreach (string part in s.Contains(" · ") || Bare(s) != s ? s.Split(" · ").SelectMany(p => new[] { p, Bare(p) }).Append(s).Distinct() : new[] { s })
+            {
+                string one = part.Trim(' ', '•', '·', '▲', '●', '✓');
+                if (!Shown(one)) continue;
+                int i = 0;
+                one = Regex.Replace(one, Gap.ToString(), _ => $"{{{i++}}}");
+                if (i <= 9) texts.TryAdd(one, $"{Path.GetFileName(file)}:{tree.GetLineSpan(n.Span).StartLinePosition.Line + 1}");
+            }
         }
     foreach (var inner in n.DescendantNodes().OfType<InterpolationSyntax>().SelectMany(h => h.Expression.DescendantNodesAndSelf(x => !Whole(x)).Where(Whole)).Distinct())
         if (!Hidden(inner)) Take((ExpressionSyntax)inner, file, tree);

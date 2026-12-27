@@ -149,50 +149,60 @@ sealed class ReportForm : Form
 {
     public ReportForm(SessionRecord r)
     {
-        Dark.Apply(this, $"NotchHUD report: {r.Game}", new Size(760, 640));
+        Dark.Apply(this, $"NotchHUD report: {r.Game}", new Size(820, 760));
+        MinimumSize = new Size(620, 480);
 
+        var head = new ReportHead(r) { Dock = DockStyle.Top };
+        head.Height = head.Wanted;
         var box = new RichTextBox
         {
             Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None,
             BackColor = Dark.Back, ForeColor = Dark.Text, Font = new Font("Segoe UI", 10f),
             DetectUrls = false,
         };
-        Controls.Add(box);
+        var pad = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14, 4, 6, 0) }; // in line with the numbers above
+        pad.Controls.Add(box);
+        Controls.Add(pad);
 
-        void Line(string text, Color color, float size = 10f, bool bold = false)
+        using var plain = new Font("Segoe UI", 10f); using var strong = new Font("Segoe UI Semibold", 8.5f);
+        void Piece(string text, Color color, Font font)
         {
             box.SelectionStart = box.TextLength;
             box.SelectionColor = color;
-            box.SelectionFont = new Font(bold ? "Segoe UI Semibold" : "Segoe UI", size);
-            box.AppendText(L.T(text) + Environment.NewLine);
+            box.SelectionFont = font;
+            box.AppendText(text);
         }
+        void Line(string text, Color color, bool head = false) => Piece(L.T(text) + Environment.NewLine, color, head ? strong : plain);
 
-        int s = r.Seconds;
-        string len = s >= 3600 ? $"{s / 3600} h {s / 60 % 60} min" : $"{s / 60} min {s % 60} s";
-        Line(r.Game, Dark.Text, 15f, true);
-        Line($"{r.Start:dddd d MMMM yyyy, HH:mm} · {len} · {(r.Kind == "benchmark" ? "benchmark" : "play session")}", Dark.Dim);
+        Line("WHAT HAPPENED AND WHY", Dark.Dim, true);
+        // Only the sign has the colour: whole paragraphs in red are hard to read. What cost frames comes first.
+        foreach (var (text, level) in SessionReport.Explain(r).OrderByDescending(x => x.level))
+        {
+            Piece(level == 2 ? "▲  " : level == 1 ? "●  " : "✓  ", level == 2 ? Theme.Hot : level == 1 ? Theme.Warn : Theme.Good, plain);
+            Line(text, level > 0 ? Dark.Text : Dark.Dim);
+        }
         Line("", Dark.Text);
 
-        Line("NUMBERS", Dark.Dim, 8.5f, true);
-        Line($"{r.Avg:0} FPS average · {r.Low1:0} 1% low · {r.Low01:0} 0.1% low · smoothness {r.Smoothness}/100", Dark.Text);
+        Line("NUMBERS", Dark.Dim, true);
         Line($"CPU up to {r.MaxCpuTemp:0}°" + (r.MaxCpuClockMHz > 0 ? $" at {r.MaxCpuClockMHz / 1000:0.00} GHz" : "") +
              $" · GPU up to {r.MaxGpuTemp:0}° · {r.AvgGpuLoad:0}% GPU load · {r.PeakVramMB / 1024:0.0} GB video memory at peak", Dark.Text);
-        if (r.Cpu.Length > 0 || r.Gpu.Length > 0) Line("Played on " + string.Join(" and ", new[] { r.Cpu, r.Gpu }.Where(x => x.Length > 0)), Dark.Dim);
+        if (r.Cpu.Length > 0 || r.Gpu.Length > 0) Line("Played on " + string.Join(" · ", new[] { r.Cpu, r.Gpu }.Where(x => x.Length > 0)), Dark.Dim);
         if (r.AvgPing > 0) Line($"Ping {r.AvgPing:0} ms average, {r.MaxPing:0} ms worst, {r.PingLoss:0.#}% lost", Dark.Text);
         Line("", Dark.Text);
 
-        Line("WHAT HAPPENED AND WHY", Dark.Dim, 8.5f, true);
-        foreach (var (text, level) in SessionReport.Explain(r))
-            Line((level == 2 ? "▲ " : level == 1 ? "● " : "✓ ") + text, level == 2 ? Theme.Hot : level == 1 ? Theme.Warn : Theme.Good);
-        Line("", Dark.Text);
-
-        Line("TIMELINE", Dark.Dim, 8.5f, true);
+        Line("TIMELINE", Dark.Dim, true);
         if (r.Events.Count == 0)
             Line("Nothing notable was recorded: no alerts, throttling or Windows errors. (Sessions from before this update have no timeline.)", Dark.Dim);
         foreach (string e in r.Events)
-            Line(e, e.Contains("Windows:") || e.Contains("Throttling started") ? Theme.Warn : Theme.Soft);
+        {
+            var m = ReportHead.Parse(e);
+            if (m.Text.Length > 0) Piece(e[..e.IndexOf(' ')].PadLeft(6) + "   ", Dark.Dim, plain);
+            Line(m.Text.Length > 0 ? m.Text : e, m.Kind == 2 ? Theme.Hot : m.Kind == 1 ? Theme.Warn : Theme.Soft);
+        }
 
         box.SelectionStart = 0;
+        Controls.Add(head);
+        pad.BringToFront();
 
         if (!Recording.Has(r.Start)) return;
         var bar = new Panel { Dock = DockStyle.Bottom, Height = 48 };
@@ -201,6 +211,6 @@ sealed class ReportForm : Form
         play.Click += (_, _) => new ReplayForm(new() { r }, r).Show();
         bar.Controls.Add(play);
         Controls.Add(bar);
-        box.BringToFront();
+        pad.BringToFront();
     }
 }

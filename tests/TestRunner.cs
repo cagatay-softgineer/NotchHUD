@@ -26,7 +26,7 @@ static class TestRunner
         ["apply"] = ApplyTestsMain.Main, ["cause"] = CauseTestsMain.Main, ["dress"] = DressTestsMain.Main, ["combo"] = ComboMain.Main, ["fix"] = FixTestsMain.Main, ["friend"] = FriendTestMain.Main, ["game"] = GameTestsMain.Main,
         ["improve"] = ImproveTestMain.Main, ["java"] = JavaTestsMain.Main, ["learn"] = LearnTestsMain.Main, ["link"] = LinkTestsMain.Main, ["new"] = NewTestsMain.Main,
         ["patch"] = PatchTestMain.Main, ["play"] = PlayTestMain.Main, ["replay"] = ReplayTestsMain.Main, ["share"] = ShareTestMain.Main, ["tests"] = TestsMain.Main,
-        ["three"] = ThreeTestsMain.Main, ["live"] = LiveTryMain.Main, ["soak"] = SoakMain.Main, ["perf"] = a => { PerfMain.Main(a); return 0; },
+        ["three"] = ThreeTestsMain.Main, ["live"] = LiveTryMain.Main, ["soak"] = SoakMain.Main, ["events"] = EventTextsMain.Main, ["perf"] = a => { PerfMain.Main(a); return 0; },
     };
 
     [STAThread]

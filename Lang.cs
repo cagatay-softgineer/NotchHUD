@@ -96,7 +96,7 @@ static class L
 
     internal static void Use(LanguageFile file, string code) => Set(Read(file), code);
 
-    static readonly HashSet<string> Counted = new() { "session", "sessions", "game", "games", "hours", "stutter", "stutters", "setting", "settings", "points", "records", "cutscene", "cutscenes", "h", "min", "s", "avg", "now" };
+    static readonly HashSet<string> Counted = new() { "session", "sessions", "game", "games", "hours", "stutter", "stutters", "setting", "settings", "points", "records", "cutscene", "cutscenes", "h", "min", "s", "avg", "now", "Smooth", "Mostly smooth", "Rough" };
 
     static readonly Regex Hole = new(@"\{(\d)\}", RegexOptions.Compiled);
 
@@ -233,7 +233,7 @@ static class L
             if (s.Length <= p.Head.Length + p.Tail.Length || !s.StartsWith(p.Head, StringComparison.Ordinal) || !s.EndsWith(p.Tail, StringComparison.Ordinal)) continue;
             Match m;
             try { m = p.Match.Match(s); } catch (RegexMatchTimeoutException) { continue; }
-            if (!m.Success || p.Number && !m.Groups["h0"].Value.Any(char.IsDigit)) continue;
+            if (!m.Success || p.Number && !(m.Groups["h0"].Value is { Length: <= 12 } n && n.Any(char.IsDigit))) continue;
             // With few words of its own a sentence would swallow others: a full stop inside what is filled in means it did.
             if (m.Groups.Cast<Group>().Skip(1).Any(g => g.Value.Contains(". ") || g.Value.Contains(" · ") || g.Value.Contains('\n'))) continue;
             return Hole.Replace(p.To, h => { string v = m.Groups["h" + h.Groups[1].Value].Value; return Find(b, v, depth + 1) ?? v; });

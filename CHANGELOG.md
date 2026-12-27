@@ -2,6 +2,18 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.4.0 (2026-12-27)
+
+### New
+- **The session report shows what happened:** the five numbers that matter, and the frame rate over the whole session with a dot for every event. Point at the graph to see the moment. Sessions from version 1.8.0 on have a graph.
+
+### Better
+- **Less memory:** the sensor library kept every reading of the last 24 hours, which nobody used, and .NET let up to 128 MB of garbage pile up on processors with a large cache.
+- In the report, what cost frames comes first, and only its sign is red.
+
+### Fixed
+- **Many pieces of alerts, timelines and session notes stayed English** in Turkish, German and Spanish, among them the most frequent ones, such as "7 frame spikes in 10 s". The tool that looks for missing texts did not check them; now it does.
+
 ## 3.3.0 (2026-12-27)
 
 ### New

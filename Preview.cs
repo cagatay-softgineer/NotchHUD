@@ -213,6 +213,17 @@ sealed partial class NotchWindow
             if (sync || pause || own || shaders || burst) (s.Stutters, s.Worst) = (1 + rnd.Next(2), 60 + rnd.Next(120));
             tape.Add(s);
         }
+        var told = new SessionRecord
+        {
+            Game = "Sample Racer", Exe = "racer", Start = new DateTime(2026, 12, 19, 20, 0, 0), Seconds = 5400, Avg = 118, Low1 = 71, Low01 = 42, Smoothness = 72, Stutters = 96, Limit = "GPU", AvgGpuLoad = 96, MaxGpuTemp = 74, MaxCpuTemp = 78, PeakVramMB = 7400, MaxCpuClockMHz = 5200, AvgPing = 18, MaxPing = 44,
+            StutterCause = Detective.Shaders, StutterLift = 5.8f, StutterShare = 46, StutterAlso = Detective.Disk, StutterAlsoShare = 19, Held95 = 82, Cpu = "Sample CPU", Gpu = "Sample Card", CurveSec = 120,
+            Curve = Enumerable.Range(0, 45).Select(i => (int)(118 + 16 * Math.Sin(i / 5.0) + rnd.Next(12) - (i is 17 or 18 or 31 ? 46 : 0))).ToList(),
+            Events = new() { "0:48  Loading screen ended · 21 s, left out of the stats", "4:12  Stutter · 5 frame spikes in 10 s · the game was compiling shaders", "34:40  FPS drop · 62 now · 118 average · a new part of the world was loading", "35:20  Stutter · 7 frame spikes in 10 s · loading from the disk", "35:41  Stutter · 4 frame spikes in 10 s", "35:58  Video memory full · 7.6 / 8.0 GB · lower texture quality", "36:10  Stutter · 3 frame spikes in 10 s · video memory is full", "62:30  FPS drop · 58 now · 120 average", "80:02  Loading screen ended · 9 s, left out of the stats" },
+        };
+        using var report = new ReportForm(told);
+        report.Controls.OfType<ReportHead>().First().Point(17);
+        Shot(report, "report");
+
         using var replay = new ReplayForm(new(), null, tape);
         Shot(replay, "replay");
 

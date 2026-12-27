@@ -237,7 +237,7 @@ A live window that lists the busiest programs by **CPU, GPU, memory and disk**. 
 
 ### Session history and reports
 - Every session longer than a minute is saved. Each record includes average FPS, lows, stutters, throttling, ping, time spent in each scene, and a timeline.
-- **Session report**: the numbers, a ranked "what happened and why", and a timeline of events (throttling, freezes, alerts, Windows errors).
+- **Session report**: the numbers that matter, the frame rate over the session with a dot for every event, a ranked "what happened and why", and a timeline (throttling, freezes, alerts, Windows errors).
 - Compare a session against your usual performance in the same game.
 - **History window**: hours played per game, or one game's average and 1% low session by session. Pick two rows to compare them side by side. Export to CSV, or delete records.
 - **Nothing lost in a crash**: the running session is saved every minute and recovered at the next start, marked as cut short.
