@@ -171,6 +171,7 @@ static class DressTestsMain
         var late = New(350, 330);
         for (int i = 0; i < 3; i++) late.Items.Add(new ListViewItem(new[] { "x", "1", "y" }));
         panel.Controls.Add(late);
+        late.Scale(new SizeF(Dark.Grown(f), Dark.Grown(f))); // as the settings do with a page that is put together later
         Pump(200);
         Is(late.OwnerDraw && late.Columns.Cast<ColumnHeader>().Sum(c => c.Width) == late.ClientSize.Width, "a list added later is dressed too");
         for (int i = 0; i < 60; i++) late.Items.Add(new ListViewItem(new[] { "x" + i, "1", "y" }));
