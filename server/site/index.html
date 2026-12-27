@@ -12,6 +12,7 @@
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="stylesheet" href="style.css">
 <script src="words.js" defer></script>
+<script src="support.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -24,6 +25,7 @@
     <a href="#cards" data-t="navCards">Graphics cards</a>
     <a href="#processors" data-t="navCpus">Processors</a>
     <a href="#games" data-t="navGames">Games</a>
+    <a href="#support" data-t="navSupport">Supported</a>
     <a href="#privacy" data-t="navPrivacy">Privacy</a>
   </nav>
   <label class="lang"><span class="hide" data-t="language">Language</span>
@@ -71,6 +73,13 @@
     <h2 id="h-games" data-t="gamesTitle">Games</h2>
     <p data-t="gamesAbout">Average FPS while people really played, each with their own settings and resolution. That makes it a rough guide, not a test.</p>
     <div class="list" id="list-games"></div>
+  </section>
+
+  <section id="support" aria-labelledby="h-support">
+    <h2 id="h-support" data-t="supportTitle">Supported games and apps</h2>
+    <p data-t="supportAbout">What NotchHUD does for each program it knows by name. Every one is recognised and measured. Support is how much of the rest it does: recognised by name 15 points, measured 25, knows what it needs 10, settings read 20, settings changed for you 15, advice 15.</p>
+    <div class="list" id="list-support"></div>
+    <p class="fine" data-t="supportNote">Every game is measured, also those not in the list. Apps are measured once NotchHUD recognises them. The list comes from the same file the app fetches each day.</p>
   </section>
 
   <section id="join" aria-labelledby="h-join">

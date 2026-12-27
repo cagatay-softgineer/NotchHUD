@@ -452,6 +452,10 @@ sealed class SettingsForm : Form
         Check("Auto-optimizer: calm background apps while you play", C.Optimizer, v => C.Optimizer = v);
         Check("Record sessions for the stutter replay (the last 20, on this PC only)", C.Record, v => C.Record = v);
         Check("Always on: FPS for any app, not just games", C.AlwaysOn, v => C.AlwaysOn = v);
+        Header("IN APPS");
+        Check("Recognise apps such as Blender, OBS Studio and DaVinci Resolve", C.Apps, v => C.Apps = v);
+        Check("Browsers, video players and calls too", C.AppBrowsers, v => C.AppBrowsers = v);
+        Note("The notch then shows how much of the graphics card, its video encoder and the processor the app takes, and Games and settings what it found. Which apps are known is in the list on GitHub.");
         Check("Show over OpenGL/Vulkan fullscreen (Minecraft)", C.FullscreenFix, v => C.FullscreenFix = v);
         Header("ON THE DESKTOP");
         Check("Show what is playing, from any player", C.NowPlaying, v => C.NowPlaying = v);

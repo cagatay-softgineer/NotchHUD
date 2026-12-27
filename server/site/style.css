@@ -136,3 +136,8 @@ footer { width: min(1040px, 100% - 40px); margin: 20px auto 0; padding: 18px 0 4
   .take button { margin: 0 6px 0 0; }
   dl { grid-template-columns: 1fr; gap: 4px; } dd { margin-bottom: 12px; }
 }
+.support .cell { min-width: 150px; }
+.support .v { text-align: center; padding-left: 10px; padding-right: 10px; }
+.support tbody td:nth-child(7) { min-width: 120px; padding-left: 14px; }
+.support tbody td:last-child { color: var(--soft); }
+.support tbody th small { display: block; color: var(--soft); font-weight: 400; font-size: 13px; }

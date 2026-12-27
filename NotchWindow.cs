@@ -33,6 +33,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         public string Name = "", Exe = "";
         public string Key = "";       // history key: usually Exe, "Minecraft" for Java Minecraft (whose Exe is javaw)
         public bool Casual;           // tracked only because of always-on mode: no history, optimizer or pre-flight
+        public AppInfo? App;          // a known app such as Blender: casual, with readings of its own (see Apps.cs)
         public Bitmap? Icon;
         public DateTime Start;
         public long StartTick;
@@ -431,8 +432,10 @@ sealed partial class NotchWindow : Form, ISettingsHost
         int fg = (int)fgRaw;
 
         if (_session != null && second && !Alive(_session.Pid)) EndSession();
-        // An app tracked only by always-on mode is dropped as soon as you leave it.
-        if (_session is { Casual: true } && fg != _session.Pid && fg != Environment.ProcessId) EndSession();
+        // An app tracked only by always-on mode is dropped as soon as you leave it. A known app stays until it closes
+        // or something else starts: you come back to it.
+        if (_session is { Casual: true, App: null } && fg != _session.Pid && fg != Environment.ProcessId) EndSession();
+        if (_session is { App: { } on } && (!_config.Apps || !_config.AppBrowsers && Everyday(on))) EndSession();
 
         // The notch must stay above whatever just came to the front (borderless and fullscreen games too).
         if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) FixExclusiveFullscreen(fgWnd);
@@ -445,7 +448,13 @@ sealed partial class NotchWindow : Form, ISettingsHost
         // A new game: something that keeps presenting frames in the foreground.
         // In always-on mode any app that is drawing frames counts.
         bool candidate = false, isGame = false;
-        if (fg != 0 && fg != Environment.ProcessId && (_session == null || fg != _session.Pid)
+        // A known app counts as soon as it is in front, drawing or not: Blender rendering shows nothing new for minutes.
+        // A game you left for a moment keeps its session: an app never takes it over.
+        // And a known app is never taken for a game, even from a game's folder (Blender from Steam).
+        AppInfo? known = fg != 0 && fg != Environment.ProcessId ? AppOf(fg) : null;
+        AppInfo? app = known != null && (_session == null || _session.Casual && fg != _session.Pid) ? known : null;
+        if (app != null) candidate = true;
+        else if (known == null && fg != 0 && fg != Environment.ProcessId && (_session == null || fg != _session.Pid)
             && _frames.TryGet(fg, _scratch, false, out var cand) && cand.AgeMs < 1500)
         {
             isGame = cand.FramesLastSec >= 20 && LooksLikeGame(fg, fgWnd);
@@ -458,7 +467,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             if (_candTicks >= (isGame ? 8 : 4))
             {
                 if (_session != null) EndSession();
-                StartSession(fg, fgWnd, casual: !isGame);
+                StartSession(fg, fgWnd, casual: !isGame, app);
             }
         }
         else _candPid = 0;
@@ -489,7 +498,19 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
 
         _inGame = false;
-        if (_session != null && fg == _session.Pid)
+        _inApp = false;
+        if (_session is { App: not null } inApp && fg == inApp.Pid)
+        {
+            // Not a game: no FPS alerts, stutter flashes or game cards. Its frame rate is only shown.
+            _inApp = true;
+            _appFps = _frames.TryGet(fg, _scratch, false, out var af) && af.AgeMs < 3000 ? af.Current : 0;
+            if (second && _app != null)
+            {
+                _app.Kick();
+                _app.Second(_appFps, _sensors);
+            }
+        }
+        else if (_session != null && fg == _session.Pid)
         {
             bool full = second || _stats.Average <= 0;
             if (_frames.TryGet(fg, _scratch, full, out var s) && s.AgeMs < 3000)
@@ -749,6 +770,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
 
         TellWeek();
+        TellApp();
         HelpImprove(now);
         if (_modeText.Length > 0 && _alert == null && !_panel) { ShowAlert(new Alert("mode", "Game mode", _modeText, Theme.Accent(_config.Accent)), 3500); _modeText = ""; }
 
@@ -920,7 +942,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
     // ------------------------------------------------------------ sessions
 
-    void StartSession(int pid, IntPtr wnd, bool casual)
+    void StartSession(int pid, IntPtr wnd, bool casual, AppInfo? app = null)
     {
         var s = new GameSession { Pid = pid, Start = DateTime.Now, StartTick = Environment.TickCount64 };
         try
@@ -962,6 +984,15 @@ sealed partial class NotchWindow : Form, ISettingsHost
         {
             s.Name = "Minecraft Bedrock";
             s.Key = "Minecraft Bedrock";
+        }
+        if (app != null)
+        {
+            s.App = app;
+            s.Name = app.Name;
+            _app?.Dispose();
+            var watch = _app = new AppWatch(app, s.Exe);
+            if (app.Read == "obs") ThreadPool.QueueUserWorkItem(_ => watch.Obs = Apps.Obs());
+            casual = true;
         }
         if (s.Name.Length > 34) s.Name = s.Name[..33].TrimEnd() + "…";
 
@@ -1032,8 +1063,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
                 if (voice) Voice.Say(bad == 0 ? "All systems go." : bad == 1 ? "One thing to check." : $"{bad} things to check.");
             });
         }
-        else { s.Checks = new List<Check>(); ReadGame(s); }
-        Log.Write($"session start: {s.Name} ({s.Exe}, pid {pid}{(casual ? ", always-on" : "")})");
+        else { s.Checks = new List<Check>(); if (app == null) ReadGame(s); }
+        Log.Write($"session start: {s.Name} ({s.Exe}, pid {pid}{(app != null ? ", app" : casual ? ", always-on" : "")})");
     }
 
     void EndSession()
@@ -1057,6 +1088,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
         EndMode();
         EndTape(keep: !s.Casual && h is { Seconds: >= 60 });
+        if (s.App != null) EndApp(s);
         if (s.Casual) return; // always-on apps are not games: keep them out of history
         if (h == null || h.Seconds < 60) { History.ClearUnfinished(); return; }
         var rec = MakeRecord("session", s, h, s.Acc, s.Start, clue);
@@ -1325,7 +1357,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             : _card != null ? View.Card
             : _config.Animate && now - _bootStart < BootMs ? View.Boot
             : _inGame && _config.Intro && _session!.IntroActive(now) ? View.Intro
-            : _inGame ? View.Compact
+            : _inGame || _inApp ? View.Compact
             : View.Idle;
         // The wide bar replaces the small notch; alerts and result cards show in its centre.
         if (_config.Wide && v is View.Idle or View.Compact or View.Alert or View.Card) v = View.Wide;
@@ -1453,6 +1485,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                 return;
         }
 
+        if (_inApp && s?.App != null && v == View.Compact) { AddApp(_row, s, wide: false); return; }
         bool game = _inGame && s != null && (v == View.Compact || v == View.Panel || v == View.Intro);
         AddModules(_row, game ? Surface.Game : Surface.Idle, v == View.Panel);
     }
@@ -1686,7 +1719,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
         bool game = _inGame && s != null;
 
         // ---- left: the game
-        if (game) AddModules(_row, Surface.WideGame, false);
+        if (_inApp && s?.App != null) AddApp(_row, s, wide: true);
+        else if (game) AddModules(_row, Surface.WideGame, false);
         else
         {
             _row.Add(new Item { Kind = K.Dot, Color = accent });
@@ -3487,7 +3521,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     {
         _config.AlwaysOn = !_config.AlwaysOn;
         _config.Save();
-        if (!_config.AlwaysOn && _session is { Casual: true }) EndSession();
+        if (!_config.AlwaysOn && _session is { Casual: true, App: null }) EndSession();
         ShowAlert(new Alert("always", _config.AlwaysOn ? "Always on" : "Games only",
             _config.AlwaysOn ? "FPS for any app that is drawing frames" : "FPS only for games", Theme.Accent(_config.Accent)), 2500);
     }

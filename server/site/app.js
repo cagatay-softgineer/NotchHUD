@@ -10,6 +10,7 @@ const picks = { a: { kind: 'code', text: '' }, b: { kind: 'own' } };
 const sort = { gpu: 'graphics', cpu: 'single' }, filter = { gpu: '', cpu: '' };
 const every = { by: 'total', up: false, find: '', most: 25 };
 let game = '';
+const support = { show: 'all', find: '', most: 40 };
 
 const t = (key, ...v) => (WORDS[lang][key] ?? WORDS.en[key]).replace(/\{(\d)\}/g, (_, i) => v[i]);
 const num = v => v.toLocaleString(lang, { useGrouping: false });
@@ -216,6 +217,31 @@ function drawGames() {
   fill();
 }
 
+// What NotchHUD does for each game and app it knows, from support.js, which tools/make-games.py writes.
+const KINDS = { Game: 'kindGame', '3D': 'k3d', 'Video editing': 'kVideo', 'Streaming and recording': 'kStream', 'Video converter': 'kEncode', 'Photo and drawing': 'kPhoto', 'Game engine': 'kEngine', CAD: 'kCad', AI: 'kAi', Browser: 'kBrowser', 'Video player': 'kPlayer', 'Calls and chat': 'kCall' };
+const NOTES = { 'anti-cheat: read only': 'nAnti', 'every launcher': 'nLaunchers', 'aims for high FPS': 'nFast', 'light on hardware': 'nLight', 'encoder read from the profile in use': 'nObs' };
+function drawSupport() {
+  const box = $('list-support'), all = window.SUPPORT?.rows ?? [], body = el('div');
+  const said = (map, v) => map[v] ? t(map[v]) : v;
+  const fill = () => {
+    const words = support.find.toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = all.filter(r => (support.show === 'all' || (support.show === 'apps') === r.app) && words.every(w => `${r.name} ${said(KINDS, r.kind)}`.toLowerCase().includes(w)));
+    if (!rows.length) return body.replaceChildren(el('p', { className: 'note' }, t('noSupport')));
+    const yes = (r, k) => el('td', { className: 'v', 'data-n': t({ needs: 'supNeeds', read: 'supRead', changed: 'supChanged' }[k]) }, r.has.includes(k) ? '✓' : '–');
+    body.replaceChildren(el('div', { className: 'wide' }, el('table', { className: 'every support' },
+      el('thead', {}, el('tr', {}, ...['supName', 'supKind', 'supRate', 'supNeeds', 'supRead', 'supChanged', 'supAdvice'].map((k, i) => el('th', { scope: 'col', className: i >= 3 && i <= 5 ? 'v' : '' }, t(k))))),
+      el('tbody', {}, ...rows.slice(0, support.most).map(r => el('tr', {},
+        el('th', { scope: 'row' }, r.name, r.notes.length ? el('small', {}, r.notes.map(n => said(NOTES, n)).join(', ')) : null), el('td', { 'data-n': t('supKind') }, said(KINDS, r.kind)), el('td', { className: 'cell', 'data-n': t('supRate') }, bar(r.rate, 100)),
+        yes(r, 'needs'), yes(r, 'read'), yes(r, 'changed'),
+        el('td', { 'data-n': t('supAdvice') }, t(!r.app ? 'advPlay' : r.tips ? 'advTips' : 'advChecks'))))))),
+      el('div', { className: 'under' }, el('span', {}, t('shownOf', num(Math.min(support.most, rows.length)), num(rows.length))), rows.length > support.most ? el('button', { type: 'button', onclick: () => { support.most += 100; fill(); } }, t('more')) : null));
+  };
+  const shows = ['all', 'games', 'apps'], buttons = shows.map(s => el('button', { type: 'button', onclick: () => { support.show = s; support.most = 40; press(); fill(); } }, t({ all: 'supAll', games: 'supGames', apps: 'supApps' }[s])));
+  const press = () => buttons.forEach((b, i) => b.setAttribute('aria-pressed', shows[i] === support.show));
+  box.replaceChildren(el('div', { className: 'tools' }, ...buttons, el('input', { type: 'search', placeholder: t('supFind'), 'aria-label': t('supFind'), value: support.find, oninput: e => { support.find = e.target.value; support.most = 40; fill(); } })), body);
+  press(); fill();
+}
+
 // ---------------------------------------------------------------- the address: everything behind #, which stays in the browser
 
 function write() {
@@ -253,7 +279,7 @@ function drawAll() {
   document.title = t('pageTitle');
   $('lang').value = lang;
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
-  drawPick('a'); drawPick('b'); drawBoard(); drawAllPcs(); drawList('gpu'); drawList('cpu'); drawGames();
+  drawPick('a'); drawPick('b'); drawBoard(); drawAllPcs(); drawList('gpu'); drawList('cpu'); drawGames(); drawSupport();
 }
 
 for (const a of document.querySelectorAll('a[href^="#"]')) a.addEventListener('click', e => {

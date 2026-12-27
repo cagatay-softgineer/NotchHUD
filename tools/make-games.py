@@ -6,6 +6,7 @@ graphics cards are kept in this file.
 
     python tools/make-games.py            fetch the requirements again and write games.json
     python tools/make-games.py cache.json use requirements saved earlier
+    python tools/make-games.py --keep     keep the requirements in games.json
 """
 import concurrent.futures, datetime, html, json, pathlib, re, sys, time, urllib.request
 
@@ -240,6 +241,155 @@ ELSEWHERE = [  # not on Steam, or named after another program: no store page to 
 ]
 
 
+# ------------------------------------------------------------------ apps
+# Programs that are not games but work the graphics card or the processor hard. NotchHUD recognises them by the
+# name of their process, shows what matters for their kind, and checks what it measured. Process names and menu
+# paths are general knowledge about these programs, not read from them.
+KINDS = {  # kind: (name, readings on the notch)
+    '3d': ('3D', ['gpu', 'vram', 'cpu', 'fps']),
+    'video': ('Video editing', ['gpu', 'vram', 'cpu', 'dec', 'enc']),
+    'stream': ('Streaming and recording', ['enc', 'gpu', 'cpu', 'fps']),
+    'encode': ('Video converter', ['enc', 'cpu', 'gpu']),
+    'photo': ('Photo and drawing', ['gpu', 'vram', 'cpu']),
+    'engine': ('Game engine', ['fps', 'gpu', 'vram', 'cpu']),
+    'cad': ('CAD', ['fps', 'gpu', 'vram', 'cpu']),
+    'ai': ('AI', ['gpu', 'vram', 'cpu']),
+    'browser': ('Browser', ['gpu', 'dec', 'cpu', 'ram']),
+    'player': ('Video player', ['dec', 'gpu', 'cpu', 'fps']),
+    'call': ('Calls and chat', ['enc', 'cpu', 'gpu']),
+}
+CHROMIUM = 'Settings > System: turn on Use graphics acceleration when available, then start it again.'
+APPS = [
+    dict(name='Blender', kind='3d', exe=['blender'], tips=['Render on the graphics card: Edit > Preferences > System > Cycles Render Devices (OptiX for GeForce RTX, CUDA for older GeForce, HIP for Radeon, oneAPI for Arc), then Render Properties > Device > GPU Compute.']),
+    dict(name='Cinema 4D', kind='3d', exe=['Cinema 4D'], installed=['Maxon Cinema 4D', 'Cinema 4D']),
+    dict(name='Autodesk Maya', kind='3d', exe=['maya']),
+    dict(name='Autodesk 3ds Max', kind='3d', exe=['3dsmax']),
+    dict(name='Houdini', kind='3d', exe=['houdini', 'houdinifx', 'houdinicore']),
+    dict(name='ZBrush', kind='3d', exe=['ZBrush'], installed=['Maxon ZBrush', 'ZBrush']),
+    dict(name='Adobe Substance 3D Painter', kind='3d', exe=['Adobe Substance 3D Painter']),
+    dict(name='Unreal Editor', kind='engine', exe=['UnrealEditor', 'UE4Editor'], installed=[], tips=['Edit > Editor Preferences > General > Performance: turn on Use Less CPU when in Background, so the editor rests while you are in another program.']),
+    dict(name='Unity', kind='engine', exe=['Unity'], tips=['Edit > Preferences > General > Interaction Mode: Monitor Refresh Rate or Throttled keeps the editor from drawing as fast as it can.']),
+    dict(name='Godot', kind='engine', exe=['Godot*'], installed=[], tips=['Editor > Editor Settings > Interface > Editor: leave Update Continuously off, so the editor only draws when something changes.']),
+    dict(name='DaVinci Resolve', kind='video', exe=['Resolve'], tips=['Preferences > System > Memory and GPU > GPU processing mode: CUDA for GeForce, OpenCL for others.', 'For long footage from phones and cameras, make optimised or proxy media: they play back without stutter.']),
+    dict(name='Adobe Premiere Pro', kind='video', exe=['Adobe Premiere Pro'], tips=['File > Project Settings > General > Renderer: Mercury Playback Engine GPU Acceleration.', 'Edit > Preferences > Media: turn on hardware accelerated decoding and encoding.']),
+    dict(name='Adobe After Effects', kind='video', exe=['AfterFX'], tips=['File > Project Settings > Video Rendering and Effects > Use: Mercury GPU Acceleration.']),
+    dict(name='VEGAS Pro', kind='video', exe=['vegas*']),
+    dict(name='CapCut', kind='video', exe=['CapCut']),
+    dict(name='Shotcut', kind='video', exe=['shotcut']),
+    dict(name='Kdenlive', kind='video', exe=['kdenlive']),
+    dict(name='OBS Studio', kind='stream', exe=['obs64'], read='obs', note='encoder read from the profile in use', tips=['Encode on the graphics card: Settings > Output > Encoder: NVIDIA NVENC, AMD HW or QuickSync instead of x264.']),
+    dict(name='Streamlabs Desktop', kind='stream', exe=['Streamlabs OBS', 'Streamlabs Desktop'], installed=['Streamlabs'], tips=['Encode on the graphics card: Settings > Output > Video Encoder: a hardware encoder (NVENC, AMD or QuickSync) instead of x264.']),
+    dict(name='HandBrake', kind='encode', exe=['HandBrake'], tips=['Video > Video Encoder: a hardware encoder (NVEnc, AMD VCE or QSV) is many times faster, at a somewhat larger file for the same quality.']),
+    dict(name='Adobe Photoshop', kind='photo', exe=['Photoshop'], tips=['Edit > Preferences > Performance: turn on Use Graphics Processor.']),
+    dict(name='Adobe Lightroom Classic', kind='photo', exe=['Lightroom'], tips=['Edit > Preferences > Performance > Use Graphics Processor: Auto.']),
+    dict(name='Krita', kind='photo', exe=['krita'], tips=['Settings > Configure Krita > Display: turn on Canvas Graphics Acceleration.']),
+    dict(name='GIMP', kind='photo', exe=['gimp*']),
+    dict(name='Autodesk Fusion', kind='cad', exe=['Fusion360']),
+    dict(name='AutoCAD', kind='cad', exe=['acad']),
+    dict(name='SOLIDWORKS', kind='cad', exe=['SLDWORKS']),
+    dict(name='FreeCAD', kind='cad', exe=['FreeCAD']),
+    dict(name='LM Studio', kind='ai', exe=['LM Studio'], tips=['When loading a model, put as many layers on the graphics card as its memory holds (GPU offload). A model larger than the video memory runs mostly on the processor.']),
+    dict(name='Google Chrome', kind='browser', exe=['chrome'], tips=[CHROMIUM]),
+    dict(name='Microsoft Edge', kind='browser', exe=['msedge'], tips=['Settings > System and performance: turn on Use graphics acceleration when available, then start it again.']),
+    dict(name='Mozilla Firefox', kind='browser', exe=['firefox'], tips=['Settings > General > Performance: untick Use recommended performance settings, then tick Use hardware acceleration when available.']),
+    dict(name='Brave', kind='browser', exe=['brave'], tips=[CHROMIUM]),
+    dict(name='Opera', kind='browser', exe=['opera'], tips=['Settings > Browser > System: turn on Use hardware acceleration when available.']),
+    dict(name='VLC media player', kind='player', exe=['vlc'], tips=['Tools > Preferences > Input / Codecs > Hardware-accelerated decoding: Automatic.']),
+    dict(name='mpv', kind='player', exe=['mpv'], installed=[], tips=['Put hwdec=auto in mpv.conf, so the graphics card decodes the video.']),
+    dict(name='MPC-HC', kind='player', exe=['mpc-hc64', 'mpc-hc']),
+    dict(name='PotPlayer', kind='player', exe=['PotPlayerMini64', 'PotPlayerMini']),
+    dict(name='Discord', kind='call', exe=['Discord'], tips=['Settings > Advanced: turn on Hardware Acceleration, so screen sharing and video use the graphics card.']),
+    dict(name='Zoom', kind='call', exe=['Zoom']),
+    dict(name='Microsoft Teams', kind='call', exe=['ms-teams'], installed=[]),
+]
+
+
+def apps():
+    out = []
+    for a in sorted(APPS, key=lambda a: a['name'].lower()):
+        d = {'name': a['name'], 'kind': a['kind'], 'exe': a['exe'], 'show': KINDS[a['kind']][1]}
+        if 'installed' in a and a['installed'] != [a['name']]: d['installed'] = a['installed']
+        for k in ('read', 'tips'):
+            if a.get(k): d[k] = a[k]
+        out.append(d)
+    return out
+
+
+# ------------------------------------------------------------------ how well each one is supported
+# Points for what NotchHUD does for a program; the same scale for games and apps, so they can be compared.
+POINTS = [('known', 'Recognised by name', 15), ('measured', 'Measured', 25), ('needs', 'Knows what it needs', 10),
+          ('read', 'Settings read', 20), ('changed', 'Settings changed for you', 15), ('advice', 'Advice', 15)]
+
+
+def support(games, app_list):
+    rows = []
+    for g in games:
+        has = {'known': True, 'measured': True, 'needs': bool(g.get('min') or g.get('rec')), 'read': bool(g.get('profile')),
+               'changed': bool(g.get('profile')) and not g.get('protected'), 'advice': True}
+        notes = []
+        if g.get('protected'): notes.append('anti-cheat: read only')
+        if g['name'] == 'Minecraft': notes.append('every launcher')
+        if g.get('goal') == FAST: notes.append('aims for high FPS')
+        if g.get('light'): notes.append('light on hardware')
+        rows.append({'name': g['name'], 'kind': 'Game', 'has': has, 'notes': notes, 'steam': g.get('steam', 0)})
+    for a in app_list:
+        has = {'known': True, 'measured': True, 'needs': False, 'read': bool(a.get('read')), 'changed': False, 'advice': True}
+        notes = [KINDS[a['kind']][0]] + (['tips'] if a.get('tips') else []) + [x['note'] for x in APPS if x['name'] == a['name'] and x.get('note')]
+        rows.append({'name': a['name'], 'kind': 'App', 'has': has, 'notes': notes, 'steam': 0})
+    # An app without tips is checked, but NotchHUD cannot say where in it to change something: 10 of the 15.
+    for r in rows: r['rate'] = sum(p for k, _, p in POINTS if r['has'][k]) - (5 if r['kind'] == 'App' and 'tips' not in r['notes'] else 0)
+    rows.sort(key=lambda r: (-r['rate'], r['name'].lower()))
+    return rows
+
+
+def write_table(rows, app_list):
+    yes = lambda b: 'yes' if b else '–'
+    games = [r for r in rows if r['kind'] == 'Game']
+    apps_ = [r for r in rows if r['kind'] == 'App']
+    avg = lambda v: round(sum(r['rate'] for r in v) / max(1, len(v)))
+    kind_of = {a['name']: KINDS[a['kind']][0] for a in app_list}
+    def table(v, app):
+        head = '| Name | Kind | Support | Measured | Needs | Settings read | Changed for you | Advice | Notes |\n|---|---|---:|---|---|---|---|---|---|\n'
+        return head + '\n'.join(
+            f"| {r['name']} | {kind_of[r['name']] if app else 'Game'} | {r['rate']}% | {'readings, FPS' if app else 'FPS, frame times'} | {yes(r['has']['needs'])} | {yes(r['has']['read'])} | {yes(r['has']['changed'])} | {'checks, tips' if app and 'tips' in r['notes'] else 'checks' if app else 'after play'} | {', '.join(n for n in r['notes'] if n not in ('tips', kind_of.get(r['name'])))} |"
+            for r in v)
+    text = f'''# Supported games and apps
+
+NotchHUD knows **{len(games)} games** and **{len(apps_)} apps** by name. Every game is measured, also the ones not listed; apps are measured once they are recognised. *Support* says how much of what NotchHUD can do it does for that program. Games average **{avg(games)}%**, apps **{avg(apps_)}%**.
+
+| What | Points | Games | Apps |
+|---|---:|---|---|
+''' + '\n'.join(f"| {name} | {p} | {sum(r['has'][k] for r in games)} of {len(games)} | {sum(r['has'][k] for r in apps_)} of {len(apps_)} |" for k, name, p in POINTS) + f'''
+
+- **Recognised by name**: NotchHUD shows the real name and knows what kind of program it is. Apps need *Recognise apps* in Settings, Notch; it is on unless you turn it off.
+- **Measured**: for games FPS, 1% and 0.1% low, frame times and stutters. For apps what their kind needs: how busy the graphics card, its video encoder and decoder, the processor and the video memory are because of the app, and FPS while it draws.
+- **Knows what it needs**: the graphics card, processor and memory the publisher asks for on the Steam store page.
+- **Settings read**: NotchHUD reads the program's own settings file, and recommends better values.
+- **Changed for you**: *Apply* in *Games and settings* writes the recommended values, with *Undo*. Never for games with anti-cheat.
+- **Advice**: for games, what to change after five minutes of play. For apps, checks of what was measured, such as the processor doing work the graphics card could do, and where in the app to change it. Apps without that last part get 10 of the 15 points.
+
+The table is written by `tools/make-games.py` together with `games.json`, which NotchHUD fetches once a day, so the list grows without a new version. How recommendations for games are made is in [SUPPORTED-GAMES.md](SUPPORTED-GAMES.md).
+
+## Apps
+
+{table(apps_, True)}
+
+## Games
+
+{table(games, False)}
+
+## Something is missing or wrong
+
+Open an issue with the name of the program and, for an app, the name of its process in Task Manager (Details tab). Or add it to `APPS` or `IDS` in `tools/make-games.py`.
+'''
+    (ROOT / 'docs' / 'SUPPORTED-APPS-AND-GAMES.md').write_text(text, encoding='utf-8', newline='\n')
+    # The website shows the same table.
+    site = {'points': [{'key': k, 'name': n, 'points': p} for k, n, p in POINTS],
+            'rows': [{'name': r['name'], 'kind': kind_of.get(r['name'], 'Game') if r['kind'] == 'App' else 'Game', 'app': r['kind'] == 'App', 'rate': r['rate'],
+                      'has': [k for k, _, _ in POINTS if r['has'][k]], 'notes': [n for n in r['notes'] if n not in ('tips', kind_of.get(r['name']))], 'tips': 'tips' in r['notes']} for r in rows]}
+    (ROOT / 'server' / 'site' / 'support.js').write_text('// Written by tools/make-games.py: what NotchHUD supports, for the table on the website.\nwindow.SUPPORT = ' + json.dumps(site, ensure_ascii=False, separators=(',', ':')) + ';\n', encoding='utf-8', newline='\n')
+
+
 def clean(h):
     return html.unescape(re.sub(r'<[^>]+>', '', re.sub(r'<br\s*/?>|</li>|</p>', '\n', h or '')))
 
@@ -275,7 +425,7 @@ def write_doc(games):
     rows = lambda v: '\n'.join(f"| {g['name']} | {', '.join(s['name'] for s in PROFILES[g['profile']]['settings'][:6])} and {max(0, len(PROFILES[g['profile']]['settings']) - 6)} more |" for g in v)
     text = f'''# Supported games
 
-NotchHUD measures every game, and knows the **{len(games)}** below by name. For **{len(asked)}** it has what the publisher asks for, and for **{len(read)}** it reads the settings and recommends better ones. The list grows without a new version: NotchHUD fetches `games.json` from this repository once a day.
+NotchHUD measures every game, and knows the **{len(games)}** below by name. For **{len(asked)}** it has what the publisher asks for, and for **{len(read)}** it reads the settings and recommends better ones. The list grows without a new version: NotchHUD fetches `games.json` from this repository once a day. Apps such as Blender, OBS Studio and DaVinci Resolve, and a table of how well each game and app is supported, are in [SUPPORTED-APPS-AND-GAMES.md](SUPPORTED-APPS-AND-GAMES.md).
 
 ## Settings are read
 
@@ -318,7 +468,10 @@ def write_names(games):
 def main():
     ids = list(dict.fromkeys(IDS))
     have = {}
-    if len(sys.argv) > 1: have = {int(k): v for k, v in json.load(open(sys.argv[1], encoding='utf-8')).items()}
+    old = json.loads((ROOT / 'games.json').read_text(encoding='utf-8'))
+    if sys.argv[1:] == ['--keep']:  # the requirements already in games.json, without asking Steam again
+        have = {g['steam']: {'name': g['name'], 'type': 'game', 'minimum': g.get('min', {}), 'recommended': g.get('rec', {})} for g in old['games'] if g.get('steam')}
+    elif len(sys.argv) > 1: have = {int(k): v for k, v in json.load(open(sys.argv[1], encoding='utf-8')).items()}
     missing = [i for i in ids if i not in have]
     with concurrent.futures.ThreadPoolExecutor(3) as ex: have.update(ex.map(fetch, missing))
     games = []
@@ -335,20 +488,20 @@ def main():
     games += ELSEWHERE
     games.sort(key=lambda g: g['name'].lower())
     # The app only takes a list with a later date than its own, so a second list on one day gets the next day's.
-    old = json.loads((ROOT / 'games.json').read_text(encoding='utf-8'))
     day = max(datetime.date.today(), datetime.date.fromisoformat(old['updated']) + datetime.timedelta(days=1))
     out = {'updated': day.isoformat(), 'community': COMMUNITY,
            'about': "What NotchHUD knows about games. 'min' and 'rec' are the publisher's own words from the Steam store page. 'power' is a rough strength of graphics cards, GeForce GTX 1060 6 GB = 100: general knowledge in coarse steps, not a benchmark. Written by tools/make-games.py; change it there.",
-           'power': power_table(), 'profiles': PROFILES, 'games': games}
+           'power': power_table(), 'profiles': PROFILES, 'games': games, 'apps': apps()}
     def lines(v): return '[\n' + ',\n'.join('    ' + json.dumps(x, ensure_ascii=False) for x in v) + '\n  ]'
     prof = '{\n' + ',\n'.join(f'    {json.dumps(k)}: {{ "format": {json.dumps(p["format"])}, "files": {json.dumps(p["files"])}, "settings": [\n' + ',\n'.join('      ' + json.dumps(x, ensure_ascii=False) for x in p['settings']) + ' ] }' for k, p in PROFILES.items()) + '\n  }'
-    text = '{\n' + f'  "updated": {json.dumps(out["updated"])},\n  "community": {json.dumps(COMMUNITY)},\n  "about": {json.dumps(out["about"])},\n  "power": {lines(out["power"])},\n  "profiles": {prof},\n  "games": {lines(games)}\n}}\n'
+    text = '{\n' + f'  "updated": {json.dumps(out["updated"])},\n  "community": {json.dumps(COMMUNITY)},\n  "about": {json.dumps(out["about"])},\n  "power": {lines(out["power"])},\n  "profiles": {prof},\n  "games": {lines(games)},\n  "apps": {lines(out["apps"])}\n}}\n'
     assert json.loads(text) == out
+    write_table(support(games, out['apps']), out['apps'])
     if {**old, 'updated': ''} == {**out, 'updated': ''}: return print('nothing new, the list stays as it is')
     (ROOT / 'games.json').write_text(text, encoding='utf-8', newline='\n')
     write_doc(games)
     write_names(games)
-    print(len(games), 'games,', len(out['power']), 'graphics cards,', len(PROFILES), 'settings formats,', len(text) // 1024, 'KB')
+    print(len(games), 'games,', len(out['apps']), 'apps,', len(out['power']), 'graphics cards,', len(PROFILES), 'settings formats,', len(text) // 1024, 'KB')
 
 
 if __name__ == '__main__': main()

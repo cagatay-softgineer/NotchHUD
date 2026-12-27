@@ -151,7 +151,7 @@ class Server(unittest.TestCase):
 
     def test_pages(self):
         r, page = self.raw('/'); self.assertEqual((r.status, r.headers['Content-Type']), (200, 'text/html; charset=utf-8')); self.assertIn("default-src 'none'", r.headers['Content-Security-Policy']); self.assertIsNone(r.headers['Set-Cookie']); self.assertIn('no-transform', r.headers['Cache-Control'])
-        links = re.findall(rb'"([\w-]+\.(?:js|css|png)[?\w]*)"', page); self.assertEqual(len(set(links)), 4)
+        links = re.findall(rb'"([\w-]+\.(?:js|css|png)[?\w]*)"', page); self.assertEqual(len(set(links)), 5)
         for l in links: self.assertEqual(self.raw('/' + l.decode())[0].status, 200, l)
         r, body = self.raw('/', 'HEAD'); self.assertEqual((r.status, body), (200, b'')); self.assertGreater(int(r.headers['Content-Length']), 1000)
         for bad in ('/../notchhud_server.py', '/notchhud_server.py', '/games.txt', '/%2e%2e/t.db', '/site/', '/index.html/', '/v1/site/'): self.assertEqual(self.raw(bad)[0].status, 404, bad)

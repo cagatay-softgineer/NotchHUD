@@ -1,6 +1,6 @@
 # Supported games
 
-NotchHUD measures every game, and knows the **116** below by name. For **108** it has what the publisher asks for, and for **19** it reads the settings and recommends better ones. The list grows without a new version: NotchHUD fetches `games.json` from this repository once a day.
+NotchHUD measures every game, and knows the **116** below by name. For **108** it has what the publisher asks for, and for **19** it reads the settings and recommends better ones. The list grows without a new version: NotchHUD fetches `games.json` from this repository once a day. Apps such as Blender, OBS Studio and DaVinci Resolve, and a table of how well each game and app is supported, are in [SUPPORTED-APPS-AND-GAMES.md](SUPPORTED-APPS-AND-GAMES.md).
 
 ## Settings are read
 

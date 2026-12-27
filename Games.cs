@@ -103,6 +103,22 @@ sealed class GameInfo
     public Needs? Rec { get; set; }
 }
 
+/// <summary>A program that is not a game but works the graphics card or the processor hard: Blender, OBS Studio, a browser.</summary>
+sealed class AppInfo
+{
+    public string Name { get; set; } = "";
+    public string Kind { get; set; } = "";           // 3d, video, stream, encode, photo, engine, cad, ai, browser, player, call
+    public List<string> Exe { get; set; } = new();   // process names; "Godot*" stands for every name that starts so
+    public List<string> Show { get; set; } = new();  // readings for the notch: gpu, vram, cpu, ram, enc, dec, fps
+    public List<string>? Installed { get; set; }     // how it starts in the list of installed programs, when not as Name
+    public string Read { get; set; } = "";           // its settings NotchHUD reads: "obs"
+    public List<string> Tips { get; set; } = new();  // where in the app to make it faster
+
+    public bool Runs(string process) => Exe.Any(e => e.EndsWith('*')
+        ? e.Length > 1 && process.StartsWith(e[..^1], StringComparison.OrdinalIgnoreCase)
+        : string.Equals(e, process, StringComparison.OrdinalIgnoreCase));
+}
+
 /// <summary>The list of games, shipped in the exe and refreshed from GitHub like the hardware list.</summary>
 sealed class GameList
 {
@@ -111,6 +127,7 @@ sealed class GameList
     public List<PowerEntry> Power { get; set; } = new();
     public Dictionary<string, SettingsProfile> Profiles { get; set; } = new();
     public List<GameInfo> Games { get; set; } = new();
+    public List<AppInfo> Apps { get; set; } = new();   // not in lists from before 3.8.0
 
     static string FilePath => Path.Combine(Log.Folder, "games.json");
     static GameList? _current;
@@ -145,6 +162,9 @@ sealed class GameList
         catch (JsonException) { return null; }
         if (l?.Games == null || l.Power == null || l.Profiles == null || l.Games.Count == 0 || l.Power.Count == 0 || !Regex.IsMatch(l.Updated ?? "", @"^\d{4}-\d\d-\d\d$")) return null;
         if (l.Games.Any(g => g?.Name == null || g.Exe == null || g.Profile == null || g.Project == null || g.DocFolder == null || Climbs(g.Project) || Climbs(g.DocFolder))) return null;
+        l.Apps ??= new();
+        l.Apps.RemoveAll(a => a?.Name is not { Length: > 0 } || a.Exe == null || a.Exe.Count == 0 || a.Exe.Any(e => e is not { Length: > 0 } || e == "*"));
+        foreach (var a in l.Apps) { a.Kind ??= ""; a.Show ??= new(); a.Read ??= ""; a.Tips ??= new(); a.Tips.RemoveAll(t => t == null); }
         foreach (var p in l.Profiles.Values)
         {
             if (p?.Files == null || p.Settings == null || p.Settings.Any(s => s?.Key == null || s.Values == null)) return null;
@@ -165,6 +185,7 @@ sealed class GameList
 
     public GameInfo? BySteam(int id) => id > 0 ? Games.FirstOrDefault(g => g.Steam == id) : null;
     public GameInfo? ByExe(string exe) => Games.FirstOrDefault(g => g.Exe.Any(e => string.Equals(e, exe, StringComparison.OrdinalIgnoreCase)));
+    public AppInfo? AppOf(string process) => process.Length == 0 ? null : Apps.FirstOrDefault(a => a.Runs(process));
 
     static string Tidy(string s) => Regex.Replace(s.Replace("(R)", "", StringComparison.OrdinalIgnoreCase).Replace("(TM)", "", StringComparison.OrdinalIgnoreCase).Replace("®", "").Replace("™", "").Replace('-', ' '), @"\s+", " ");
 

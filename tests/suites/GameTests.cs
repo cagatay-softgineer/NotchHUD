@@ -377,6 +377,64 @@ static class GameTestsMain
             cd.Cover = null;
             Is(cv.Draw(pic, cd, false, false, 0, "media").Count == 1, "or with none, which shows a note");
         }
+        // ---- apps
+        var known = GameList.Current;
+        Is(known.Apps.Count >= 30 && known.Apps.All(a => a.Show.Count > 0 && Apps.KindName(a.Kind) != "App"), $"the shipped list knows {known.Apps.Count} apps, each of a known kind");
+        Is(known.AppOf("blender")?.Name == "Blender" && known.AppOf("OBS64")?.Name == "OBS Studio" && known.AppOf("Godot_v4.3-stable_win64")?.Name == "Godot" && known.AppOf("chrome")?.Kind == "browser", "apps by their process, and Godot by how its name starts");
+        Is(known.AppOf("notepad") == null && known.AppOf("") == null && known.AppOf("blenderx") == null && known.Games.All(g => g.Exe.All(e => known.AppOf(e) == null)), "no game and no other program is taken for an app");
+        var olderList = GameList.Parse("{\"updated\":\"2026-01-01\",\"power\":[{\"match\":\"x\",\"power\":1}],\"profiles\":{},\"games\":[{\"name\":\"g\",\"exe\":[]}]}");
+        Is(olderList is { Apps.Count: 0 }, "a list from before apps still reads");
+        var badApps = GameList.Parse("{\"updated\":\"2026-01-01\",\"power\":[{\"match\":\"x\",\"power\":1}],\"profiles\":{},\"games\":[{\"name\":\"g\",\"exe\":[]}],\"apps\":[{\"name\":\"All\",\"exe\":[\"*\"]},{\"name\":\"\",\"exe\":[\"a\"]},{\"name\":\"Ok\",\"exe\":[\"ok\"],\"tips\":[null,\"t\"]}]}");
+        Is(badApps is { Apps.Count: 1 } && badApps.Apps[0].Tips.Count == 1 && badApps.AppOf("anything") == null, "an app that would match every program, or has no name, is dropped");
+        Is(Apps.Listed(known.AppOf("chrome")!, new[] { "Google Chrome" }) && Apps.Listed(known.AppOf("blender")!, new[] { "Blender 4.2" }) && !Apps.Listed(known.AppOf("blender")!, new[] { "Blenderwerk" }), "installed apps found by the name Windows lists them under");
+        string ini = "[General]\nName=Untitled\n[Output]\nMode=Simple\n[SimpleOutput]\nStreamEncoder=x264\n[AdvOut]\nEncoder=jim_nvenc\n";
+        Is(Apps.Encoder(ini, "f") is { Name: "x264", Hardware: false }, "OBS in simple mode: x264 is the processor");
+        Is(Apps.Encoder(ini.Replace("Mode=Simple", "Mode=Advanced"), "f") is { Name: "NVIDIA NVENC", Hardware: true }, "in advanced mode its own encoder counts");
+        Is(Apps.Encoder("[Output]\nMode=Simple\n", "f") == null && Apps.Encoder(ini.Replace("x264", "something_new"), "f") is { Hardware: null }, "no encoder, or one not known, says nothing");
+        string obsDir = Path.Combine(Path.GetTempPath(), "NotchHUD-tests", "obs");
+        Directory.CreateDirectory(Path.Combine(obsDir, "basic", "profiles", "Main"));
+        File.WriteAllText(Path.Combine(obsDir, "user.ini"), "[Basic]\nProfile=Main\nProfileDir=Main\n");
+        File.WriteAllText(Path.Combine(obsDir, "basic", "profiles", "Main", "basic.ini"), ini);
+        Is(Apps.Obs(obsDir) is { Name: "x264" }, "the profile OBS uses is found and read");
+        File.WriteAllText(Path.Combine(obsDir, "user.ini"), "[Basic]\nProfileDir=..\\..\\x\n");
+        Is(Apps.Obs(obsDir) == null, "and a profile name that climbs out is not followed");
+        var m = new Sensors();
+        var blender = new AppWatch(known.AppOf("blender")!, "blender");
+        (blender.Gpu, blender.Cpu, blender.Enc, blender.Dec, blender.VramMB) = (5, 85, 0, 0, 3000);
+        for (int i = 0; i < 70; i++) blender.Second(0, m);
+        var rec = blender.Record();
+        Is(rec.Found.GetValueOrDefault("cpu") == 70 && rec.Seconds == 70 && rec.Cpu == 85 && rec.VramPeakMB == 3000 && blender.NowFound == "cpu", "Blender rendering on the processor is noticed");
+        (blender.Gpu, blender.Cpu) = (95, 10);
+        blender.Second(0, m);
+        Is(blender.NowFound == "", "and the notch stops saying so once the graphics card works");
+        var shortOne = new AppWatch(known.AppOf("blender")!, "blender");
+        (shortOne.Gpu, shortOne.Cpu) = (5, 85);
+        for (int i = 0; i < 30; i++) shortOne.Second(0, m);
+        Is(shortOne.Record().Found.Count == 0, "half a minute of it is not a finding");
+        var chrome = new AppWatch(known.AppOf("chrome")!, "chrome");
+        (chrome.Gpu, chrome.Cpu, chrome.Dec) = (1, 40, 0);
+        for (int i = 0; i < 61; i++) chrome.Second(30, m);
+        Is(chrome.Record().Found.ContainsKey("accel") && chrome.Record().Fps == 30, "a browser playing video without the graphics card is noticed");
+        foreach (string id in new[] { "cpu", "encode", "accel", "vram", "ram", "hot", "obs" })
+        {
+            var f = Apps.Explain(id, 600, known.AppOf("obs64"), new ObsEncoder("obs_x264", "x264", false, ""));
+            Is(f.Chip.Length > 0 && f.Text.Length > 0 && (f.Tip.Length > 0), $"finding {id} says what and where to change it: {f.Text}");
+        }
+        Is(Apps.Findings(known.AppOf("obs64")!, new[] { rec }, new ObsEncoder("x", "x264", false, ""))[0].Id == "obs", "OBS set to x264 comes first");
+        var appRows = new List<GamesForm.AppRow>
+        {
+            new(known.AppOf("blender")!, new() { rec }, null),
+            new(known.AppOf("obs64")!, new(), new ObsEncoder("obs_x264", "x264", false, "basic.ini")),
+        };
+        using (var gf = new GamesForm(new Config(), Pc, ("", ""), () => { }, new(), null, appRows))
+        {
+            Is(gf.Listed == 3, "the Games window lists apps under their own heading");
+            var (rows, facts, got) = gf.AppSheet(appRows[1]);
+            Is(rows.Count == 1 && rows[0][0] == "Encoder" && rows[0][2] == "AMD HW" && got.Count == 1 && facts.Count >= 1, "OBS: its encoder, the one to use on this card, and where to change it");
+            (rows, facts, got) = gf.AppSheet(appRows[0]);
+            Is(rows.Any(r => r[0] == "Processor" && r[1] == "85% on average") && got[0].Id == "cpu", "Blender: what it took, and what was found");
+        }
+        Is(GamesForm.HardwareEncoder("AMD Radeon RX 7800 XT") == "AMD HW" && GamesForm.HardwareEncoder("Intel(R) Arc(TM) B580") == "QuickSync", "the encoder for each maker");
         Is(Hotkeys.Commands.Select(h => h.Default).Distinct().Count() == Hotkeys.Commands.Length, "no shortcut twice");
         // ---- the Cockpit in every theme and size
         var sizes = new[]

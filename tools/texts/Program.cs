@@ -121,6 +121,12 @@ using (var games = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "games
             foreach (string v in s.GetProperty("values").GetString()!.Split(';')) Add(v[(v.IndexOf('=') + 1)..]);
             if (s.TryGetProperty("note", out var note)) texts.TryAdd(note.GetString()!.TrimEnd('.'), "games.json");
         }
+// Where in an app to change something.
+using (var games = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "games.json"))))
+    if (games.RootElement.TryGetProperty("apps", out var apps))
+        foreach (var a in apps.EnumerateArray())
+            if (a.TryGetProperty("tips", out var tips))
+                foreach (var tip in tips.EnumerateArray()) texts.TryAdd(tip.GetString()!.TrimEnd('.'), "games.json");
 
 HashSet<string> Known(string code)
 {

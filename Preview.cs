@@ -64,6 +64,28 @@ sealed partial class NotchWindow
         int Order(string id) { int i = Array.IndexOf(order, id); return i < 0 ? 99 : i; }
         Row(Surface.Game, "game custom");
 
+        // Known apps: their own readings, and what was found.
+        void App(string process, string caption, bool wide, Action<AppWatch> set)
+        {
+            var info = GameList.Current.AppOf(process)!;
+            _session = new GameSession { Name = info.Name, Key = process, App = info, Casual = true, StartTick = Environment.TickCount64 - 1_800_000 };
+            _app = new AppWatch(info, process);
+            set(_app);
+            (_inGame, _inApp) = (false, true);
+            _row.Clear();
+            AddApp(_row, _session, wide);
+            shots.Add(Shoot(View.Compact, new List<Item>(_row), S(32)));
+            captions.Add(caption);
+        }
+        _appFps = 60;
+        App("blender", "app: Blender", false, w => (w.Gpu, w.Cpu, w.VramMB, w.Enc, w.Dec) = (94, 7, 5200, 0, 0));
+        App("obs64", "app: OBS, x264", false, w => { (w.Gpu, w.Cpu, w.Enc) = (22, 38, 0); w.Obs = new ObsEncoder("obs_x264", "x264", false, ""); });
+        _appFps = 0;
+        App("chrome", "app: browser", false, w => (w.Gpu, w.Cpu, w.Dec, w.RamMB) = (6, 4, 12, 2900));
+        _app?.Dispose();
+        _app = null;
+        _inApp = false;
+
         _inGame = false;
         var idle = _config.Layout.Idle;
         foreach (var slot in idle) slot.On = slot.Id is "clock" or "date" or "cpuload" or "gpuload" or "ram" or "cputemp";
@@ -204,6 +226,15 @@ sealed partial class NotchWindow
             (new FoundGame { Name = "Space Trader", Key = "trader", Info = new GameInfo { Name = "Space Trader", Rec = new Needs { Gpu = "GeForce RTX 3080" } } }, null),
         }, played);
         Shot(games2, "games");
+        var apps = GameList.Current.Apps;
+        GamesForm.AppRow Used(string name, ObsEncoder? obs, params AppRecord[] r) => new(apps.First(a => a.Name == name), r.ToList(), obs);
+        using var games3 = new GamesForm(new Config(), new Rig("NVIDIA GeForce RTX 3060", 8192, "", 32, 144, 2560, 1440), ("", ""), () => { }, new(), null, new()
+        {
+            Used("Blender", null, new AppRecord { Name = "Blender", Key = "blender", Kind = "3d", Start = new DateTime(2026, 12, 20, 21, 0, 0), Seconds = 5400, Gpu = 12, Cpu = 81, Fps = 58, VramPeakMB = 2100, RamPeakMB = 9800, Found = new() { ["cpu"] = 3100 } }),
+            Used("OBS Studio", new ObsEncoder("obs_x264", "x264", false, @"C:\obs\basic.ini"), new AppRecord { Name = "OBS Studio", Key = "obs64", Kind = "stream", Start = new DateTime(2026, 12, 19, 20, 0, 0), Seconds = 7200, Gpu = 18, Cpu = 34, Fps = 60, RamPeakMB = 700 }),
+            Used("Google Chrome", null),
+        });
+        Shot(games3, "games-apps");
 
         // A session of 25 minutes with a sync program, Java, shaders and bursts of work as the reasons for its stutters.
         var tape = new Recording { Game = "Sample Racer", Exe = "racer", Start = new DateTime(2026, 12, 19, 20, 0, 0) };

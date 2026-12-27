@@ -151,6 +151,7 @@ static class FixTestsMain
             {
                 "ext",
                 "music",
+                "app",
                 "boost",
                 "update",
                 "recovered",

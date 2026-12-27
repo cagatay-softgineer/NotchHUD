@@ -2,6 +2,24 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.8.0 (2026-12-27)
+
+### New
+- **Apps, not only games.** NotchHUD recognises 41 apps that work the graphics card or the processor hard, among them Blender, DaVinci Resolve, Premiere Pro, OBS Studio, HandBrake, Photoshop, Unreal Editor, Unity, Godot, AutoCAD, LM Studio, browsers, video players and Discord. While one is in front, the notch shows its name and kind and what matters for that kind: how much of the graphics card, its video encoder and decoder, the processor and the video memory the app takes (all its processes together), and its FPS while it draws. No *Always on* needed.
+- **Checks for apps.** NotchHUD notices when the processor does work the graphics card could do, video is encoded on the processor, video plays without the graphics card, video memory or memory is full, or the PC throttles. It reads which encoder OBS Studio's profile uses. Each finding says where in the app to change it, shows on the notch while it lasts, and once more when the app closes.
+- **Apps in Games and settings**, under their own heading: what each took over its last sessions, OBS Studio's encoder and the one to use on this card, what was found and the tips for that app.
+- **A table of supported games and apps** with a support rate for each, in [docs/SUPPORTED-APPS-AND-GAMES.md](docs/SUPPORTED-APPS-AND-GAMES.md) and on the website. The rate adds up what NotchHUD does for the program: recognised by name, measured, knows what it needs, settings read, settings changed for you, advice.
+- New settings in *Behaviour*: recognise apps, and browsers, video players and calls too. Both are on.
+
+### Changed
+- A known app is never taken for a game any more, also when it lives in a game's folder (Blender from Steam), and an app never takes over the session of a game you left for a moment.
+- Time spent in apps is kept in `apps.json`, apart from the games: it never counts in History, lessons, the weekly report or shared results.
+
+### Development
+- `games.json` has an `apps` list; versions before this one ignore it. `tools/make-games.py --keep` writes the list and the table without asking Steam again, and also writes `server/site/support.js` for the website.
+- Suite `game1`–`game3`: apps by process name and name start, lists without apps, bad entries dropped, installed apps, OBS profiles and encoders, findings and how long they need, the Games window with apps.
+- The preview shows the notch for Blender, OBS Studio and a browser, and the Games window with apps.
+
 ## 3.7.0 (2026-12-27)
 
 ### New

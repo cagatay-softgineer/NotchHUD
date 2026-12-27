@@ -6,24 +6,26 @@ namespace NotchHUD;
 sealed class GamesForm : Form
 {
     sealed record Row(FoundGame Game, GameSettings? Settings, GameAdvice Advice);
+    internal sealed record AppRow(AppInfo App, List<AppRecord> Used, ObsEncoder? Obs);
 
     readonly Config _config;
     readonly Rig _rig;
     readonly Action _changed;
     readonly ListView _games, _list;
-    readonly Label _title, _verdict, _basis, _facts;
+    readonly Label _title, _verdict, _basis, _facts, _goalLabel;
     readonly ComboBox _goal;
     readonly Button _copy, _open, _apply, _undo;
     string _refusal = "", _note = "";
     readonly List<SessionRecord> _history;
     List<Row> _rows = new();
+    List<AppRow> _apps = new();
     readonly (string key, string name) _first;
     readonly bool _sample;
     bool _filling, _ready;
 
     /// <param name="first">The game to select: the one that runs.</param>
     /// <param name="sample">Made-up games for a preview; null looks at this PC.</param>
-    public GamesForm(Config config, Rig rig, (string key, string name) first, Action changed, List<(FoundGame, GameSettings?)>? sample = null, List<SessionRecord>? history = null)
+    public GamesForm(Config config, Rig rig, (string key, string name) first, Action changed, List<(FoundGame, GameSettings?)>? sample = null, List<SessionRecord>? history = null, List<AppRow>? sampleApps = null)
     {
         (_config, _rig, _first, _changed, _sample) = (config, rig, first, changed, sample != null);
         _history = history ?? History.Snapshot();
@@ -38,7 +40,7 @@ sealed class GamesForm : Form
         _games.MultiSelect = false;
         _games.Columns.Add("", 230);
         _games.Columns.Add("", 110);
-        _games.SelectedIndexChanged += (_, _) => { if (!_filling) Show(Selected); };
+        _games.SelectedIndexChanged += (_, _) => { if (_filling) return; if (SelectedApp is { } app) ShowApp(app); else Show(Selected); };
         left.Controls.Add(_games);
 
         var right = new Panel { Dock = DockStyle.Fill, Padding = new Padding(20, 12, 16, 12) };
@@ -47,16 +49,17 @@ sealed class GamesForm : Form
         _basis = new Label { Dock = DockStyle.Top, Height = 26, ForeColor = Dark.Dim, AutoEllipsis = true };
         // In a narrow window the buttons go on in a second row.
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(0, 4, 0, 6) };
-        bar.Controls.Add(new Label { Text = "Goal for this game", Margin = new Padding(0, 9, 0, 0), Width = 130, ForeColor = Dark.Dim });
+        _goalLabel = new Label { Text = "Goal for this game", Margin = new Padding(0, 9, 0, 0), Width = 130, ForeColor = Dark.Dim };
+        bar.Controls.Add(_goalLabel);
         _goal = new ComboBox { Margin = new Padding(6, 5, 6, 0), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text };
         SettingsForm.DarkCombo(_goal);
         _goal.Items.AddRange(new object[] { "Automatic", "Looks (60 FPS)", "Balanced (90 FPS)", $"FPS ({GameAdvisor.TargetFor("FPS", rig.Hz)}, your screen)" });
         _goal.SelectedIndexChanged += (_, _) => SetGoal();
         bar.Controls.Add(_goal);
         _copy = Button("Copy the list", 112);
-        _copy.Click += (_, _) => { if (Selected is { } r) try { Clipboard.SetText(GameAdvisor.Text(r.Advice)); _copy.Text = "Copied"; } catch { _copy.Text = "Clipboard is busy"; } };
+        _copy.Click += (_, _) => { if ((Selected is { } r ? GameAdvisor.Text(r.Advice) : SelectedApp is { } a ? AppText(a) : "") is { Length: > 0 } text) try { Clipboard.SetText(text); _copy.Text = "Copied"; } catch { _copy.Text = "Clipboard is busy"; } };
         _open = Button("Show the file", 124);
-        _open.Click += (_, _) => { if (Selected?.Settings is { } s) try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{s.Files[0]}\"") { UseShellExecute = true }); } catch { } };
+        _open.Click += (_, _) => { if ((Selected?.Settings?.Files[0] ?? SelectedApp?.Obs?.File) is { } file) try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{file}\"") { UseShellExecute = true }); } catch { } };
         _apply = Button("Apply", 106);
         _apply.Click += (_, _) => Apply();
         _undo = Button("Undo", 92);
@@ -86,12 +89,13 @@ sealed class GamesForm : Form
         Controls.Add(left);
         right.BringToFront();
 
-        if (sample != null) { Fill(sample.Select(Judge).ToList()); return; }
+        if (sample != null) { _apps = sampleApps ?? new(); Fill(sample.Select(Judge).ToList()); return; }
         Load += async (_, _) =>
         {
             try
             {
                 var rows = await Task.Run(() => GameLibrary.All(fresh: true).Select(g => Judge((g, GameLibrary.Read(g)))).ToList());
+                _apps = await Task.Run(FindApps);
                 if (!IsDisposed) Fill(rows);
             }
             catch (Exception ex)
@@ -124,6 +128,7 @@ sealed class GamesForm : Form
     }
 
     Row? Selected => _games.SelectedItems.Count > 0 ? _games.SelectedItems[0].Tag as Row : null;
+    AppRow? SelectedApp => _games.SelectedItems.Count > 0 ? _games.SelectedItems[0].Tag as AppRow : null;
 
     static string Short(GameAdvice a) => a.Todo.Count() is > 0 and var n ? $"{n} to change" : a.Measured ? "fine" : a.Known ? "read" : "";
 
@@ -137,8 +142,24 @@ sealed class GamesForm : Form
         _games.Items.Clear();
         foreach (var r in _rows)
             _games.Items.Add(new ListViewItem(new[] { r.Game.Name, Short(r.Advice) }) { Tag = r, ToolTipText = r.Advice.Verdict, ForeColor = r.Advice is { Measured: true, Level: > 0 } ? Theme.Get("Ice").Warn : Dark.Text });
+        // Apps follow the games, those used last first.
+        if (_apps.Count > 0)
+        {
+            _games.Items.Add(new ListViewItem(new[] { "APPS", "" }) { ForeColor = Dark.Dim, Font = new Font(_games.Font, FontStyle.Bold) });
+            foreach (var a in _apps.OrderByDescending(a => a.Used.Select(u => u.Start).DefaultIfEmpty(DateTime.MinValue).Max()).ThenBy(a => a.App.Name))
+            {
+                int found = Apps.Findings(a.App, a.Used.TakeLast(10), a.Obs).Count;
+                _games.Items.Add(new ListViewItem(new[] { a.App.Name, found > 0 ? $"{found} to check" : a.Used.Count > 0 ? "fine" : "" }) { Tag = a, ToolTipText = L.T(Apps.KindName(a.App.Kind)), ForeColor = found > 0 ? Theme.Get("Ice").Warn : Dark.Text });
+            }
+        }
         _games.EndUpdate();
         _filling = false;
+        if (_rows.Count == 0 && _apps.Count > 0)
+        {
+            _games.Items[1].Selected = true;
+            ShowApp((AppRow)_games.Items[1].Tag!);
+            return;
+        }
         if (_rows.Count == 0)
         {
             _title.Text = "No games found";
@@ -155,6 +176,7 @@ sealed class GamesForm : Form
     {
         if (r == null) return;
         var a = r.Advice;
+        _goal.Visible = _goalLabel.Visible = true;
         _filling = true;
         string set = _config.GameGoals.GetValueOrDefault(NotchWindow.GoalKey(r.Game), _config.Goal);
         _goal.SelectedIndex = Math.Max(0, Array.IndexOf(GameAdvisor.Goals, set));
@@ -273,4 +295,78 @@ sealed class GamesForm : Form
     }
 
     internal int Listed => _games.Items.Count;
+
+    // ------------------------------------------------------------ apps
+
+    static List<AppRow> FindApps()
+    {
+        var used = AppHistory.Snapshot();
+        var obs = GameList.Current.Apps.Any(a => a.Read == "obs") ? Apps.Obs() : null;
+        return Apps.OnThisPc(used).Select(a => new AppRow(a, used.Where(u => u.Name == a.Name).OrderBy(u => u.Start).ToList(), a.Read == "obs" ? obs : null)).ToList();
+    }
+
+    /// <summary>The encoder of this PC's graphics card, as OBS Studio names it.</summary>
+    internal static string HardwareEncoder(string gpu) =>
+        gpu.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) || gpu.Contains("GeForce", StringComparison.OrdinalIgnoreCase) ? "NVIDIA NVENC"
+        : gpu.Contains("Radeon", StringComparison.OrdinalIgnoreCase) || gpu.Contains("AMD", StringComparison.OrdinalIgnoreCase) ? "AMD HW"
+        : gpu.Contains("Intel", StringComparison.OrdinalIgnoreCase) || gpu.Contains("Arc", StringComparison.OrdinalIgnoreCase) ? "QuickSync" : "a hardware encoder";
+
+    /// <summary>What an app's last ten sessions took on average, its settings and what was found.</summary>
+    internal (List<string[]> rows, List<string> facts, List<AppFinding> found) AppSheet(AppRow a)
+    {
+        var rows = new List<string[]>();
+        var last = a.Used.TakeLast(10).ToList();
+        if (a.Obs is { } obs)
+            rows.Add(new[] { "Encoder", obs.Name, obs.Hardware == false ? HardwareEncoder(_rig.Gpu) : "",
+                obs.Hardware == false ? "The processor encodes, and games and the stream then share it" : obs.Hardware == true ? "The graphics card encodes" : "" });
+        if (last.Count > 0)
+        {
+            float secs = Math.Max(1, last.Sum(r => r.Seconds));
+            float Avg(Func<AppRecord, float> f) => last.Sum(r => f(r) * r.Seconds) / secs;
+            var show = a.App.Show;
+            if (show.Contains("gpu")) rows.Add(new[] { "Graphics card", $"{Avg(r => r.Gpu):0}% on average", "", "" });
+            if (show.Contains("enc")) rows.Add(new[] { "Video encoder", $"{Avg(r => r.Enc):0}% on average", "", "" });
+            if (show.Contains("dec")) rows.Add(new[] { "Video decoder", $"{Avg(r => r.Dec):0}% on average", "", "" });
+            rows.Add(new[] { "Processor", $"{Avg(r => r.Cpu):0}% on average", "", "Of all cores together" });
+            if (last.Max(r => r.VramPeakMB) is > 0 and var vram) rows.Add(new[] { "Video memory", $"{vram / 1024:0.0} GB at most", "", _rig.VramMB > 0 ? $"Of {_rig.VramMB / 1024:0} GB" : "" });
+            if (last.Max(r => r.RamPeakMB) is > 0 and var ram) rows.Add(new[] { "Memory", $"{ram / 1024:0.0} GB at most", "", _rig.RamGB > 0 ? $"Of {_rig.RamGB:0} GB" : "" });
+            if (last.Where(r => r.Fps > 0).ToList() is { Count: > 0 } drew) rows.Add(new[] { "FPS", $"{drew.Average(r => r.Fps):0} on average", "", "While it drew" });
+        }
+        var found = Apps.Findings(a.App, last, a.Obs);
+        var facts = found.Select(f => L.T(f.Text) + (f.Tip.Length > 0 ? ". " + L.T(f.Tip.TrimEnd('.')) : "")).ToList();
+        facts.AddRange(a.App.Tips.Where(t => found.All(f => f.Tip != t)).Select(t => L.T(t.TrimEnd('.'))));
+        return (rows, facts, found);
+    }
+
+    static string AppText(AppRow a) => a.App.Name + "\n" + string.Join("\n",
+        Apps.Findings(a.App, a.Used.TakeLast(10), a.Obs).Select(f => "•  " + L.T(f.Text) + (f.Tip.Length > 0 ? ". " + L.T(f.Tip.TrimEnd('.')) : ""))
+            .Concat(a.App.Tips.Select(t => "•  " + L.T(t.TrimEnd('.')))));
+
+    void ShowApp(AppRow a)
+    {
+        var (rows, facts, found) = AppSheet(a);
+        _goal.Visible = _goalLabel.Visible = false;
+        _title.Text = a.App.Name;
+        _verdict.Text = found.Count > 1 ? $"{found.Count} things to check" : found.Count == 1 ? "1 thing to check" : a.Used.Count > 0 ? "Nothing to check" : "Not used with NotchHUD yet";
+        _verdict.ForeColor = found.Count > 0 ? Theme.Get("Ice").Warn : a.Used.Count > 0 ? Theme.Get("Ice").Good : Dark.Dim;
+        int secs = a.Used.Sum(u => u.Seconds);
+        string time = secs >= 3600 ? $"{secs / 3600.0:0.#} hours" : $"{Math.Max(1, secs / 60)} min";
+        _basis.Text = Apps.KindName(a.App.Kind) + " · " + (a.Used.Count == 1 ? $"once, {time} in front, on {a.Used[^1].Start:yyyy-MM-dd}" : a.Used.Count > 1 ? $"{a.Used.Count} times, {time} in front, last on {a.Used[^1].Start:yyyy-MM-dd}" : "NotchHUD measures it while it is in front");
+        _copy.Text = "Copy the list";
+        _copy.Enabled = found.Count > 0 || a.App.Tips.Count > 0;
+        _open.Enabled = a.Obs != null;
+        _apply.Enabled = _undo.Enabled = false;
+        _apply.Text = "Apply";
+        _filling = true;
+        _list.BeginUpdate();
+        _list.Items.Clear();
+        _list.CheckBoxes = false;
+        foreach (var r in rows) _list.Items.Add(new ListViewItem(r) { ToolTipText = r[3], ForeColor = r[2].Length > 0 ? Dark.Text : Dark.Dim });
+        if (rows.Count == 0) _list.Items.Add(new ListViewItem(new[] { "Use it once while NotchHUD runs, and what it took is shown here", "", "", "" }) { ForeColor = Dark.Dim });
+        _list.EndUpdate();
+        _filling = false;
+        _facts.Text = string.Join("\n", facts.Select(f => "•  " + f));
+        _facts.Height = Math.Min(200, TextRenderer.MeasureText(_facts.Text, _facts.Font, new Size(Math.Max(200, _facts.Width), 0), TextFormatFlags.WordBreak).Height + 18);
+        Fit();
+    }
 }
