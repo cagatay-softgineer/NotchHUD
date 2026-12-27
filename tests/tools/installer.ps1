@@ -50,6 +50,12 @@ $p = Start-Process "$app\NotchHUD.exe" -PassThru
 Start-Sleep 8
 Set-Content "$data\command.txt" 'update' -NoNewline # looks for one
 for ($i = 0; $i -lt 40 -and (Log) -notmatch "update: $latest available"; $i++) { Start-Sleep 1 }
+# The machines of GitHub share their addresses, and GitHub answers only so many questions from one. Then there is nothing to try.
+$asked = (Log) -match "update: $latest available" -or (Log) -notmatch 'rate limit exceeded'
+if (-not $asked) {
+    '::warning::THE UPDATE WAS NOT TRIED: GitHub allows this address no more requests for now'
+    Check ((Log) -match 'Could not look for updates: GitHub allows no more requests') 'NotchHUD says why it cannot look for updates'
+} else {
 Check ((Log) -match "update: $latest available") 'it finds the new version'
 Set-Content "$data\command.txt" 'update' -NoNewline # takes it
 Check ($p.WaitForExit(120000)) 'it downloads it, checks it and ends'
@@ -64,6 +70,7 @@ Check ((Version).StartsWith($latest.TrimStart('v'))) "version $(Version) is in p
 Start-Sleep 15
 Check ($null -ne (Get-Process NotchHUD -ErrorAction SilentlyContinue)) 'and it runs'
 Copy-Item "$env:ProgramData\NotchHUD\update\install.log" $results -ErrorAction SilentlyContinue
+}
 Set-Content "$data\command.txt" 'quit' -NoNewline
 Start-Sleep 6
 
