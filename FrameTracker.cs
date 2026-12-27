@@ -113,7 +113,11 @@ public sealed class FrameTracker : IDisposable
     static readonly Guid D3D9 = new("783ACA0A-790E-4D7F-8451-AA850511C6B9");
     static readonly Guid DxgKrnl = new("802EC45A-1E99-4B83-9920-87C98277BA9D");
 
+#if TESTS
+    static readonly string SessionName = "NotchHUD-Test-" + TestRunner.Suite; // two traces of one name would stop each other
+#else
     const string SessionName = "NotchHUD-Presents";
+#endif
     const int DxgiPresentStart = 42;
     const int D3D9PresentStart = 1;
     const int DxgKrnlPresent = 184;

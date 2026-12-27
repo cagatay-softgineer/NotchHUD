@@ -34,6 +34,7 @@ public sealed class Recording
     public string Exe { get; set; } = "";
     public DateTime Start { get; set; }
     public string Driver { get; set; } = "";   // the driver that took the most time, when that was looked into
+    public string App { get; set; } = "";      // the version that recorded it, since 3.1.1
 
     // One column per reading: far smaller than one object per second.
     public List<int> At { get; set; } = new();
@@ -91,6 +92,17 @@ public sealed class Recording
         }
     }
 
+    /// <summary>
+    /// Versions 3.0.0 to 3.1.0 took the pauses of Java 17 and newer for a hundred times as long. Such a recording
+    /// gives itself away: well over a second of standing still within one second, with frames in it.
+    /// </summary>
+    internal void Mend()
+    {
+        if (App.Length > 0 || !Columns.TryGetValue("pause", out var pause)) return;
+        if (Enumerable.Range(0, Count).Any(i => pause[i] > 1200 && Value("fps", i) >= 20 && Value("worst", i) < 750))
+            for (int i = 0; i < pause.Count; i++) pause[i] = (int)MathF.Round(pause[i] / 100f);
+    }
+
     public int Value(string column, int row) => Columns.TryGetValue(column, out var c) && row >= 0 && row < c.Count ? c[row] : 0;
 
     // ------------------------------------------------------------ on disk
@@ -132,7 +144,9 @@ public sealed class Recording
             using var f = File.OpenRead(FileOf(start));
             using var z = new GZipStream(f, CompressionMode.Decompress);
             var r = JsonSerializer.Deserialize<Recording>(z);
-            return r?.At == null || r.Columns == null || r.Names == null || r.Columns.Values.Any(c => c == null || c.Count < r.At.Count) ? null : r;
+            if (r?.At == null || r.Columns == null || r.Names == null || r.Columns.Values.Any(c => c == null || c.Count < r.At.Count)) return null;
+            r.Mend();
+            return r;
         }
         catch (Exception ex) { Log.Write("recording: " + ex.Message); return null; }
     }
@@ -164,7 +178,7 @@ sealed class BlackBox : IDisposable
     {
         lock (_gate)
         {
-            Tape = new Recording { Game = game, Exe = exe, Start = start };
+            Tape = new Recording { Game = game, Exe = exe, Start = start, App = Updater.CurrentText };
             _before = new();
             _at = 0;
             _game = pid;
@@ -292,7 +306,7 @@ sealed class JavaPauses : IDisposable
     string? _file;
     long _tryAt, _last = -1, _hz = 10_000_000;
     int[] _spots = Array.Empty<int>();
-    int _hzSpot = -1;
+    int _hzSpot = -1, _runSpot = -1, _version;
 
     /// <summary>What it measures: every stop of the program, or only the work of the collectors.</summary>
     public string Source { get; private set; } = "";
@@ -317,10 +331,29 @@ sealed class JavaPauses : IDisposable
             long ticks = _spots.Sum(i => BitConverter.ToInt64(data, i));
             long passed = _last < 0 ? 0 : ticks - _last;
             _last = ticks;
-            return (int)Math.Clamp(passed * 1000 / _hz, 0, 10_000);
+            long perSecond = Source == "stops" ? PerSecond(_version, _hz, ticks + (_runSpot >= 0 ? BitConverter.ToInt64(data, _runSpot) : 0), Age()) : _hz;
+            return (int)Math.Clamp(passed * 1000.0 / perSecond, 0, 10_000);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { _file = null; _spots = Array.Empty<int>(); return 0; }
     }
+
+    /// <summary>
+    /// What the times are counted in. Java 8 counts them in ticks of its clock, newer ones in nanoseconds, which is a
+    /// hundred times as much and nowhere written down. Running and standing still cannot have taken longer than the
+    /// game has been open: when they seem to, it is nanoseconds whatever the version says.
+    /// </summary>
+    internal static long PerSecond(int version, long hz, long total, double age) =>
+        version >= 13 || age > 1 && total / (double)hz > age * 3 ? 1_000_000_000 : hz;
+
+    /// <summary>Seconds the game has been open, 0 when Windows does not say.</summary>
+    double Age()
+    {
+        if (_started == default)
+            try { using var p = System.Diagnostics.Process.GetProcessById(_pid); _started = p.StartTime.ToUniversalTime(); }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { _started = DateTime.MaxValue; }
+        return Math.Max(0, (DateTime.UtcNow - _started).TotalSeconds);
+    }
+    DateTime _started;
 
     static byte[] Read(string file)
     {
@@ -334,13 +367,25 @@ sealed class JavaPauses : IDisposable
     {
         var all = Counters(data);
         if (all.TryGetValue("sun.os.hrt.frequency", out int hz)) _hzSpot = hz;
-        if (all.TryGetValue("sun.rt.safepointTime", out int stop)) (_spots, Source) = (new[] { stop }, "stops");
+        if (all.TryGetValue("sun.rt.applicationTime", out int run)) _runSpot = run;
+        _version = Version(data);
+        // Standing still, and the wait until the last thread has stopped.
+        if (all.TryGetValue("sun.rt.safepointTime", out int stop)) (_spots, Source) = (all.TryGetValue("sun.rt.safepointSyncTime", out int sync) ? new[] { stop, sync } : new[] { stop }, "stops");
         else (_spots, Source) = (all.Where(c => c.Key.StartsWith("sun.gc.collector.") && c.Key.EndsWith(".time")).Select(c => c.Value).ToArray(), "collectors");
         return _spots.Length > 0;
     }
 
-    /// <summary>Name and position of every number in the file.</summary>
-    internal static Dictionary<string, int> Counters(byte[] d)
+    /// <summary>8, 17, 21…, or 0 when the file does not say.</summary>
+    internal static int Version(byte[] data)
+    {
+        if (!Counters(data, 'B').TryGetValue("java.property.java.vm.specification.version", out int at)) return 0;
+        int end = Array.IndexOf(data, (byte)0, at);
+        string text = Encoding.ASCII.GetString(data, at, Math.Clamp(end - at, 0, 12)); // "1.8", "17"
+        return int.TryParse(text.StartsWith("1.") ? text[2..] : text, out int v) ? v : 0;
+    }
+
+    /// <summary>Name and position of every number in the file, or of every text.</summary>
+    internal static Dictionary<string, int> Counters(byte[] d, char kind = 'J')
     {
         var found = new Dictionary<string, int>();
         // Magic number, then the byte order (1: as on every PC) and the version.
@@ -350,7 +395,7 @@ sealed class JavaPauses : IDisposable
         {
             int length = BitConverter.ToInt32(d, at), name = at + BitConverter.ToInt32(d, at + 4), vector = BitConverter.ToInt32(d, at + 8), value = at + BitConverter.ToInt32(d, at + 16);
             if (length < 20) break;
-            if (vector == 0 && d[at + 12] == (byte)'J' && name > at && name < d.Length && value > at && value + 8 <= d.Length)
+            if (vector == 0 == (kind == 'J') && d[at + 12] == (byte)kind && name > at && name < d.Length && value > at && value + 8 <= d.Length)
             {
                 int end = Array.IndexOf(d, (byte)0, name);
                 if (end > name) found[Encoding.ASCII.GetString(d, name, end - name)] = value;

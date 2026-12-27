@@ -229,7 +229,7 @@ sealed class ReplayForm : Form
         static readonly (string column, string name, string unit, int full, int much)[] Shown =
         {
             ("worst", "Slowest frame", " ms", 0, 0), ("cpu", "Processor", "%", 100, 95), ("core", "Busiest core", "%", 100, 97), ("gpu", "Graphics card", "%", 100, 101), ("vram", "Video memory", "%", 100, 95),
-            ("ram", "Memory", "%", 100, 92), ("disk", "Game reads", " MB/s", 0, 40), ("pause", "Java stands still", " ms", 0, 25), ("driver", "Drivers, one core", "%", 0, 25),
+            ("ram", "Memory", "%", 100, 92), ("disk", "Game reads", " MB/s", 0, 40), ("pause", "Java stands still", " ms", 0, Detective.JavaMs), ("driver", "Drivers, one core", "%", 0, 25),
         };
 
         public Lanes() { DoubleBuffered = true; ResizeRedraw = true; }

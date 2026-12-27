@@ -3108,6 +3108,9 @@ sealed partial class NotchWindow : Form, ISettingsHost
         var src = new POINT();
         var dst = new POINT { x = x, y = y };
         var blend = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
+#if TESTS
+        Pushed++;
+#endif
         if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref dst, ref size, _canvas.Dc, ref src, 0, ref blend, 2)) _drawn = 0; // try again next time
     }
 
@@ -3515,7 +3518,14 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
     [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst,
         ref SIZE psize, IntPtr hdcSrc, ref POINT pptSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
+#if TESTS
+    [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")] static extern IntPtr RealForeground();
+    internal static IntPtr Front;  // the window that passes for the one in front
+    internal static int Pushed;    // pictures shown
+    static IntPtr GetForegroundWindow() => Front != 0 ? Front : RealForeground();
+#else
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+#endif
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int index);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);

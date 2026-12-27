@@ -427,6 +427,14 @@ To build all three release downloads into `dist\`, install [Inno Setup 6](https:
 .\build-release.ps1
 ```
 
+To run all tests, see [tests/README.md](tests/README.md):
+
+```
+powershell -ExecutionPolicy Bypass -File tests/run.ps1
+```
+
+What changed in each version is in the [changelog](CHANGELOG.md), what may come next in the [backlog](docs/BACKLOG.md).
+
 The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files to the release with their names unchanged, because the updater finds its download by the end of the file name.
 
 | File | Contents |
@@ -477,6 +485,7 @@ The version comes from `<Version>` in `NotchHUD.csproj`. Upload all three files 
 | `assets\NotchHUD.ico` | App icon (exe, installer, windows); redraw with `python tools\make-icon.py` (needs Pillow) |
 | `installer\NotchHUD.iss` | Inno Setup script for the installer |
 | `build-release.ps1` | Builds the setup, portable and zip downloads |
+| `tests\` | The tests and `run.ps1`, which runs them |
 
 ## Data and privacy
 

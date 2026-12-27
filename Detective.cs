@@ -24,6 +24,9 @@ sealed class Detective
 
     static readonly string[] Names = { Vram, Disk, Core, Apps, Memory, Throttle, Loading, Java, Drivers, OtherDisk };
 
+    /// <summary>A stop this long is a stutter by itself: a frame counts as one from 12 ms above the usual on.</summary>
+    public const int JavaMs = 12;
+
     const int HogEvery = 5; // the sensors look at background programs once in this many seconds
 
     readonly List<ushort> _on = new();     // per second of gameplay: a bit per condition
@@ -47,7 +50,7 @@ sealed class Detective
         int now = (m.VramPct >= 95 ? 1 : 0) | (m.DiskReadMBs >= 8 ? 2 : 0) | (m.CpuMaxThread >= 97 ? 4 : 0) | (hog ? 8 : 0)
             | (m.RamPct >= 90 ? 16 : 0) | (m.CpuThrottle.Length > 0 || m.GpuThrottle == "thermal" ? 32 : 0)
             | (_on.Count - _loadedAt < 120 ? 64 : 0)
-            | (m.JavaPauseMs >= 25 ? 128 : 0) | (m.DriverPct >= 25 ? 256 : 0) | (m.OtherDiskMBs >= 30 ? 512 : 0);
+            | (m.JavaPauseMs >= JavaMs ? 128 : 0) | (m.DriverPct >= 25 ? 256 : 0) | (m.OtherDiskMBs >= 30 ? 512 : 0);
         // The reading about background programs covers the seconds before it.
         if (hog)
             for (int i = Math.Max(0, _on.Count - HogEvery + 1); i < _on.Count; i++) _on[i] |= 8;

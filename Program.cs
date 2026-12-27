@@ -68,8 +68,12 @@ static class Program
 
 static class Log
 {
+#if TESTS
+    static readonly string Dir = TestRunner.Folder;
+#else
     static readonly string Dir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchHUD");
+#endif
     static readonly string File = Path.Combine(Dir, "log.txt");
     static readonly object Gate = new();
 

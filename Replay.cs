@@ -46,7 +46,8 @@ static class Replay
         void Add(string key, string text, float weight) => found.Add(new Oddity(text, key, weight));
 
         int pause = Peak("pause");
-        if (pause >= 25 && pause >= Usual("pause") * 1.6f) Add("java", $"Java stopped the game for {pause} ms to tidy up its memory", 3 + pause / 60f);
+        // Next to a much longer frame a short stop explains only a part of it.
+        if (pause >= Detective.JavaMs && pause >= Usual("pause") * 1.6f) Add("java", $"Java stopped the game for {pause} ms to tidy up its memory", 1 + 2.5f * Math.Min(1, pause / (float)Math.Max(1, Peak("worst"))) + pause / 60f);
 
         foreach (string name in here.SelectMany(i => r.Started.GetValueOrDefault(i, Array.Empty<int>())).Distinct().Where(n => n < r.Names.Count).Select(n => r.Names[n]))
             Add("start", $"{name} started", 3);

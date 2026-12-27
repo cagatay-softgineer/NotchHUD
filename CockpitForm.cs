@@ -50,6 +50,9 @@ sealed class CockpitForm : Form
         ScreenName = screen.DeviceName;
         if (Bounds == screen.Bounds) return;
         Bounds = screen.Bounds;
+#if TESTS
+        if (TestRunner.Hidden) Location = new Point(screen.Bounds.X - 30000, screen.Bounds.Y - 20000);
+#endif
         _theme = ""; // laid out again for the new size
     }
 
