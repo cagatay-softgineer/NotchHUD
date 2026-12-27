@@ -536,6 +536,45 @@ static class GameTestsMain
             Is(!f.Editing, "and the editor is closed");
             for (int i = 0; i < 3; i++) { f.Feed(data, "Glass", true, 20, i == 0, $"{plans}|"); Application.DoEvents(); }
             Is(view.Plan.ToString() == want, $"and shows it: {view.Plan}");
+            // Lyrics move on their own timer, which draws the music card alone.
+            var sing = Field<System.Windows.Forms.Timer>(f, "_sing");
+            data.Lyrics = Lyrics.Parse("[00:00.00]A line long enough that it never fits into the music card, not even on a wide screen like this one\n[00:30.00]next");
+            data.Track = data.Track with { Position = 1, At = DateTime.Now, Playing = true };
+            f.Feed(data, "Glass", true, 20, true, $"{plans}|");
+            Is(sing.Enabled, "lyrics that play move on their own");
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var render = typeof(CockpitForm).GetMethod("Render", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            for (int i = 0; i < 60; i++)
+            {
+                data.Track = data.Track with { At = data.Track.At.AddMilliseconds(-33) }; // a picture's time further into the song
+                render.Invoke(f, new object?[] { false, true, "media" });
+            }
+            double each = timer.Elapsed.TotalMilliseconds / 60;
+            using (var pic = new Bitmap(1920, 1080, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+            {
+                int redrawn = 0;
+                for (int i = 0; i < 10; i++)
+                {
+                    data.Track = data.Track with { At = data.Track.At.AddMilliseconds(-33) };
+                    view.Moment = DateTime.Now;
+                    redrawn += view.Draw(pic, data, false, false, 0, "media").Count;
+                }
+                Is(redrawn == 10, $"a scrolling line is drawn again for every picture: {redrawn} of 10");
+                data.Lyrics = Lyrics.Parse("[00:00.00]short\n[00:30.00]next");
+                view.Draw(pic, data, false, false, 0, "media");
+                int still = 0;
+                for (int i = 0; i < 10; i++) { view.Moment = DateTime.Now; still += view.Draw(pic, data, false, false, 0, "media").Count; }
+                Is(still == 0, $"and a short one that rests is not: {still}");
+                data.Lyrics = Lyrics.Parse("[00:00.00]A line long enough that it never fits into the music card, not even on a wide screen like this one\n[00:30.00]next");
+            }
+            Console.WriteLine($"music card alone: {each:0.0} ms a picture");
+            Is(each < 12, $"and that costs little: {each:0.0} ms");
+            f.Feed(data, "Glass", false, 20, true, $"{plans}|");
+            Is(!sing.Enabled, "not with motion switched off");
+            data.Track = data.Track with { Playing = false };
+            f.Feed(data, "Glass", true, 20, true, $"{plans}|");
+            Is(!sing.Enabled, "nor while the song is paused");
+
             // With a game: for this game only, then for everything again.
             var both = new Dictionary<string, string> { ["wide"] = "a" };
             NotchWindow.KeepPlan(both, "wide", "wide|g", "b", true);

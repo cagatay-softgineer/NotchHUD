@@ -84,7 +84,7 @@ Switch on **Settings → Phone** and point the phone's camera at the code. The C
 ### Music, voice chat and streams
 Three more cards for the Cockpit and the phone, set up under **Settings → Connections**:
 - **Music and video** from any player Windows knows: Spotify, Spotifast, browsers, video players. With buttons.
-- **Lyrics** (switch on in Settings, Connections): the line before, the one sung now and the next, in time with the song. They come from [LRCLIB](https://lrclib.net), a free and open lyrics database; only songs with timed lyrics show them.
+- **Lyrics** (switch on in Settings, Connections): the line before, the one sung now and the next, in time with the song. A new line slides in, a line too long for the card scrolls along while it is sung, and where every word is timed the words light up one by one. With motion switched off nothing slides, and a long line shows in two halves. They come from [LRCLIB](https://lrclib.net), a free and open lyrics database; only songs with timed lyrics show them.
 - **TeamSpeak 5 and 6:** who is in your channel and who speaks. Switch on *Remote Apps* in TeamSpeak and allow NotchHUD once.
 - **Discord:** the same, through an application of your own, because Discord tells this to nobody else. The page explains the four steps.
 - **OBS Studio:** live or recording, for how long, bitrate and lost frames. **Twitch:** the chat of a channel, read without an account.

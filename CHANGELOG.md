@@ -2,6 +2,16 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.5.4 (2026-12-27)
+
+### Improved
+- **Lyrics move with the song.** A new line slides in from below while the last one leaves. A line too long for the music card is no longer cut off with "…": it scrolls along while it is sung, and fades out where the card ends. Where the lyrics time every word, the words light up one by one, with a line growing under the word being sung. The music card is then drawn on its own up to 30 times a second (15 while a game runs); with motion switched off in Settings nothing slides and a long line shows in two halves. All three lines now have letters of one size, so that a line does not jump as it moves up.
+
+### Development
+- Suite `lyrics`: reading timed words, how far a line is sung, where it ends.
+- Suite `game1`–`game3`: the lyrics timer runs only while lyrics play with motion on; a scrolling line is drawn for every picture, a resting one not at all; what drawing the music card alone costs.
+- The preview draws the music card at moments around a change of line (`cockpit-lyrics-*.png`).
+
 ## 3.5.3 (2026-12-27)
 
 ### Fixed

@@ -5,8 +5,14 @@ using System.Text.RegularExpressions;
 
 namespace NotchHUD;
 
-/// <summary>One line of timed lyrics: when it starts, in seconds, and its words ("" for a pause).</summary>
-public sealed record LyricLine(float At, string Text);
+/// <summary>A word of a line with its own time: where it starts in the line's text, how long it is, when it is sung.</summary>
+public sealed record LyricWord(float At, int Start, int Length);
+
+/// <summary>
+/// One line of timed lyrics: when it starts, in seconds, and its words ("" for a pause). Some lyrics also time
+/// every word; then <see cref="Words"/> has them, and <see cref="End"/> may say when the last one ends.
+/// </summary>
+public sealed record LyricLine(float At, string Text, IReadOnlyList<LyricWord>? Words = null, float End = float.NaN);
 
 /// <summary>The timed lyrics of one song.</summary>
 public sealed class Lyrics
@@ -28,6 +34,26 @@ public sealed class Lyrics
         return found;
     }
 
+    /// <summary>When line <paramref name="i"/> is over: where the next begins, or a few seconds after the last.</summary>
+    public float EndOf(int i) =>
+        i + 1 < Lines.Count ? Lines[i + 1].At : !float.IsNaN(Lines[i].End) ? Lines[i].End : Lines[i].At + 6;
+
+    /// <summary>How far into line <paramref name="i"/> the singing is, as the number of letters sung (with a fraction), when its words are timed. NaN otherwise.</summary>
+    public float Sung(int i, float sec)
+    {
+        if (i < 0 || i >= Lines.Count || Lines[i].Words is not { Count: > 0 } words) return float.NaN;
+        if (sec < words[0].At) return words[0].Start;
+        for (int k = 0; k < words.Count; k++)
+        {
+            float end = k + 1 < words.Count ? words[k + 1].At : Math.Min(EndOf(i), words[k].At + 2);
+            if (sec >= end && k + 1 < words.Count) continue;
+            // A word is lit over its time, but not slower than a second and a half, as long notes leave a gap before the next.
+            float span = Math.Clamp(end - words[k].At, 0.05f, 1.5f);
+            return words[k].Start + words[k].Length * Math.Clamp((sec - words[k].At) / span, 0, 1);
+        }
+        return Lines[i].Text.Length;
+    }
+
     /// <summary>The line before, the one sung now and the one after. A pause shows as "♪".</summary>
     public (string Before, string Now, string After) Around(float sec)
     {
@@ -37,6 +63,7 @@ public sealed class Lyrics
     }
 
     static readonly Regex Stamp = new(@"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]", RegexOptions.Compiled);
+    static readonly Regex WordStamp = new(@"<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>", RegexOptions.Compiled);
     static readonly Regex Offset = new(@"^\[offset:\s*([+-]?\d+)\s*\]", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline);
 
     /// <summary>Reads LRC text: "[01:02.34] words", several stamps on one line, an [offset:…] in milliseconds. Null when nothing is timed.</summary>
@@ -53,21 +80,59 @@ public sealed class Lyrics
             int end = 0;
             for (var m = Stamp.Match(raw); m.Success && m.Index == end; m = m.NextMatch())
             {
-                float frac = 0;
-                if (m.Groups[3].Success)
-                {
-                    string f = m.Groups[3].Value;
-                    frac = int.Parse(f, CultureInfo.InvariantCulture) / MathF.Pow(10, f.Length);
-                }
-                stamps.Add(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * 60 + int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) + frac);
+                stamps.Add(Seconds(m));
                 end = m.Index + m.Length;
             }
             if (stamps.Count == 0) continue; // a tag such as [ar:…] or untimed text
-            string text = raw[end..].Trim();
-            foreach (float s in stamps) lines.Add(new LyricLine(Math.Max(0, s - shift), text));
+            var (text, words, last) = Split(raw[end..]);
+            foreach (float s in stamps)
+            {
+                // Word times belong to the first time of the line; a line sung again later moves its words along.
+                float move = s - stamps[0] - shift;
+                lines.Add(new LyricLine(Math.Max(0, s - shift), text, words?.Select(w => w with { At = Math.Max(0, w.At + move) }).ToList(), last + move));
+            }
         }
         if (lines.Count == 0) return null;
         return new Lyrics(lines.OrderBy(l => l.At).ToList());
+    }
+
+    static float Seconds(Match m)
+    {
+        float frac = 0;
+        if (m.Groups[3].Success)
+        {
+            string f = m.Groups[3].Value;
+            frac = int.Parse(f, CultureInfo.InvariantCulture) / MathF.Pow(10, f.Length);
+        }
+        return int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * 60 + int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) + frac;
+    }
+
+    /// <summary>
+    /// The text of a line, and its words when they are timed as in "&lt;00:12.30&gt;Word &lt;00:12.80&gt;next &lt;00:13.40&gt;":
+    /// a time with nothing after it is when the line ends.
+    /// </summary>
+    static (string Text, List<LyricWord>? Words, float End) Split(string rest)
+    {
+        if (!WordStamp.IsMatch(rest)) return (rest.Trim(), null, float.NaN);
+        var text = new System.Text.StringBuilder();
+        var words = new List<LyricWord>();
+        float end = float.NaN;
+        var all = WordStamp.Matches(rest);
+        text.Append(rest[..all[0].Index]); // words before the first time are sung with the line
+        for (int k = 0; k < all.Count; k++)
+        {
+            int from = all[k].Index + all[k].Length, to = k + 1 < all.Count ? all[k + 1].Index : rest.Length;
+            string piece = rest[from..to];
+            float at = Seconds(all[k]);
+            if (piece.Trim().Length == 0) { if (k == all.Count - 1) end = at; text.Append(piece); continue; }
+            int lead = piece.Length - piece.TrimStart().Length;
+            words.Add(new LyricWord(at, text.Length + lead, piece.Trim().Length));
+            text.Append(piece);
+        }
+        string full = text.ToString(), trimmed = full.Trim();
+        int cut = full.Length - full.TrimStart().Length;
+        var moved = words.Select(w => w with { Start = w.Start - cut }).Where(w => w.Start >= 0 && w.Start + w.Length <= trimmed.Length).ToList();
+        return (trimmed, moved.Count > 0 ? moved : null, end);
     }
 }
 

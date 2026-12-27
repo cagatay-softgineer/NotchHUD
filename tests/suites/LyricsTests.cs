@@ -40,6 +40,21 @@ static class LyricsTestsMain
         Is(Math.Abs(tr.PositionAt(new DateTime(2026, 1, 1).AddSeconds(1.5)) - 11.75f) < 0.01f && tr.PositionAt(new DateTime(2027, 1, 1)) == 200, "position to the fraction, never past the end");
         Is((tr with { Playing = false }).PositionAt(new DateTime(2026, 1, 1).AddSeconds(30)) == 10.25f, "paused stands still");
 
+        // ---- timed words
+        var w = Lyrics.Parse("[00:10.00]<00:10.00>Every <00:10.50>word  <00:11.00>here <00:12.00>\n[00:20.00]plain line\n[00:30.00]sung <00:31.00>late")!;
+        var wl = w.Lines[0];
+        Is(wl.Text == "Every word  here" && wl.Words is { Count: 3 } && wl.End == 12, "words are read, the time at the end is when the line ends: " + wl.Text);
+        Is(wl.Words!.Select(x => wl.Text.Substring(x.Start, x.Length)).SequenceEqual(new[] { "Every", "word", "here" }) && wl.Words![1].At == 10.5f, "each word knows where it is and when");
+        Is(w.Lines[1].Words == null && float.IsNaN(w.Sung(1, 21)), "a line without them has none");
+        Is(w.Lines[2].Text == "sung late" && w.Lines[2].Words is { Count: 1 } && w.Lines[2].Words![0].Start == 5, "words before the first time are sung with the line");
+        Is(w.Sung(0, 9) == 0 && Math.Abs(w.Sung(0, 10.25f) - 2.5f) < 0.01f && w.Sung(0, 10.6f) > 6 && w.Sung(0, 10.6f) < 10, "lit up as far as it is sung");
+        Is(w.Sung(0, 10.49f) <= 5 && w.Sung(0, 11.5f) > 12 && w.Sung(0, 15) == wl.Text.Length, "a word done waits for the next, the last ends the line");
+        Is(w.EndOf(0) == 20 && w.EndOf(2) == 36, "where a line ends");
+        var again = Lyrics.Parse("[00:05.00][01:05.00]<00:05.00>la <00:05.50>la")!;
+        Is(again.Lines[1].Words![1].At == 65.5f, "a line sung again moves its words along");
+        Is(Lyrics.Parse("[offset:+1000]\n[00:05.00]<00:05.00>a <00:06.00>b")!.Lines[0].Words![1].At == 5f, "the offset moves words too");
+        Is(Lyrics.Parse("[00:05.00]<bad>text <00:06")!.Lines[0].Words == null, "something that only looks like a time is text");
+
         // ---- the background search, with a stand-in for the site
         int asked = 0;
         bool fail = true;

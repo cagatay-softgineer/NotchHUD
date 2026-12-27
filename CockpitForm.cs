@@ -12,11 +12,12 @@ sealed class CockpitForm : Form
     readonly CockpitView _view = new();
     readonly Canvas _canvas = new();
     readonly System.Windows.Forms.Timer _motion = new() { Interval = 100 };
+    readonly System.Windows.Forms.Timer _sing = new() { Interval = 50 }; // only the music card, while lyrics move
     readonly Action<string> _open;
     readonly long _start = Environment.TickCount64;
     CockpitData _data = new();
     string _theme = "";
-    bool _all = true, _move, _game;
+    bool _all = true, _move, _game, _lively = true;
     CockpitEditor? _editor;
     Bitmap? _behind;                 // the Cockpit as it was when arranging began
     string _layoutKey = "", _extra = "";
@@ -43,6 +44,7 @@ sealed class CockpitForm : Form
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true);
         PlaceOn(screen);
         _motion.Tick += (_, _) => { if (_move && Visible) Render(slow: false); };
+        _sing.Tick += (_, _) => { if (Visible && _editor == null) Render(slow: false, only: "media"); };
     }
 
     public void PlaceOn(Screen screen)
@@ -102,16 +104,25 @@ sealed class CockpitForm : Form
             if (!_motion.Enabled) _motion.Start();
         }
         else _motion.Stop();
+        // Lyrics move smoothly on their own timer, which draws the music card alone; slower while a game runs.
+        _lively = motion;
+        if (motion && d.Lyrics != null && d.Track.Playing)
+        {
+            _sing.Interval = 1000 / (d.InGame ? Math.Clamp(fps / 2, 8, 15) : Math.Clamp(fps, 15, 30));
+            if (!_sing.Enabled) _sing.Start();
+        }
+        else _sing.Stop();
         Render(slow, motion);
     }
 
-    void Render(bool slow, bool motion = true)
+    void Render(bool slow, bool motion = true, string? only = null)
     {
         if (!_view.Ready || !IsHandleCreated) return;
+        (_view.Moment, _view.Lively) = (DateTime.Now, _lively);
         var bmp = _canvas.Ensure(_view.Size.Width, _view.Size.Height);
         float time = motion && _view.T.Animated ? (Environment.TickCount64 - _start) / 1000f + 1 : 0;
         if (_data.InGame) time = MathF.Floor(time * 4) / 4;
-        var dirty = _view.Draw(bmp, _data, _all, slow || _all, time);
+        var dirty = _view.Draw(bmp, _data, _all, slow || _all, time, _all ? null : only);
         _all = false;
         foreach (var r in dirty) Invalidate(r);
         if (dirty.Count > 0) Update();
@@ -145,6 +156,7 @@ sealed class CockpitForm : Form
     {
         if (_editor != null || !_view.Ready || _canvas.Bitmap == null) return;
         _motion.Stop();
+        _sing.Stop();
         _behind = new Bitmap(_view.Size.Width, _view.Size.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(_behind)) g.DrawImageUnscaled(_canvas.Bitmap, 0, 0);
         _editor = new CockpitEditor(_view, _game ? GameName : "", OwnForGame, ShowEditor);
@@ -186,7 +198,7 @@ sealed class CockpitForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _motion.Dispose(); _editor?.Dispose(); _behind?.Dispose(); _view.Dispose(); _canvas.Dispose(); }
+        if (disposing) { _motion.Dispose(); _sing.Dispose(); _editor?.Dispose(); _behind?.Dispose(); _view.Dispose(); _canvas.Dispose(); }
         base.Dispose(disposing);
     }
 

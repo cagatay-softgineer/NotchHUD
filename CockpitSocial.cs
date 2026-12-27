@@ -1,3 +1,5 @@
+using System.Drawing.Drawing2D;
+
 namespace NotchHUD;
 
 /// <summary>The Cockpit's cards for music, voice chat and streams.</summary>
@@ -26,7 +28,7 @@ sealed partial class CockpitView
             bar &= room >= LyricBar + (room >= LyricThree ? LyricThree : LyricOne);
             if (room < LyricOne)
             {
-                Raw(lyrics.Around(t.PositionAt(d.Now)).Now, Strong(19), T.Ink, r.X, r.Y + U(46), text);
+                LyricBand(new RectangleF(r.X, r.Y + U(28), text, U(26)), d, 1);
                 y = bottom = r.Bottom;
             }
         }
@@ -54,29 +56,182 @@ sealed partial class CockpitView
         Spot(cx - U(46), "previous"); Spot(cx, "toggle"); Spot(cx + U(46), "next");
     }
 
-    /// <summary>The line before, the one sung now and the next; only the one sung now when there is less room. Returns where the card goes on.</summary>
     float LyricThree => U(4) + U(26) * 3;
     float LyricOne => U(4) + U(26);
     float LyricBar => U(32);
 
+    /// <summary>The line before, the one sung now and the next; only the one sung now when there is less room. Returns where the card goes on.</summary>
     float LyricLines(RectangleF r, CockpitData d, float y, float bottom, float width)
     {
-        if (d.Lyrics is not { Lines.Count: > 0 } lyrics) return y;
-        var (before, now, after) = lyrics.Around(d.Track.PositionAt(d.Now));
+        if (d.Lyrics is not { Lines.Count: > 0 }) return y;
         float gap = U(26), top = y + U(4);
-        if (top + gap * 3 <= bottom)
-        {
-            Raw(before, Body(16), T.Label, r.X, top + U(18), width);
-            Raw(now, Strong(19), T.Ink, r.X, top + U(18) + gap, width);
-            Raw(after, Body(16), T.Label, r.X, top + U(18) + gap * 2, width);
-            return top + gap * 3;
-        }
-        if (top + gap <= bottom)
-        {
-            Raw(now, Strong(19), T.Ink, r.X, top + U(18), width);
-            return top + gap;
-        }
+        if (top + gap * 3 <= bottom) { LyricBand(new RectangleF(r.X, top, width, gap * 3), d, 3); return top + gap * 3; }
+        if (top + gap <= bottom) { LyricBand(new RectangleF(r.X, top, width, gap), d, 1); return top + gap; }
         return y;
+    }
+
+    // Where the line sung now was drawn last, so that the card knows whether it has to move.
+    float _lyricRoom;
+    int _lyricRows; // 0 before the first picture; the font itself is not kept, as a new layout disposes of it
+    StringFormat? _trail;
+
+    static float Ease(float t) => 1 - (1 - t) * (1 - t) * (1 - t);
+    static float Smooth(float t) => t * t * (3 - 2 * t);
+    const float Change = 0.4f; // seconds a new line takes to slide in
+
+    static string LyricText(Lyrics ly, int n) => n >= 0 && n < ly.Lines.Count ? (ly.Lines[n].Text.Length > 0 ? ly.Lines[n].Text : "♪") : n == -1 ? "♪" : "";
+
+    /// <summary>
+    /// Lines of lyrics in a box: three (before, now, next) or only the one sung now. A new line slides in from
+    /// below; a line too long for the box scrolls along while it is sung; timed words light up one by one.
+    /// </summary>
+    void LyricBand(RectangleF box, CockpitData d, int rows)
+    {
+        var ly = d.Lyrics!;
+        float pos = d.Track.PositionAt(NowOf(d)), gap = U(26), first = box.Y + U(18);
+        int i = ly.Index(pos);
+        var font = Strong(rows == 3 ? 18 : 19);
+        (_lyricRoom, _lyricRows) = (box.Width, rows);
+        // How far the change to this line has gone: 0 just now, 1 settled.
+        float k = Lively && i >= 0 ? Ease(Math.Clamp((pos - ly.Lines[i].At) / Change, 0, 1)) : 1, slide = (1 - k) * gap;
+        var state = _g.Save();
+        _g.SetClip(RectangleF.Inflate(box, 0, U(3)), CombineMode.Intersect);
+        void Other(int n, float baseline, Color c) { if (c.A > 4) Raw(LyricText(ly, n), font, c, box.X, baseline, box.Width); }
+        if (rows == 3)
+        {
+            Other(i - 2, first - gap + slide, A(T.Label, (int)(255 * (1 - k))));
+            Other(i - 1, first + slide, Mix(T.Ink, T.Label, k));
+            Sung(ly, i, pos, font, box, first + gap + slide, Mix(T.Label, T.Ink, k));
+            Other(i + 1, first + gap * 2 + slide, A(T.Label, (int)(255 * k)));
+        }
+        else
+        {
+            Other(i - 1, first - gap * k, A(T.Ink, (int)(255 * (1 - k))));
+            Sung(ly, i, pos, font, box, first + slide, A(T.Ink, (int)(255 * k)));
+        }
+        _g.Restore(state);
+    }
+
+    /// <summary>How far a line has to be moved to the left now, so that what is sung can be seen. 0 when it fits.</summary>
+    float LyricShift(Lyrics ly, int n, float pos, Font font, float room)
+    {
+        if (n < 0 || n >= ly.Lines.Count) return 0;
+        string s = LyricText(ly, n);
+        float w = _g.MeasureString(s, font, PointF.Empty, _line).Width;
+        if (w <= room) return 0;
+        float sung = ly.Sung(n, pos);
+        if (!float.IsNaN(sung)) return Math.Clamp(SungX(s, sung, font) - room * 0.45f, 0, w - room);
+        // Without timed words: wait a moment, go along evenly while it is sung, and rest at the end.
+        float at = ly.Lines[n].At, u = Math.Clamp((pos - at - 0.8f) / Math.Max(0.5f, ly.EndOf(n) - at - 1.8f), 0, 1);
+        return (w - room) * (Lively ? Smooth(u) : u < 0.5f ? 0 : 1);
+    }
+
+    float SungX(string s, float sung, Font font)
+    {
+        _trail ??= new StringFormat(_line) { FormatFlags = _line.FormatFlags | StringFormatFlags.MeasureTrailingSpaces };
+        int whole = Math.Clamp((int)sung, 0, s.Length);
+        float a = whole == 0 ? 0 : _g.MeasureString(s[..whole], font, PointF.Empty, _trail).Width;
+        if (whole >= s.Length) return a;
+        float b = _g.MeasureString(s[..(whole + 1)], font, PointF.Empty, _trail).Width;
+        return a + (b - a) * (sung - whole);
+    }
+
+    /// <summary>The line sung now: moved along when it is long, and with timed words lit up to where the singing is.</summary>
+    void Sung(Lyrics ly, int n, float pos, Font font, RectangleF box, float baseline, Color c)
+    {
+        string s = LyricText(ly, n);
+        if (s.Length == 0 || c.A <= 4) return;
+        float w = _g.MeasureString(s, font, PointF.Empty, _line).Width, sung = ly.Sung(n, pos);
+        if (w <= box.Width) { Paint(_g, box.X, baseline); return; }
+        // Too long: drawn on its own, so that it can fade out where the card cuts it.
+        float shift = LyricShift(ly, n, pos, font, box.Width), top = baseline - Ascent(font) - U(4);
+        int bw = (int)Math.Ceiling(box.Width), bh = (int)Math.Ceiling(font.Height + U(10));
+        if (_lineBmp is not { } bmp || bmp.Width != bw || bmp.Height != bh)
+        {
+            _lineBmp?.Dispose();
+            _lineBmp = bmp = new Bitmap(bw, bh, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        }
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.Clear(Color.Transparent);
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Paint(g, -shift, baseline - top);
+        }
+        Fade(bmp, shift > 0.5f, w - shift > box.Width + 0.5f, Math.Min(U(36), bw / 4f));
+        _g.DrawImage(bmp, new RectangleF(box.X, top, bw, bh), new RectangleF(0, 0, bw, bh), GraphicsUnit.Pixel);
+
+        void Paint(Graphics g, float x, float bl)
+        {
+            if (float.IsNaN(sung)) { SayOn(g, s, font, c, x, bl); return; }
+            // Timed words: what is still to come is dim, and the light sweeps over each word while it is sung.
+            SayOn(g, s, font, A(T.Label, c.A), x, bl);
+            float to = SungX(s, sung, font);
+            var state = g.Save();
+            g.SetClip(new RectangleF(x - U(2), bl - font.Height * 1.5f, to + U(2), font.Height * 2), CombineMode.Intersect);
+            SayOn(g, s, font, A(T.Accent, c.A), x, bl);
+            g.Restore(state);
+            // And a line grows under the word being sung.
+            if (ly.Lines[n].Words!.FirstOrDefault(wd => sung >= wd.Start && sung < wd.Start + wd.Length) is { } word)
+            {
+                float from = SungX(s, word.Start, font);
+                using var b = new SolidBrush(A(T.Accent, c.A * 3 / 4));
+                g.FillRectangle(b, x + from, bl + U(4), Math.Max(0, to - from), Math.Max(1, U(2)));
+            }
+        }
+    }
+
+    Bitmap? _lineBmp;
+
+    /// <summary>Lets the ends of a line drawn on its own fade away, where it goes on beyond the card.</summary>
+    static void Fade(Bitmap bmp, bool left, bool right, float width)
+    {
+        if (!left && !right || width < 2) return;
+        var rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
+        var data = bmp.LockBits(rect, System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        try
+        {
+            var px = new byte[data.Stride * bmp.Height];
+            System.Runtime.InteropServices.Marshal.Copy(data.Scan0, px, 0, px.Length);
+            int f = (int)width;
+            for (int x = 0; x < bmp.Width; x++)
+            {
+                float m = 1;
+                if (left && x < f) m = x / (float)f;
+                if (right && x >= bmp.Width - f) m = Math.Min(m, (bmp.Width - 1 - x) / (float)f);
+                if (m >= 1) continue;
+                m = Smooth(Math.Clamp(m, 0, 1));
+                for (int y = 0; y < bmp.Height; y++)
+                {
+                    int i = y * data.Stride + x * 4; // premultiplied: every part goes down together
+                    for (int k = 0; k < 4; k++) px[i + k] = (byte)(px[i + k] * m);
+                }
+            }
+            System.Runtime.InteropServices.Marshal.Copy(px, 0, data.Scan0, px.Length);
+        }
+        finally { bmp.UnlockBits(data); }
+    }
+
+    void SayOn(Graphics g, string s, Font f, Color c, float x, float baseline)
+    {
+        using var b = new SolidBrush(c);
+        g.DrawString(s, f, b, x, baseline - Ascent(f), _line);
+    }
+
+    /// <summary>A number that changes with every picture while the lyrics move, and only with the line when they rest.</summary>
+    int LyricFrame(CockpitData d)
+    {
+        if (d.Lyrics is not { Lines.Count: > 0 } ly) return 0;
+        float pos = d.Track.PositionAt(NowOf(d));
+        int i = ly.Index(pos);
+        if (i < 0) return -1;
+        float since = pos - ly.Lines[i].At, sung = ly.Sung(i, pos);
+        var font = _lyricRows == 0 ? null : Strong(_lyricRows == 3 ? 18 : 19);
+        float shift = font == null ? 0 : LyricShift(ly, i, pos, font, _lyricRoom);
+        if (!Lively) return HashCode.Combine(i, (int)shift, float.IsNaN(sung) ? -1 : (int)sung);
+        bool moving = since < Change + 0.05f || !float.IsNaN(sung) && sung < ly.Lines[i].Text.Length
+            || shift > 0 && shift < _g.MeasureString(LyricText(ly, i), font!, PointF.Empty, _line).Width - _lyricRoom - 0.5f;
+        return moving ? HashCode.Combine(i, (int)(pos * 60)) : HashCode.Combine(i, (int)shift);
     }
 
     void VoiceCard(RectangleF r, CockpitData d)

@@ -70,6 +70,44 @@ static class CockpitPreview
         return d;
     }
 
+    /// <summary>
+    /// The music card at moments around a change of line, top to bottom: once with lines only (a long one
+    /// scrolls), once with timed words (they light up). For looking at how lyrics move.
+    /// </summary>
+    static void Frames(string dir)
+    {
+        const string corner = "cpu 0 0 3.4 4.4|mem 0 4.4 3.4 1.8|net 0 6.2 3.4 2.6|parts 0 8.8 3.4 1.6|hero 3.4 0 5.2 5.8|frames 3.4 5.8 5.2 2.6|timeline 3.4 8.4 5.2 1.6|programs 3.4 10 2.6 2|recent 6 10 2.6 2|gpu 8.6 0 3.4 4.4|settings 8.6 4.4 3.4 1.9|insight 8.6 8.2 3.4 2|events 8.6 10.2 3.4 1.8|media 0 10.4 3.4 1.6|voice 8.6 6.3 3.4 1.9";
+        var kinds = new (string name, string lrc, string? plan, string theme)[]
+        {
+            ("lines", "[00:10.00]Short line before\n[00:14.00]A much longer line that cannot fit into the card at all, so it has to move along\n[00:22.00]And the next one", null, "Glass"),
+            ("lines-short-card", "[00:10.00]Short line before\n[00:14.00]A much longer line that cannot fit into the card at all, so it has to move along\n[00:22.00]And the next one", corner, "Glass"),
+            ("words", "[00:10.00]Short line before\n[00:14.00]<00:14.00>Every <00:14.60>word <00:15.20>has <00:15.70>a <00:16.00>time <00:16.80>of <00:17.10>its <00:17.50>own <00:18.40>here <00:19.30>\n[00:22.00]And the next one", null, "Glass"),
+            ("words-cyberpunk", "[00:10.00]Short line before\n[00:14.00]<00:14.00>Every <00:14.60>word <00:15.20>has <00:15.70>a <00:16.00>time <00:16.80>of <00:17.10>its <00:17.50>own, <00:18.00>and <00:18.30>this <00:18.60>one <00:18.90>is <00:19.20>long <00:19.50>enough <00:19.90>to <00:20.10>move <00:20.60>\n[00:22.00]And the next one", corner, "Cyberpunk"),
+        };
+        float[] at = { 13.9f, 14.05f, 14.15f, 14.3f, 14.5f, 15.4f, 16.5f, 18f, 19.5f, 21.5f };
+        foreach (var (name, lrc, plan, theme) in kinds)
+        {
+            var d = Social(Sample(false));
+            d.Lyrics = Lyrics.Parse(lrc);
+            using var view = new CockpitView();
+            view.Setup(new Size(2560, 1440), theme, d.InGame, plan == null ? null : _ => plan, d.Extra);
+            using var bmp = new Bitmap(2560, 1440, PixelFormat.Format32bppPArgb);
+            var card = Rectangle.Ceiling(view.Boxes().First(b => b.id == "media").r);
+            using var strip = new Bitmap(card.Width + 90, card.Height * at.Length, PixelFormat.Format32bppArgb);
+            using var g = Graphics.FromImage(strip);
+            g.Clear(Color.Black);
+            using var label = new Font("Segoe UI", 15, GraphicsUnit.Pixel);
+            for (int k = 0; k < at.Length; k++)
+            {
+                d.Track = d.Track with { Position = at[k], At = d.Now, Playing = true };
+                view.Draw(bmp, d, all: true, slow: true, time: 0);
+                g.DrawImage(bmp, new Rectangle(90, k * card.Height, card.Width, card.Height), card, GraphicsUnit.Pixel);
+                g.DrawString($"{at[k]:0.00} s", label, Brushes.White, 6, k * card.Height + 8);
+            }
+            strip.Save(Path.Combine(dir, $"cockpit-lyrics-{name}.png"), ImageFormat.Png);
+        }
+    }
+
     public static Bitmap Shot(string theme, Size size, CockpitData d, string? plan = null)
     {
         using var view = new CockpitView();
@@ -111,6 +149,7 @@ static class CockpitPreview
         tall.Save(Path.Combine(dir, "cockpit-upright.png"), ImageFormat.Png);
         using var little = Shot("Cyberpunk", new Size(1280, 720), games);
         little.Save(Path.Combine(dir, "cockpit-small.png"), ImageFormat.Png);
+        Frames(dir);
         // A short music card in a corner: the lyrics still show.
         const string corner = "cpu 0 0 3.4 4.4|mem 0 4.4 3.4 1.8|net 0 6.2 3.4 2.6|parts 0 8.8 3.4 1.6|hero 3.4 0 5.2 5.8|frames 3.4 5.8 5.2 2.6|timeline 3.4 8.4 5.2 1.6|programs 3.4 10 2.6 2|recent 6 10 2.6 2|gpu 8.6 0 3.4 4.4|settings 8.6 4.4 3.4 1.9|insight 8.6 8.2 3.4 2|events 8.6 10.2 3.4 1.8|media 0 10.4 3.4 1.6|voice 8.6 6.3 3.4 1.9";
         foreach (var (name, size) in new[] { ("Glass", new Size(2560, 1440)), ("Matrix", new Size(1920, 1080)) })

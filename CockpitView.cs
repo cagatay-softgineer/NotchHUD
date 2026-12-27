@@ -239,8 +239,19 @@ sealed partial class CockpitView : IDisposable
         g.PixelOffsetMode = PixelOffsetMode.Half;
     }
 
-    /// <summary>Draws what changed and returns where. With <paramref name="all"/> the whole picture.</summary>
-    public List<Rectangle> Draw(Bitmap target, CockpitData d, bool all, bool slow, float time)
+    /// <summary>
+    /// The moment being drawn, to the millisecond, for what moves with the song. Unset (as in previews) it is
+    /// the moment of the readings.
+    /// </summary>
+    public DateTime? Moment;
+
+    /// <summary>Whether lyrics move on their own: lines slide in, a long one scrolls, timed words light up.</summary>
+    public bool Lively = true;
+
+    DateTime NowOf(CockpitData d) => Moment ?? d.Now;
+
+    /// <summary>Draws what changed and returns where. With <paramref name="all"/> the whole picture; with <paramref name="only"/> just that card.</summary>
+    public List<Rectangle> Draw(Bitmap target, CockpitData d, bool all, bool slow, float time, string? only = null)
     {
         var dirty = new List<Rectangle>();
         if (_still == null) return dirty;
@@ -251,7 +262,7 @@ sealed partial class CockpitView : IDisposable
             Copy(new Rectangle(Point.Empty, Size));
             dirty.Add(new Rectangle(Point.Empty, Size));
         }
-        if (all || slow)
+        if ((all || slow) && only == null)
         {
             int sign = HeadSign(d);
             if (all || sign != _headSign)
@@ -264,7 +275,8 @@ sealed partial class CockpitView : IDisposable
         }
         foreach (var c in _cards)
         {
-            bool fast = c.Id is "hero" or "frames";
+            if (only != null && c.Id != only) continue;
+            bool fast = c.Id is "hero" or "frames" || c.Id == "media" && d.Lyrics != null || only != null;
             if (!all && !fast && !slow) continue;
             int sign = Sign(c.Id, d, time);
             if (!all && sign == c.Sign) continue;
@@ -320,7 +332,7 @@ sealed partial class CockpitView : IDisposable
             case "insight": foreach (var p in d.Insights) h.Add(p.Text); break;
             case "events": h.Add(d.Events.Count); if (d.Events.Count > 0) h.Add(d.Events[^1]); break;
             case "settings": h.Add(d.Advice?.Verdict); h.Add(d.Advice?.Basis); foreach (var i in d.Advice?.Items ?? new()) { h.Add(i.Now); h.Add(i.Want); } foreach (var x in d.Games) { h.Add(x.Name); h.Add(x.Text); } break;
-            case "media": h.Add(d.Track.Title); h.Add(d.Track.Artist); h.Add(d.Track.Playing); h.Add(d.Track.Length); h.Add(d.Track.PositionNow(d.Now)); h.Add(d.Lyrics); h.Add(d.Lyrics?.Index(d.Track.PositionAt(d.Now))); break;
+            case "media": h.Add(d.Track.Title); h.Add(d.Track.Artist); h.Add(d.Track.Playing); h.Add(d.Track.Length); h.Add(d.Track.PositionNow(d.Now)); h.Add(d.Lyrics); h.Add(LyricFrame(d)); break;
             case "voice": h.Add(d.Voice); break;
             case "stream": h.Add(d.Stream); break;
             case "recent": h.Add(d.Sessions.Count); if (d.Sessions.Count > 0) h.Add(d.Sessions[0].Start); break;
@@ -526,6 +538,8 @@ sealed partial class CockpitView : IDisposable
         _still?.Dispose();
         foreach (var f in _fonts.Values) f.Dispose();
         _line.Dispose();
+        _lineBmp?.Dispose();
+        _trail?.Dispose();
         _wrap.Dispose();
     }
 }
