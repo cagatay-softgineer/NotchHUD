@@ -2,7 +2,10 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 3.4.6 (2026-12-27)
+
+### Improved
+- When most stutters of a short session came while a program was busy or the disk was read, NotchHUD says so and that it can still be chance. Until now it said that the game itself was the likely reason.
 
 ### Fixed
 - **Drives are judged by their own warning temperature.** Every drive counted as too hot at 70°, although many NVMe drives are made for 80° and more. Drives that state no limit keep 60° and 70°.

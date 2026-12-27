@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'only for the machines of GitHub: it fills the screen, and the session would go into the history' }
 $root = Split-Path (Split-Path $PSScriptRoot); $data = "$env:LOCALAPPDATA\NotchHUD"; $results = "$root\results"
 New-Item -ItemType Directory -Force $results | Out-Null
-$Seconds, $Fps, $how = switch ($Scenario) { 'shaders' { 345, 60, '' } 'fast' { 345, 240, '--disk' } 'busy' { 345, 60, '--busy' } 'story' { 440, 144, '--story' } }
+$Seconds, $Fps, $how = switch ($Scenario) { 'shaders' { 345, 60, '' } 'fast' { 345, 240, '--disk' } 'busy' { 540, 60, '--busy' } 'story' { 440, 144, '--story' } }
 $bad = 0
 function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $script:bad++ } }
 function Near([double]$is, [double]$should, [double]$percent) { [math]::Abs($is - $should) -le $should * $percent / 100 }

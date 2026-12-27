@@ -21,6 +21,14 @@ static class CauseTestsMain
         Config.ReadOnly = true;
         Intervals();
         Sessions();
+        foreach (int s in new[] { 330, 600, 1800 })
+        {
+            var (named, maybe) = Program(s, true, 400);
+            var (wrong, hinted) = Program(s, false, 400);
+            Console.WriteLine($"a busy program in {s} s: named {named} and hinted at {maybe} of 400 times, when innocent {wrong} and {hinted}");
+            Is(s < 600 ? named + maybe >= 390 : named >= 390, "the program is found");
+            Is(wrong <= 8 && hinted <= 8, "and hardly ever blamed for nothing");
+        }
         Alarms();
         Records();
         Replays();
@@ -114,6 +122,31 @@ static class CauseTestsMain
         Is(c.Cause.Length > 0 && c.Also == "", "one cause is not told twice: " + c);
     }
 
+    /// <summary>A program that is busy in spells of 8 to 15 seconds: named when it is the reason, and how often when it is not.</summary>
+    static (int named, int maybe) Program(int secs, bool guilty, int rounds)
+    {
+        int named = 0, maybe = 0;
+        Parallel.For(0, rounds, k =>
+        {
+            var r = new Random(k + secs);
+            using var m = Calm();
+            bool[] Spells() { var x = new bool[secs]; for (int t = 5 + r.Next(30); t < secs;) { int end = t + 8 + r.Next(8); for (; t < end && t < secs; t++) x[t] = true; t += 12 + r.Next(28); } return x; }
+            var busy = Spells(); var trouble = guilty ? busy : Spells();
+            var d = new Detective();
+            for (int i = 0; i < secs; i++)
+            {
+                if (i % 5 == 0) { bool b = Enumerable.Range(Math.Max(0, i - 4), 5).Count(j => j < secs && busy[j]) >= 1; (m.HogPct, m.HogName) = b ? (45, "Indexer") : (.2f, "svchost"); }
+                m.CpuLoad = busy[i] ? 60 : 12 + r.Next(4);
+                m.OwnCpu = 10 + r.Next(4);
+                d.Add(trouble[i] && r.NextDouble() < .45 ? 1 : 0, false, m);
+            }
+            var c = d.Find(true);
+            if (c.Cause.Length > 0) Interlocked.Increment(ref named);
+            if (c.Maybe.Length > 0) Interlocked.Increment(ref maybe);
+        });
+        return (named, maybe);
+    }
+
     /// <summary>Nothing has to do with the stutters: how often is something blamed?</summary>
     static void Alarms()
     {
@@ -183,7 +216,7 @@ static class CauseTestsMain
             }
 
             // The whole report on stutters, with everything that can be in it.
-            foreach (var x in new[] { r, new SessionRecord { Seconds = 3600, Stutters = 90, StutterCause = Detective.Timer }, new SessionRecord { Seconds = 3600, Stutters = 90, StutterUnsure = Detective.Vram } })
+            foreach (var x in new[] { r, new SessionRecord { Seconds = 3600, Stutters = 90, StutterCause = Detective.Timer }, new SessionRecord { Seconds = 340, Stutters = 39, StutterMaybe = "Indexer being busy" }, new SessionRecord { Seconds = 3600, Stutters = 90, StutterUnsure = Detective.Vram } })
             {
                 string en = SessionReport.Explain(x).First(y => y.text.Contains("stutters")).text, tr = L.T(en);
                 Is(!System.Text.RegularExpressions.Regex.IsMatch(tr, @"\b(They|which|come|stutters|cause|the)\b"), $"{lang}: {tr}");

@@ -65,6 +65,7 @@ public sealed class SessionRecord
     public string Java { get; set; } = "";          // version, collector and most memory in GB, for games written in Java
     public string StutterAlso { get; set; } = "";   // what the stutters without StutterCause go together with
     public int StutterAlsoShare { get; set; }
+    public string StutterMaybe { get; set; } = "";  // most came with it, but the session was too short to be sure
     public string StutterUnsure { get; set; } = ""; // was there nearly the whole time, so it could not be compared
     public float Held95 { get; set; }             // FPS reached or beaten 95% of the time
     public float VramTotalMB { get; set; }
@@ -725,6 +726,7 @@ sealed class Advisor
                 ? $"Stutters come {clue.Lift:0.#} times as often {Detective.When(clue.Cause)}. {Detective.Advice(clue.Cause, m.JavaAbout)}"
                 : clue.Cause.Length > 0 ? $"{session.Stutters} stutters this session, mostly {clue.Cause}. {Detective.Advice(clue.Cause, m.JavaAbout)}".TrimEnd()
                 : clue.Unsure.Length > 0 ? $"{session.Stutters} stutters this session with no clear cause. They may come from {clue.Unsure}, which was there nearly all the time. {Detective.Advice(clue.Unsure)}".TrimEnd()
+                : clue.Maybe.Length > 0 ? $"{session.Stutters} stutters this session, most of them {Detective.When(clue.Maybe)}. That can still be chance: a longer session will tell."
                 : !_detective.Enough ? $"{session.Stutters} stutters so far. Where they come from can be told after five minutes of play and a few more of them."
                 : $"{session.Stutters} stutters this session with no clear outside cause, so likely the game itself.");
         }
@@ -810,6 +812,7 @@ static class SessionReport
                     + (r.StutterAlso.Length > 0 ? $" Another {r.StutterAlsoShare}% come {Detective.When(r.StutterAlso)}. {Detective.Advice(r.StutterAlso, r.Java)}".TrimEnd() : "")
                 : r.StutterCause.Length > 0 ? $"{r.Stutters} stutters, mostly during {r.StutterCause}. {Detective.Advice(r.StutterCause, r.Java)}".TrimEnd()
                 : r.StutterUnsure.Length > 0 ? $"{r.Stutters} stutters. No clear cause stood out. They may come from {r.StutterUnsure}, which was there nearly the whole session. {Detective.Advice(r.StutterUnsure)}".TrimEnd()
+                : r.StutterMaybe.Length > 0 ? $"{r.Stutters} stutters, most of them {Detective.When(r.StutterMaybe)}. The session was too short to rule out chance."
                 : $"{r.Stutters} stutters with no outside cause found, so most likely the game itself: preparing shaders or loading areas. That gets better when you play the same places again.", lvl));
         }
         else why.Add(("No stutters.", 0));
