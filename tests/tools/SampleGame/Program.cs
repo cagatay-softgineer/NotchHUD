@@ -42,6 +42,8 @@ static unsafe class Program
         (*(int*)d, *(int*)(d + 4), *(int*)(d + 16)) = (480, 270, 87); // size, colours. Windows stretches it: small, because a processor may have to paint it
         (*(int*)(d + 28), *(int*)(d + 36), *(int*)(d + 40)) = (1, 0x20, 3);          // no smoothing, to draw on, three pictures
         (*(nint*)(d + 48), *(int*)(d + 56), *(int*)(d + 60)) = (window.Handle, 1, 4); // in the window, handed over as it is
+        // Many pictures a second: copied to the window like older games do it, as handing over waits for Windows without a graphics card.
+        if (fps > 200) (*(int*)(d + 40), *(int*)(d + 60)) = (1, 0);
         nint chain = 0, device = 0, context = 0;
         int made = -1;
         foreach (int type in new[] { 1, 5 })
