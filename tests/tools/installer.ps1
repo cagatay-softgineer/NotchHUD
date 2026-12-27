@@ -14,7 +14,7 @@ function Log { if (Test-Path "$data\log.txt") { Get-Content "$data\log.txt" -Raw
 
 Install
 Check ((Get-Item "$app\NotchHUD.exe").VersionInfo.ProductVersion.StartsWith($version)) "version $version is installed"
-$task = schtasks /Query /TN NotchHUD /XML 2>$null | Out-String
+$task = cmd /c 'schtasks /Query /TN NotchHUD /XML 2>nul' | Out-String
 Check ($task -match 'HighestAvailable' -and $task -match 'NotchHUD.exe') 'it starts with Windows, with administrator rights'
 
 $p = Start-Process "$app\NotchHUD.exe" -PassThru
@@ -45,7 +45,7 @@ New-Item -ItemType Directory -Force "$env:ProgramData\NotchHUD\update" | Out-Nul
 $u = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
 Start-Sleep 5
 Check ($u.ExitCode -eq 0 -and -not (Test-Path "$app\NotchHUD.exe")) 'it can be uninstalled'
-schtasks /Query /TN NotchHUD 2>$null | Out-Null
+cmd /c 'schtasks /Query /TN NotchHUD >nul 2>nul' # through cmd: a message on the error stream would end this script
 Check ($LASTEXITCODE -ne 0) 'the start-up task is gone'
 Check (-not (Test-Path "$env:ProgramData\NotchHUD")) 'the folder of updates is gone'
 Check (Test-Path "$data\config.json") 'the settings stay'
