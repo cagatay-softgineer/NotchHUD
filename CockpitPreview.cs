@@ -70,10 +70,10 @@ static class CockpitPreview
         return d;
     }
 
-    public static Bitmap Shot(string theme, Size size, CockpitData d)
+    public static Bitmap Shot(string theme, Size size, CockpitData d, string? plan = null)
     {
         using var view = new CockpitView();
-        view.Setup(size, theme, d.InGame, null, d.Extra);
+        view.Setup(size, theme, d.InGame, plan == null ? null : _ => plan, d.Extra);
         var bmp = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
         view.Draw(bmp, d, all: true, slow: true, time: view.T.Animated ? 8.4f : 0);
         return bmp;
@@ -111,6 +111,13 @@ static class CockpitPreview
         tall.Save(Path.Combine(dir, "cockpit-upright.png"), ImageFormat.Png);
         using var little = Shot("Cyberpunk", new Size(1280, 720), games);
         little.Save(Path.Combine(dir, "cockpit-small.png"), ImageFormat.Png);
+        // A short music card in a corner: the lyrics still show.
+        const string corner = "cpu 0 0 3.4 4.4|mem 0 4.4 3.4 1.8|net 0 6.2 3.4 2.6|parts 0 8.8 3.4 1.6|hero 3.4 0 5.2 5.8|frames 3.4 5.8 5.2 2.6|timeline 3.4 8.4 5.2 1.6|programs 3.4 10 2.6 2|recent 6 10 2.6 2|gpu 8.6 0 3.4 4.4|settings 8.6 4.4 3.4 1.9|insight 8.6 8.2 3.4 2|events 8.6 10.2 3.4 1.8|media 0 10.4 3.4 1.6|voice 8.6 6.3 3.4 1.9";
+        foreach (var (name, size) in new[] { ("Glass", new Size(2560, 1440)), ("Matrix", new Size(1920, 1080)) })
+        {
+            using var shortCard = Shot(name, size, Social(Sample(false)), corner);
+            shortCard.Save(Path.Combine(dir, $"cockpit-{name}-short-media.png"), ImageFormat.Png);
+        }
     }
 
     /// <summary>How long drawing takes: once in full, then with numbers changing as in a game.</summary>

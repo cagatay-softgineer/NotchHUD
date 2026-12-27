@@ -83,6 +83,10 @@ static class LyricsTestsMain
             var got = real.For(famous);
             Console.WriteLine($"lrclib: {got?.Lines.Count ?? 0} lines, first at {got?.Lines.FirstOrDefault()?.At:0.0} s");
             Is(got is { Lines.Count: > 20 } && got.Lines.Zip(got.Lines.Skip(1)).All(p => p.First.At <= p.Second.At), "many lines, in order");
+            // As Spotifast sends it: every artist in one field, the guest in the title. The exact match has no timed lyrics there.
+            var guests = new Track("WELCOME (feat. Eminem)", "IDK, Eminem, J Dilla", "Spotifast", true, 162, 0, DateTime.Now, "WELCOME (feat. Eminem)");
+            real.For(guests);
+            Is(Wait(() => real.For(guests) != null, 20000), "a song with several artists in one field");
             var nothing = new Track("zz no such song qq " + Guid.NewGuid().ToString("N")[..8], "nobody at all", "Spotify", true, 61, 0, DateTime.Now);
             real.For(nothing);
             Thread.Sleep(6000);

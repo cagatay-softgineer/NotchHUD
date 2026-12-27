@@ -16,9 +16,22 @@ sealed partial class CockpitView
         bool wide = r.Width > U(420) && r.Height < U(150);
         float buttons = U(132), text = wide ? r.Width - buttons - U(24) : r.Width;
         Raw(t.Title, Strong(22), T.Ink, r.X, r.Y + U(20), text);
-        Raw(t.Artist.Length > 0 && t.App.Length > 0 ? $"{t.Artist} · {t.App}" : t.Artist + t.App, Body(17), T.Soft, r.X, r.Y + U(46), text);
-        float y = r.Y + U(62);
-        if (t.Length > 0 && y + U(26) < r.Bottom)
+        float y = r.Y + U(62), bottom = wide ? r.Bottom : r.Bottom - U(44);
+        bool bar = t.Length > 0 && y + U(26) < r.Bottom;
+        // Lyrics were asked for, so on a short card they come before the progress bar, the buttons and the artist.
+        if (d.Lyrics is { Lines.Count: > 0 } lyrics)
+        {
+            if (!wide && bottom - y < LyricOne) bottom = r.Bottom;
+            float room = bottom - y;
+            bar &= room >= LyricBar + (room >= LyricThree ? LyricThree : LyricOne);
+            if (room < LyricOne)
+            {
+                Raw(lyrics.Around(t.PositionAt(d.Now)).Now, Strong(19), T.Ink, r.X, r.Y + U(46), text);
+                y = bottom = r.Bottom;
+            }
+        }
+        if (y < r.Bottom) Raw(t.Artist.Length > 0 && t.App.Length > 0 ? $"{t.Artist} · {t.App}" : t.Artist + t.App, Body(17), T.Soft, r.X, r.Y + U(46), text);
+        if (bar)
         {
             int at = t.PositionNow(d.Now);
             Meter(new RectangleF(r.X, y, text, U(6)), at * 100f / t.Length, T.Accent);
@@ -26,7 +39,7 @@ sealed partial class CockpitView
             Say(Clock(t.Length), NumThin(14), T.Label, r.X + text, y + U(23), 2);
             y += U(32);
         }
-        y = LyricLines(r, d, y, wide ? r.Bottom : r.Bottom - U(44), text);
+        if (y < r.Bottom) y = LyricLines(r, d, y, bottom, text);
         float cx = wide ? r.Right - buttons / 2 : r.X + r.Width / 2, cy = wide ? r.Y + r.Height / 2 : Math.Min(r.Bottom - U(20), y + U(24)), k = U(10);
         if (!wide && cy < y + U(8)) return;
         void Spot(float x, string action) => _spots.Add((new RectangleF(x - U(20), cy - U(20), U(40), U(40)), "media " + action));
@@ -42,6 +55,10 @@ sealed partial class CockpitView
     }
 
     /// <summary>The line before, the one sung now and the next; only the one sung now when there is less room. Returns where the card goes on.</summary>
+    float LyricThree => U(4) + U(26) * 3;
+    float LyricOne => U(4) + U(26);
+    float LyricBar => U(32);
+
     float LyricLines(RectangleF r, CockpitData d, float y, float bottom, float width)
     {
         if (d.Lyrics is not { Lines.Count: > 0 } lyrics) return y;

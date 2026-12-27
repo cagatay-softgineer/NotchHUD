@@ -2,6 +2,15 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.5.1 (2026-12-27)
+
+### Fixed
+- **Lyrics on a short music card.** When the card had no room under the progress bar, the lyrics did not show at all. Now they come first: the card leaves out the progress bar, then the play buttons on a narrow card, and at the smallest the line sung now takes the place of the artist.
+
+### Development
+- The online `lyrics` test also looks up a song the way Spotifast names it, with every artist in one field and the guest in the title.
+- The preview draws a Cockpit with a short music card in a corner (`cockpit-<theme>-short-media.png`).
+
 ## 3.5.0 (2026-12-27)
 
 ### New
