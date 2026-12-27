@@ -1,10 +1,14 @@
 # Plays the sample game full screen for some minutes while NotchHUD runs with administrator rights, and compares what
 # NotchHUD writes into its history with what the game knows about itself.
-param([int]$Seconds = 345, [int]$Fps = 60)
+#   shaders   60 FPS, stutters while the game compiles shaders
+#   fast      400 FPS, stutters while it reads from the disk
+#   story     144 FPS, stutters without a reason to be seen, two loading screens, a cutscene and a freeze
+param([ValidateSet('shaders', 'fast', 'story')][string]$Scenario = 'shaders')
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'only for the machines of GitHub: it fills the screen, and the session would go into the history' }
 $root = Split-Path (Split-Path $PSScriptRoot); $data = "$env:LOCALAPPDATA\NotchHUD"; $results = "$root\results"
 New-Item -ItemType Directory -Force $results | Out-Null
+$Seconds, $Fps, $how = switch ($Scenario) { 'shaders' { 345, 60, '' } 'fast' { 345, 400, '--disk' } 'story' { 440, 144, '--story' } }
 $bad = 0
 function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $script:bad++ } }
 function Near([double]$is, [double]$should, [double]$percent) { [math]::Abs($is - $should) -le $should * $percent / 100 }
@@ -21,7 +25,7 @@ dotnet build "$PSScriptRoot\SampleGame" -c Release -o "$root\obj\session\game" -
 New-Item -ItemType Directory -Force $data | Out-Null
 $notch = Start-Process "$root\obj\session\app\NotchHUD.exe" -PassThru
 Start-Sleep 15
-$game = Start-Process "$root\obj\session\game\SampleGame.exe" -ArgumentList $Seconds, $Fps, "`"$results\truth.json`"" -PassThru
+$game = Start-Process "$root\obj\session\game\SampleGame.exe" -ArgumentList "$Seconds $Fps `"$results\truth.json`" $how" -PassThru
 Start-Sleep 60
 Picture 'playing'
 $before = $notch.TotalProcessorTime.TotalSeconds; Start-Sleep 60; $notch.Refresh()
@@ -49,7 +53,10 @@ Check (Near $s.Avg $truth.avg 2) 'average FPS within 2 %'
 Check (Near $s.Low1 $truth.low1 3) '1% low within 3 %'
 Check (Near $s.Low01 $truth.low01 5) '0.1% low within 5 %'
 Check ([math]::Abs($s.Stutters - $truth.stutters) -le [math]::Max(2, $truth.stutters * 0.1)) 'the same number of stutters'
-if ($truth.compiles) { Check ($s.StutterCause -eq 'compiling shaders') 'and their reason: the game compiles shaders' }
+Check ($s.StutterCause -eq $truth.cause) "and their reason: '$($truth.cause)'"
+"      scenes: $($s.Loads) loading ($($s.LoadingSeconds) s), $($s.Cutscenes) cutscenes ($($s.CutsceneSeconds) s), $($s.Freezes) freezes, $($s.MenuSeconds) s of menus"
+Check ($s.Loads -eq $truth.loads -and $s.Cutscenes -eq $truth.cutscenes -and $s.Freezes -eq $truth.freezes) "loading screens, cutscenes and freezes: $($truth.loads), $($truth.cutscenes), $($truth.freezes)"
+Check ([math]::Abs($s.LoadingSeconds - $truth.loading) -le 3 -and [math]::Abs($s.CutsceneSeconds - $truth.cutscene) -le 3 -and $s.MenuSeconds -eq 0) "and how long: $($truth.loading) and $($truth.cutscene) s"
 Check ($s.Note -notmatch 'laggy') 'blocked pings are no bad connection'
 Check ((Get-Content "$results\log.txt" -Raw) -notmatch 'like clockwork') 'irregular stutters are not taken for a timer'
 Check (@(Get-ChildItem "$data\replays" -Filter *.json.gz -ErrorAction SilentlyContinue).Count -eq 1) 'a recording for stutter replay'

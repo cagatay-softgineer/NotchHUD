@@ -99,6 +99,10 @@ jobs:
 
   # A game whose frame rate and stutters are known, played for some minutes with NotchHUD as administrator.
   session:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [shaders, fast, story]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -108,12 +112,12 @@ jobs:
           dotnet-version: 10.0.x
       - name: Play a game and compare
         shell: powershell
-        run: ./tests/tools/session.ps1
+        run: ./tests/tools/session.ps1 -Scenario ${{ matrix.scenario }}
       - name: Keep the numbers and pictures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: session
+          name: session-${{ matrix.scenario }}
           path: results
           if-no-files-found: ignore
           retention-days: 7

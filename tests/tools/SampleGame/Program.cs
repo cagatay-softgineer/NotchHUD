@@ -6,9 +6,11 @@ using System.Text;
 namespace SampleGame;
 
 /// <summary>
-/// SampleGame seconds fps truth.json [--small]: shows pictures with Direct3D 11 at a steady rate. Now and then, never at the
-/// same distance, it stops to compile shaders with Direct3D 12 for a tenth of a second or more. It notes the moment of
-/// every picture and writes down what a perfect measurement would say. --small: a little window out of sight, to try it out.
+/// SampleGame seconds fps truth.json [--disk | --story] [--small]: shows pictures with Direct3D 11 at a steady rate. Now and
+/// then, never at the same distance, it stops for a tenth of a second or more: to compile shaders with Direct3D 12, to read
+/// from the disk (--disk), or for no reason that anybody could see (--story). A story also has two loading screens, a cutscene
+/// and a freeze. It notes the moment of every picture and writes down what a perfect measurement would say about the
+/// gameplay. --small: a little window out of sight, to try it out.
 /// </summary>
 static unsafe class Program
 {
@@ -25,7 +27,9 @@ static unsafe class Program
     static int Main(string[] a)
     {
         int seconds = int.Parse(a[0]), fps = int.Parse(a[1]);
-        bool small = a.Contains("--small");
+        bool small = a.Contains("--small"), disk = a.Contains("--disk"), story = a.Contains("--story");
+        // What is no gameplay: when it begins and ends, in seconds, and its frame rate. 0: no picture at all.
+        var scenes = !story ? [] : new (string Kind, double From, double To, int Fps)[] { ("loading", 70, 77, 0), ("loading", 120, 130, 8), ("cutscene", 175, 200, 30), ("freeze", 250, 252.5, 0) };
         timeBeginPeriod(1);
         var area = small ? new Rectangle(-3000, -3000, 320, 200) : Screen.PrimaryScreen!.Bounds;
         using var window = new Quiet(small) { Text = "Sample Game", FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = area, ShowInTaskbar = !small };
@@ -51,8 +55,15 @@ static unsafe class Program
 
         var random = new Random(11);
         var salt = new Random();
+        string file = Path.Combine(AppContext.BaseDirectory, "level.dat");
+        if (disk) File.WriteAllBytes(file, Enumerable.Range(0, 64 << 20).Select(i => (byte)(i * 31 >> 7)).ToArray());
+        // past the memory of Windows, so that the disk has to work
+        using var level = disk ? new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 0, (FileOptions)0x20000000) : null;
+        byte* room = (byte*)NativeMemory.AlignedAlloc(1 << 20, 4096);
         var frames = new List<double>(seconds * fps + 1000);
+        var times = new List<double>(seconds * fps + 1000); // of gameplay only
         var stutters = new List<double>();
+        bool skip = false;
         double step = 1000.0 / fps, next = 0, stutterAt = 25_000;
         var clock = Stopwatch.StartNew();
         float* colour = stackalloc float[4];
@@ -60,31 +71,48 @@ static unsafe class Program
         {
             Application.DoEvents();
             double now = clock.Elapsed.TotalMilliseconds;
-            if (now >= stutterAt && now < seconds * 1000 - 5000)
+            int at = Array.FindIndex(scenes, s => now >= s.From * 1000 && now < s.To * 1000);
+            if (at >= 0 && scenes[at].Fps == 0)
+            {
+                while (clock.Elapsed.TotalSeconds < scenes[at].To) { Application.DoEvents(); Thread.Sleep(5); }
+                next = now = clock.Elapsed.TotalMilliseconds;
+                skip = true;
+            }
+            else if (at >= 0) skip = true;
+            double pace = at >= 0 && scenes[at].Fps > 0 ? 1000.0 / scenes[at].Fps : step;
+            // Stutters keep away from where a scene begins or ends: which side they belong to would be a matter of opinion.
+            if (now >= stutterAt && now < seconds * 1000 - 5000 && !scenes.Any(s => now > s.From * 1000 - 4000 && now < s.To * 1000 + 4000))
             {
                 double from = now, atLeast = 110 + random.Next(120);
-                do { if (twelve) Compile(compiler, salt); } while (twelve && clock.Elapsed.TotalMilliseconds - from < atLeast);
+                if (level != null)
+                    while (clock.Elapsed.TotalMilliseconds - from < atLeast)
+                        if (level.Read(new Span<byte>(room, 1 << 20)) < 1 << 20) level.Position = 0;
+                if (!story && level == null)
+                    do { if (twelve) Compile(compiler, salt); } while (twelve && clock.Elapsed.TotalMilliseconds - from < atLeast);
                 while (clock.Elapsed.TotalMilliseconds - from < atLeast) Thread.Sleep(1);
                 stutters.Add(clock.Elapsed.TotalMilliseconds - from);
                 stutterAt = clock.Elapsed.TotalMilliseconds + 4000 + random.Next(9000);
                 next = clock.Elapsed.TotalMilliseconds;
             }
             // to the moment of the next picture: asleep for most of it, then awake
-            next += step;
+            next += pace;
             double left = next - clock.Elapsed.TotalMilliseconds;
-            if (left < -step) next = clock.Elapsed.TotalMilliseconds;
+            if (left < -pace) next = clock.Elapsed.TotalMilliseconds;
             if (left > 2.5) Thread.Sleep((int)(left - 2));
             while (clock.Elapsed.TotalMilliseconds < next) Thread.SpinWait(20);
             (colour[0], colour[1], colour[2], colour[3]) = (.05f, .1f + .1f * (float)Math.Sin(next / 700), .2f, 1);
             ((delegate* unmanaged<nint, nint, float*, void>)Slot(context, 50))(context, view, colour);
-            frames.Add(clock.Elapsed.TotalMilliseconds);
+            double shown = clock.Elapsed.TotalMilliseconds;
+            if (frames.Count > 0 && !skip) times.Add(shown - frames[^1]);
+            skip = false;
+            frames.Add(shown);
             Check(((delegate* unmanaged<nint, uint, uint, int>)Slot(chain, 8))(chain, 0, 0), "show");
         }
 
-        var times = frames.Zip(frames.Skip(1), (x, y) => y - x).ToList();
         var worst = times.OrderDescending().ToList();
         double Low(double share) { int n = Math.Max(1, (int)Math.Ceiling(times.Count * share)); return 1000 / worst.Take(n).Average(); }
-        File.WriteAllText(a[2], string.Create(CultureInfo.InvariantCulture, $$"""{ "seconds": {{frames[^1] / 1000:0.0}}, "frames": {{frames.Count}}, "avg": {{1000 / times.Average():0.00}}, "low1": {{Low(.01):0.00}}, "low01": {{Low(.001):0.00}}, "stops": {{stutters.Count}}, "stutters": {{times.Count(t => t > step * 2.5 && t > step + 12)}}, "longest": {{worst[0]:0.0}}, "compiles": {{(twelve ? "true" : "false")}} }"""));
+        double Lasted(string kind) => scenes.Where(s => s.Kind == kind).Sum(s => s.To - s.From);
+        File.WriteAllText(a[2], string.Create(CultureInfo.InvariantCulture, $$"""{ "seconds": {{frames[^1] / 1000:0.0}}, "frames": {{frames.Count}}, "avg": {{1000 / times.Average():0.00}}, "low1": {{Low(.01):0.00}}, "low01": {{Low(.001):0.00}}, "stops": {{stutters.Count}}, "stutters": {{times.Count(t => t > step * 2.5 && t > step + 12)}}, "longest": {{worst[0]:0.0}}, "cause": "{{(story ? "" : disk ? "reading from the disk" : twelve ? "compiling shaders" : "?")}}", "loads": {{scenes.Count(s => s.Kind == "loading")}}, "loading": {{Lasted("loading")}}, "cutscenes": {{scenes.Count(s => s.Kind == "cutscene")}}, "cutscene": {{Lasted("cutscene")}}, "freezes": {{scenes.Count(s => s.Kind == "freeze")}} }"""));
         return 0;
     }
 
