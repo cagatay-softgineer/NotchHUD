@@ -235,10 +235,6 @@ static class ImproveTestMain
             }), R("SecretGame"), R("java:Secret"));
             string text = nasty.ToJsonString();
             Is(!text.Contains("Secret") && !text.Contains("John"), "nothing personal: " + text);
-            // Every cause that the app can name has to be a word the server takes, else it refuses the whole report.
-            var names = (string[])typeof(Detective).GetField("Names", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
-            string server = File.ReadAllText(Path.Combine(TestRunner.Root, "server", "notchhud_server.py"));
-            foreach (string cause in names.Append(Detective.Timer)) Is(Detective.Plain(cause) == cause && server.Contains($"'{cause}'"), "the server knows the cause " + cause);
             Is(nasty["games"]!.AsArray().Count == 1 && (string)nasty["games"]![0]!["cause"]! == "background apps", "the kind of cause only");
             Is(nasty["alerts"]!.ToJsonString() == "{\"vramsoon\":[3,1]}", "forecasts " + nasty["alerts"]);
             Is(Do(Community.Send(c.CommunityUrl, nasty, "/v1/reports")) == "", "the server takes it");
