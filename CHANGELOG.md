@@ -2,6 +2,11 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+### Fixed
+- Columns of lists follow when an open window moves to a screen with another scaling, and back.
+
 ## 3.4.2 (2026-12-27)
 
 ### Fixed

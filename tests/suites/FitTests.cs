@@ -10,6 +10,18 @@ static class FitTestsMain
         else { bad++; Console.WriteLine("FAIL " + what); }
     }
 
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern nint SendMessageW(IntPtr h, int m, nint a, ref Box b);
+
+    /// <summary>What Windows says when a window comes to a screen with another scaling, with the size it should take there.</summary>
+    static void Move(Form f, int dpi)
+    {
+        float k = dpi / (float)f.DeviceDpi;
+        var b = new Box { L = f.Left, T = f.Top, R = f.Left + (int)(f.Width * k), B = f.Top + (int)(f.Height * k) };
+        SendMessageW(f.Handle, 0x02E0, dpi | dpi << 16, ref b);
+        Application.DoEvents();
+    }
+
     static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => All(x).Prepend(x));
 
     [STAThread]
@@ -47,6 +59,7 @@ static class FitTestsMain
                     }
                 }
                 f.Size = usual;
+                if (Dark.Base == 96 && lang == "en") Moved(f, name);
             };
             string dir = Path.Combine(Log.Folder, lang);
             NotchWindow.RenderPreviews(dir);
@@ -55,6 +68,29 @@ static class FitTestsMain
         }
         Console.WriteLine($"{ok} passed, {bad} failed");
         return bad;
+    }
+
+    /// <summary>To a screen with 150 % and back: everything grows alike, and comes back to what it was.</summary>
+    static void Moved(Form f, string name)
+    {
+        var parts = All(f).Where(c => c.Visible && c.Width > 4 && c.Parent is not (UpDownBase or ComboBox)).ToList();
+        var lists = All(f).OfType<System.Windows.Forms.ListView>().Where(l => l.Visible && l.Columns.Count > 1).ToList();
+        var before = parts.ToDictionary(c => c, c => (c.Bounds, c.Font.Size));
+        var columns = lists.ToDictionary(l => l, l => l.Columns[0].Width);
+        int width = f.ClientSize.Width;
+        f.MaximumSize = Size.Empty;
+        Move(f, 144);
+        float k = f.ClientSize.Width / (float)width;
+        Is(f.DeviceDpi == 144 && k is > 1.4f and < 1.6f, $"{name} moved: the window grows {k:0.00} times");
+        foreach (var b in parts.OfType<Button>())
+        {
+            Is(b.Width >= before[b].Bounds.Width * 1.4f, $"{name} moved: '{Name(b)}' is {b.Width} wide, before {before[b].Bounds.Width}");
+            Is(TextRenderer.MeasureText(b.Text, b.Font, Size.Empty, TextFormatFlags.NoPadding).Width <= b.Width - 6, $"{name} moved: '{Name(b)}' is wider than its button");
+        }
+        foreach (var l in lists) Is(l.Columns[0].Width >= columns[l] * 1.35f, $"{name} moved: a column is {l.Columns[0].Width} wide, before {columns[l]}");
+        Move(f, 96);
+        foreach (var b in parts.OfType<Button>()) Is(Math.Abs(b.Width - before[b].Bounds.Width) <= 3 && Math.Abs(b.Font.Size - before[b].Size) < .3f, $"{name} back: '{Name(b)}' is {b.Width} wide with letters of {b.Font.Size}, before {before[b].Bounds.Width} and {before[b].Size}");
+        foreach (var l in lists) Is(Math.Abs(l.Columns[0].Width - columns[l]) <= 6, $"{name} back: a column is {l.Columns[0].Width} wide, before {columns[l]}");
     }
 
     /// <summary>The pages of the settings, which are put together while the window is open.</summary>
@@ -80,6 +116,20 @@ static class FitTestsMain
                     Is(!Rectangle.Inflate(o.Bounds, -2, -2).IntersectsWith(Rectangle.Inflate(c.Bounds, -2, -2)), $"{L.Code} {page}: '{Name(c)}' lies over '{Name(o)}'");
             }
         }
+        if (Dark.Base == 96 && L.Code == "en" && f.DeviceDpi == 96)
+            foreach (int dpi in new[] { 144, 96, 120 })
+            {
+                Move(f, dpi);
+                foreach (string page in new[] { "Alerts", "Profiles" })
+                {
+                    f.Open(page);
+                    Application.DoEvents();
+                    var content = f.Controls.OfType<Panel>().First(p => p.AutoScroll);
+                    int left = content.Controls.OfType<Label>().OrderBy(c => c.Top).First().Left;
+                    Is(Math.Abs(left - 26 * dpi / 96f) <= 2, $"{page}, opened at {dpi}: the title is at {left}");
+                    foreach (var c in content.Controls.Cast<Control>().Where(c => c.Width > 2)) Is(c.Right <= content.ClientSize.Width + 1, $"{page}, opened at {dpi}: '{Name(c)}' {c.Bounds} is wider than the page ({content.ClientSize.Width})");
+                }
+            }
         f.Close();
     }
 
