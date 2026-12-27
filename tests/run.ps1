@@ -53,7 +53,9 @@ while ($todo.Count -or $running) {
         $last = Get-Content (Join-Path $out "$($r.Name).log") -Tail 1 -Encoding UTF8
         $ok = -not $late -and $r.Process.ExitCode -eq 0
         if (-not $ok) { $failed += $r.Name }
+        $what = if ($ok) { @() } else { @(Get-Content (Join-Path $out "$($r.Name).log") -Encoding UTF8 | Where-Object { $_ -match '^FAIL' } | Select-Object -First 15) + @(Get-Content (Join-Path $out "$($r.Name).log") -Encoding UTF8 -Tail 4) + @(Get-Content (Join-Path $out "$($r.Name).err") -TotalCount 12) }
         Write-Host ('{0,-8} {1,-6} {2,4:0} s   {3}' -f $r.Name, $(if ($ok) { 'ok' } else { 'FAILED' }), ((Get-Date) - $r.Start).TotalSeconds, $last)
+        $what | ForEach-Object { Write-Host "         $_" }
     }
 }
 $python.WaitForExit()
