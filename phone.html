@@ -101,10 +101,64 @@ svg.dial circle { fill:none; }
 [data-look=editorial] h2 { font-family:Georgia, "Times New Roman", serif; font-size:17px; color:var(--ink); font-weight:400; }
 @media (min-width:760px) { #hero { grid-template-columns:auto auto 1fr; } #hero .stats { grid-column:3; grid-template-columns:repeat(2, auto); } }
 @media (prefers-reduced-motion:reduce) { .bar i { transition:none; } }
+/* Sideways: the windows chosen on the phone side by side, the whole screen and no scrolling. */
+.empty, .pick, #edit { display:none; }
+#lay { margin-left:4px; align-self:center; min-width:40px; min-height:40px; color:var(--label); }
+#lay svg { width:20px; height:20px; }
+body.land { height:100dvh; min-height:0; overflow:hidden; display:flex; flex-direction:column; padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left)); }
+body.land header { flex:none; padding:0 4px 6px; align-items:center; }
+body.land header b { font-size:17px; }
+body.land #alert.on { flex:none; margin-bottom:6px; padding:6px 12px; display:flex; gap:10px; white-space:nowrap; overflow:hidden; }
+body.land #alert div { overflow:hidden; text-overflow:ellipsis; }
+body.land main { flex:1; min-height:0; gap:8px; align-items:stretch; grid-auto-flow:row; }
+body.land main > section:not(.slot) { display:none; }
+body.land main > section, body.land .empty { display:flex; flex-direction:column; min-height:0; padding:10px 12px; overflow:auto; scrollbar-width:none; container-type:size; }
+body.land main > section::-webkit-scrollbar { display:none; }
+body.land main > section[hidden], body.land .empty[hidden] { display:none; }
+.empty { background:var(--card); border:1px solid var(--line); border-radius:var(--r); justify-content:center; text-align:center; }
+body.land h2 { margin-bottom:4px; font-size:12px; flex:none; }
+body.land section canvas, body.land #frames canvas { flex:1 1 0; min-height:20px; height:auto; }
+body.land .name { margin-bottom:2px; flex:none; }
+body.land .load { flex:none; }
+body.land .load > b { font-size:clamp(22px, 15cqh, 46px); }
+body.land .mini b { font-size:clamp(13px, 7cqh, 17px); }
+body.land .bar { flex:none; margin:6px 0; }
+body.land .threads { flex:none; height:clamp(10px, 9cqh, 34px); margin-top:6px; }
+body.land #hero { display:grid; grid-template-columns:auto 1fr; grid-template-rows:minmax(0,1fr) auto; align-items:center; align-content:center; gap:4px 16px; }
+body.land #hero .big { font-size:min(50cqh, 24cqw); }
+body.land svg.dial { width:auto; height:min(66cqh, 52cqw); max-width:100%; }
+body.land #hero .stats { grid-column:1/-1; grid-template-columns:repeat(4, minmax(0, auto)); gap:2px 12px; min-width:0; }
+body.land .stats b { font-size:clamp(14px, 8cqh, 22px); }
+body.land .stats div, body.land .mini div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+body.land .mini { gap:6px; min-width:0; }
+body.land .track strong { font-size:clamp(14px, 8cqh, 18px); }
+body.land .lyrics { margin-top:clamp(2px, 3cqh, 14px); }
+body.land .lyrics .p, body.land .lyrics .x { font-size:clamp(11px, 6cqh, 14px); }
+body.land .lyrics .c { font-size:clamp(15px, 10cqh, 34px); margin:2px 0; }
+body.land button { min-height:40px; min-width:40px; }
+/* A short window keeps what matters most: the line sung now, the load without its details. */
+@container (max-height: 190px) { .lyrics .p, .lyrics .x { display:none; } .lyrics { margin-top:2px; } .track .bar { margin-top:4px; } }
+@container (max-height: 150px) { .threads { display:none; } }
+@container (max-height: 120px) { .track .dim { display:none; } }
+/* Changing it: pick a grid, then which window goes where. */
+body.editing #edit { display:flex; flex:none; flex-wrap:wrap; align-items:center; gap:6px 5px; padding:0 2px 8px; }
+body.editing .pick { display:flex; position:relative; z-index:2; justify-content:center; align-items:center; border:2px dashed var(--a); border-radius:var(--r); background:color-mix(in srgb, var(--end) 55%, transparent); }
+#edit .chip { min-width:42px; min-height:36px; padding:5px; border:1px solid var(--line); }
+#edit .chip.on { border-color:var(--a); background:color-mix(in srgb, var(--a) 16%, transparent); }
+#edit .chip div { display:grid; gap:2px; width:30px; height:20px; }
+#edit .chip span { background:var(--label); border-radius:2px; }
+#edit .chip.on span { background:var(--a); }
+#edit .gap { flex:1; }
+#edit label { color:var(--label); font-size:13px; display:flex; align-items:center; gap:6px; margin-right:3px; }
+#edit select { min-height:36px; }
+#edit .text { min-height:36px; min-width:0; padding:0 12px; border:1px solid var(--line); font:inherit; font-weight:600; }
+#edit .text.main { background:var(--a); color:var(--end); border-color:var(--a); }
+select { font:inherit; font-size:14px; min-height:40px; max-width:100%; padding:0 10px; color:var(--ink); background:var(--top); border:1px solid var(--line); border-radius:12px; }
 </style>
 </head>
 <body>
-<header><b id="clock">–</b><span id="date"></span><span class="game" id="game"></span></header>
+<header><b id="clock">–</b><span id="date"></span><span class="game" id="game"></span><button id="lay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h8v9H3zM13 4h8v5h-8zM13 11h8v9h-8zM3 15h8v5H3z"/></svg></button></header>
+<div id="edit"></div>
 <div id="alert" role="status"><b></b><div></div></div>
 <main>
 <section id="hero"><div id="dial"></div><div id="side"></div><div class="stats" id="stats"></div></section>
@@ -315,8 +369,92 @@ function sing() {
   if (anchor.p && !document.hidden) go();
 }
 
+// ---- sideways: the windows chosen on this phone side by side on one screen. Kept on the phone, so every phone has its own.
+const WIN = { hero: 'Frame rate', track: 'Music and video', frames: 'Frame times', gpu: 'Graphics card', cpu: 'Processor', mem: 'Memory', net: 'Network', voice: 'Voice chat', stream: 'Stream', advice: 'Game settings', insights: 'What stands out', events: 'What happened', programs: 'Busiest programs', sessions: 'Sessions', parts: 'Drives and cooling' };
+const GRIDS = {
+  two: { c: '3fr 2fr', a: ['a b'] },
+  big2: { c: '3fr 2fr', a: ['a b', 'a c'] },
+  three: { c: '1fr 1fr 1fr', a: ['a b c'] },
+  four: { c: '1fr 1fr', a: ['a b', 'c d'] },
+  big3: { c: '3fr 2fr', a: ['a b', 'a c', 'a d'] },
+  big4: { c: '2fr 1fr 1fr', a: ['a b c', 'a d e'] },
+  six: { c: '1fr 1fr 1fr', a: ['a b c', 'd e f'] },
+};
+const FIRST = { g: 'big3', s: ['hero', 'track', 'gpu', 'cpu', 'mem', 'net'], m: 'turned' };
+const slotsOf = g => [...new Set(GRIDS[g].a.join(' ').split(' '))];
+const turned = matchMedia('(orientation: landscape) and (pointer: coarse)');
+let LAY = loadLayout(), editing = false;
+function loadLayout() {
+  try {
+    const x = JSON.parse(localStorage.getItem('notchhud-layout'));
+    if (x && GRIDS[x.g] && Array.isArray(x.s) && ['turned', 'always', 'never'].includes(x.m)) {
+      const s = [];
+      for (const id of [...x.s, ...FIRST.s, ...Object.keys(WIN)]) if (WIN[id] && !s.includes(id) && s.length < 6) s.push(id);
+      return { g: x.g, s, m: x.m };
+    }
+  } catch { }
+  return { ...FIRST, s: [...FIRST.s] };
+}
+function keepLayout() { try { localStorage.setItem('notchhud-layout', JSON.stringify(LAY)); } catch { } }
+function arrange() {
+  const on = editing || LAY.m === 'always' || LAY.m === 'turned' && turned.matches, m = document.querySelector('main');
+  document.body.classList.toggle('land', on);
+  document.body.classList.toggle('editing', editing);
+  $('lay').setAttribute('aria-label', w('Layout'));
+  $('lay').setAttribute('aria-pressed', editing);
+  m.querySelectorAll('.empty, .pick').forEach(e => e.remove());
+  for (const s of m.children) { s.classList.remove('slot'); s.style.gridArea = ''; }
+  m.style.gridTemplateAreas = m.style.gridTemplateColumns = m.style.gridTemplateRows = '';
+  editBar();
+  if (!on) return;
+  const g = GRIDS[LAY.g];
+  m.style.gridTemplateAreas = g.a.map(r => `"${r}"`).join(' ');
+  m.style.gridTemplateColumns = g.c;
+  m.style.gridTemplateRows = `repeat(${g.a.length}, minmax(0, 1fr))`;
+  slotsOf(LAY.g).forEach(slot => {
+    const i = 'abcdef'.indexOf(slot), id = LAY.s[i], s = $(id);
+    s.classList.add('slot'); s.style.gridArea = slot;
+    // A window with nothing to show now (no game, no music) keeps its place.
+    const e = el('div', 'empty'); e.style.gridArea = slot; e.dataset.for = id;
+    e.append(el('h2', '', w(WIN[id])), el('div', 'dim', w('Nothing to show now')));
+    e.hidden = !s.hidden; m.append(e);
+    if (!editing) return;
+    const p = el('div', 'pick'), sel = el('select');
+    p.style.gridArea = slot; sel.setAttribute('aria-label', w('Window'));
+    for (const [k, v] of Object.entries(WIN)) { const o = el('option', '', w(v)); o.value = k; o.selected = k === id; sel.append(o); }
+    // Taking a window that is somewhere else swaps the two.
+    sel.onchange = () => { const j = LAY.s.indexOf(sel.value); if (j >= 0) LAY.s[j] = id; LAY.s[i] = sel.value; keepLayout(); arrange(); D && show(D); };
+    p.append(sel); m.append(p);
+  });
+}
+function editBar() {
+  const bar = $('edit');
+  if (!editing) { bar.replaceChildren(); return; }
+  const kids = Object.entries(GRIDS).map(([k, g]) => {
+    const b = el('button', 'chip' + (k === LAY.g ? ' on' : '')), mini = el('div');
+    b.setAttribute('aria-label', w('Windows') + ': ' + slotsOf(k).length); b.setAttribute('aria-pressed', k === LAY.g);
+    mini.style.gridTemplateAreas = g.a.map(r => `"${r}"`).join(' '); mini.style.gridTemplateColumns = g.c;
+    for (const slot of slotsOf(k)) { const x = el('span'); x.style.gridArea = slot; mini.append(x); }
+    b.append(mini);
+    b.onclick = () => { LAY.g = k; keepLayout(); arrange(); D && show(D); };
+    return b;
+  });
+  const when = el('select'), lbl = el('label', '', w('Use it'));
+  for (const [k, v] of [['turned', 'When the phone is turned'], ['always', 'Always'], ['never', 'Never']]) { const o = el('option', '', w(v)); o.value = k; o.selected = k === LAY.m; when.append(o); }
+  when.onchange = () => { LAY.m = when.value; keepLayout(); };
+  lbl.append(when);
+  const reset = el('button', 'text', w('Reset')), done = el('button', 'text main', w('Done'));
+  reset.onclick = () => { LAY = { ...FIRST, s: [...FIRST.s] }; keepLayout(); arrange(); D && show(D); };
+  done.onclick = () => { editing = false; arrange(); D && show(D); };
+  bar.replaceChildren(...kids, el('span', 'gap'), lbl, reset, done);
+}
+$('lay').onclick = () => { editing = !editing; arrange(); D && show(D); };
+turned.addEventListener('change', () => { arrange(); D && show(D); });
+let worded = false;
+
 function show(d) {
   D = d; W = d.w; root.lang = d.lang; theme(d.t);
+  if (!worded) { worded = true; arrange(); }
   $('clock').textContent = d.now; $('date').textContent = d.date; $('game').textContent = d.game ? d.game + ' · ' + clock(d.sec) : '';
   const al = $('alert'); al.className = d.alert ? 'on' : '';
   if (d.alert) { al.style.setProperty('--ac', d.alert.c); al.children[0].textContent = d.alert.t; al.children[1].textContent = d.alert.d; }
@@ -350,8 +488,10 @@ function show(d) {
     if (s.live || s.rec) tags.append(el('span', 'n', ' ' + clock(s.sec) + (s.live ? ` · ${n(s.kbps)} kbit/s` : '')));
     put('stream', head('Stream'), tags, ...s.chat.map(c => { const r = el('div'); r.append(el('b', '', c.n + ' '), el('span', '', c.t)); r.style.overflowWrap = 'anywhere'; return r; }));
   }
+  for (const e of document.querySelectorAll('.empty')) e.hidden = !$(e.dataset.for).hidden;
 }
 
+arrange();
 let last = 0;
 const live = new EventSource('live');
 live.onmessage = e => { last = Date.now(); $('lost').className = ''; try { show(JSON.parse(e.data)); } catch (x) { console.error(x); } };

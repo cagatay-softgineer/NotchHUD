@@ -358,6 +358,7 @@ static class LinkTestsMain
             var pg = hc.Send(new HttpRequestMessage(HttpMethod.Get, B + "/testkeytestkeytest/"));
             string html = pg.Content.ReadAsStringAsync().Result;
             Is((int)pg.StatusCode == 200 && html.Contains("EventSource") && pg.Headers.Contains("X-Frame-Options") && pg.Headers.GetValues("Content-Security-Policy").First().Contains("default-src 'none'"), "page with its guards");
+            Is(html.Contains("notchhud-layout") && html.Contains("orientation: landscape") && html.Contains("Nothing to show now"), "the page can lay out its windows sideways");
             Is(Code("/testkeytestkeytest/do?next", HttpMethod.Post) == 204 && did == "media next", "music button");
             did = "";
             Code("/testkeytestkeytest/do?format", HttpMethod.Post);
@@ -376,6 +377,7 @@ static class LinkTestsMain
                 line = rd.ReadLine()!;
             var js = JsonNode.Parse(line[5..])!;
             Is((int)js["fps"]! == 84 && js["low2"] == null && (string? )js["game"] == "<img src=x onerror=1>" && js["voice"]!["p"]!.AsArray().Count == 5, "readings arrive");
+            Is((string?)js["w"]!["When the phone is turned"] == "When the phone is turned" && (string?)js["w"]!["Frame rate"] == "Frame rate", "with the words for laying it out");
             // Lyrics: a key and the song's place in the readings, the lines themselves once from their own address.
             string? lyKey = (string?)js["track"]!["ly"];
             Is(lyKey != null && js["track"]!["pos"] != null && (bool)js["track"]!["inflate"]!, $"the readings name the lyrics: {lyKey}");

@@ -232,6 +232,7 @@ sealed class PhoneServer : IDisposable
     {
         "Processor", "Graphics card", "Memory", "Video memory", "Network", "Busiest programs", "What stands out", "What happened", "Game settings", "Your games", "Sessions", "Drives and cooling", "Music and video", "Voice chat", "Stream",
         "AVERAGE", "1% LOW", "0.1% LOW", "STUTTERS 10 S", "TEMP", "GHZ", "WATTS", "TOP THREAD", "FAN RPM", "JITTER", "LOST", "ROUTER", "On the desktop", "Frame times", "muted", "deaf", "Connection lost. Trying again…", "LIVE", "REC", "Load",
+        "Frame rate", "Nothing to show now", "Layout", "Window", "Windows", "Use it", "When the phone is turned", "Always", "Never", "Reset", "Done",
     };
 
     static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

@@ -2,6 +2,11 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.12.0 (2026-12-30)
+
+### New
+- **Landscape on the phone.** Turn the phone sideways and the phone view becomes one screen of windows side by side, with no scrolling. Tap the layout button at the top right to change it on the phone itself: pick one of seven grids (two to six windows), choose which window goes in each place (frame rate, music with lyrics, frame times, graphics card, processor, memory, network, voice chat, stream, game settings and the four lists), and whether to use it when the phone is turned, always or never. Choosing a window that is already somewhere else swaps the two. Each phone keeps its own layout. A window with nothing to show for now, such as frame times on the desktop, keeps its place. Short windows keep what matters most, such as only the line being sung.
+
 ## 3.11.0 (2026-12-30)
 
 ### New

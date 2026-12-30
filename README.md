@@ -90,6 +90,7 @@ Every session is recorded second by second: frame times, processor, graphics car
 Switch on **Settings → Phone** and point the phone's camera at the code. The Cockpit opens in the browser of any phone, tablet or laptop on your home network, in the look of your theme. No app, no account.
 - It shows readings and can play, pause and skip music. It cannot change anything else.
 - With lyrics switched on, the song's lyrics move under it karaoke style, with the same word animation as the Cockpit (Inflate or Grow). The phone moves them itself at its own screen's rate; the PC sends them once a song.
+- Turn the phone sideways and the windows sit side by side on one screen. The layout button at the top right picks the grid (two to six windows), which window goes where, and whether to use it when the phone is turned, always or never. Each phone keeps its own layout.
 - The address holds a secret key, only devices in your own network are answered, and *New address* shuts out everyone who had the old one. The connection is not encrypted, as is usual inside a home network.
 
 ### Music, voice chat and streams
