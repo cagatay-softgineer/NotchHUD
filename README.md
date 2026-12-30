@@ -411,13 +411,15 @@ Every [release](../../releases/latest) has three downloads:
 
 | Download | Size | Needs .NET | Best for |
 |---|---|---|---|
-| **`NotchHUD-x.y.z-setup.exe`** | ~38 MB | No | Most people. Installs to Program Files with a Start menu entry, an optional desktop shortcut, the option to start at sign-in, the PawnIO sensor driver, and an uninstaller |
+| **`NotchHUD-x.y.z-setup.exe`** | ~42 MB | No | Most people. Installs to Program Files with a Start menu entry, an optional desktop shortcut, the option to start at sign-in, the PawnIO sensor driver, and an uninstaller. Lets you choose the theme, what NotchHUD may do and Help improve before installing |
 | **`NotchHUD-x.y.z-portable.exe`** | ~51 MB | No | One file you can keep anywhere, such as a USB stick. Nothing is installed |
 | **`NotchHUD-x.y.z-win-x64.zip`** | ~4 MB | Yes, the [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) | A small download if you already have .NET 10 |
 
 Run it and accept the administrator prompt. Administrator rights are needed to read hardware sensors and Windows frame-timing events.
 
 **CPU temperature needs the [PawnIO](https://pawnio.eu) driver.** The installer offers to install it, and the option is ticked by default when the driver is missing. With the portable or zip download, install it yourself with `winget install namazso.PawnIO` or from pawnio.eu.
+
+**The installer asks before it installs.** In English, Turkish, German or Spanish, a new install asks for the theme (with a picture of each) and where the notch sits; what NotchHUD may do while you play (auto-optimizer, stutter-replay recording, learning, recognising apps); which alerts you want and what it may look up online (update checks, lyrics from lrclib.net); and whether it may help improve NotchHUD, off unless you tick it. The last page lists what is on and off. NotchHUD takes the answers over at its first start. An update asks nothing, except Help improve if it was never answered. Everything can be changed later in Settings.
 
 All three keep their settings and history in `%LOCALAPPDATA%\NotchHUD`, so you can switch between them without losing anything. Uninstalling keeps that folder too.
 
@@ -497,7 +499,7 @@ The script ends by running the three finished programs once and stops at any err
 | `Preview.cs` | `NotchHUD.exe --preview <folder>` renders every theme to PNG (developer aid) |
 | `Update.cs` | Update check and installer for all three install kinds |
 | `assets\NotchHUD.ico` | App icon (exe, installer, windows); redraw with `python tools\make-icon.py` (needs Pillow) |
-| `installer\NotchHUD.iss` | Inno Setup script for the installer |
+| `installer\NotchHUD.iss` | Inno Setup script for the installer: its pages, texts in four languages, and the `setup.json` the app takes over (`Config.FromSetup`). Its pictures come from `NotchHUD.exe --setup-art`; `ISCC /DTryPages` builds a copy that runs without admin, to look at the pages |
 | `build-release.ps1` | Builds the setup, portable and zip downloads |
 | `tests\` | The tests and `run.ps1`, which runs them |
 

@@ -117,6 +117,34 @@ static class ImproveTestMain
 
     static string Srv = "", Last = "";
     [STAThread]
+    /// <summary>The choices made in the installer: taken over once, only the known ones, and the file is gone after.</summary>
+    static void Setup()
+    {
+        string path = Path.Combine(Log.Folder, "setup-test.json");
+        File.WriteAllText(path, "{\"Accent\":\"Synthwave\",\"Position\":\"Left\",\"Language\":\"de\",\"Optimizer\":false,\"Record\":false,\"Learn\":true,"
+            + "\"Apps\":false,\"HealthWatch\":false,\"EventWatch\":true,\"NetWatch\":false,\"WeekReport\":false,\"CheckUpdates\":false,\"Lyrics\":true,"
+            + "\"Improve\":true,\"ImproveNames\":true,\"ShareId\":\"planted\",\"Monitor\":\"x\"}");
+        var c = new Config();
+        Is(c.FromSetup(path), "setup: the installer's choices are read");
+        Is((c.Accent, c.Position, c.Language) == ("Synthwave", "Left", "de"), "setup: theme, position and language");
+        Is(!c.Optimizer && !c.Record && c.Learn && !c.Apps && !c.HealthWatch && c.EventWatch && !c.NetWatch && !c.WeekReport && !c.CheckUpdates && c.Lyrics, "setup: every tick");
+        Is(c.Improve && c.ImproveNames && c.ImproveAsked, "setup: yes to Help improve, and it is not asked again");
+        Is(c.ShareId == "" && c.Monitor == "", "setup: settings the installer does not ask about are left alone");
+        Is(!File.Exists(path), "setup: the file is deleted");
+        Is(!c.FromSetup(path), "setup: nothing the second time");
+
+        File.WriteAllText(path, "{\"Improve\":false,\"ImproveNames\":true,\"Accent\":\"NoSuchTheme\",\"Position\":\"Top\",\"Language\":\"xx\"}");
+        c = new Config();
+        Is(c.FromSetup(path), "setup: an update's answer is read");
+        Is(!c.Improve && !c.ImproveNames && c.ImproveAsked, "setup: no to Help improve names nothing, and it is not asked again");
+        Is((c.Accent, c.Position, c.Language) == ("Ice", "Center", ""), "setup: unknown theme, position and language are left out");
+        Is(c.Optimizer && c.CheckUpdates, "setup: ticks not in the file keep their defaults");
+
+        File.WriteAllText(path, "not json");
+        c = new Config();
+        Is(!c.FromSetup(path) && !File.Exists(path) && !c.ImproveAsked, "setup: a damaged file changes nothing and is deleted");
+    }
+
     internal static int Main(string[] a)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -127,6 +155,7 @@ static class ImproveTestMain
             return 9;
         Srv = a[0];
         string db = a[1], outDir = a[2];
+        Setup();
         File.Copy(Path.Combine(TestRunner.Data, "history.json"), Path.Combine(Log.Folder, "history.json"), true);
         int port = 8791;
         if (File.Exists(db))

@@ -21,6 +21,18 @@ static class Program
             return;
         }
 
+        // Pictures and theme names for the installer: NotchHUD.exe --setup-art <folder> <icon.png>
+        if (args.Length >= 3 && args[0] == "--setup-art")
+        {
+            ApplicationConfiguration.Initialize();
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            Application.SetColorMode(SystemColorMode.Dark);
+            Config.ReadOnly = true;
+            L.Use("en");
+            NotchWindow.RenderSetupArt(args[1], args[2]);
+            return;
+        }
+
         // Sanity check without the overlay: NotchHUD.exe --sanity <report.html|report.txt> [--offline]
         if (args.Length >= 2 && args[0] == "--sanity")
         {
@@ -325,8 +337,44 @@ sealed class Config
     public static Config Load()
     {
         var c = SafeFile.Read<Config>(FilePath) ?? new Config();
+        if (!ReadOnly && c.FromSetup(SetupPath)) c.Save();
         c.Upgrade();
         return c;
+    }
+
+    /// <summary>What was chosen in the installer. It is written there and read once, at the next start.</summary>
+    static string SetupPath => Path.Combine(Log.Folder, "setup.json");
+
+    /// <summary>
+    /// Takes over the choices made in the installer and deletes the file. Only the settings the installer
+    /// asks about are read; a name that is not one of them is left out. True when there was something.
+    /// </summary>
+    internal bool FromSetup(string path)
+    {
+        if (!File.Exists(path)) return false;
+        try
+        {
+            var o = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))?.AsObject();
+            if (o == null) return false;
+            bool? Flag(string key) => o[key] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out bool b) ? b : null;
+            string? Word(string key) => o[key] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? s) ? s : null;
+            if (Word("Accent") is { } accent && Theme.AccentNames.Contains(accent)) Accent = accent;
+            if (Word("Position") is "Left" or "Center" or "Right") Position = Word("Position")!;
+            if (Word("Language") is { } language && L.Languages.Any(l => l.Code == language)) Language = language;
+            foreach (var (key, set) in new (string, Action<bool>)[]
+            {
+                ("Optimizer", v => Optimizer = v), ("Record", v => Record = v), ("Learn", v => Learn = v), ("Apps", v => Apps = v),
+                ("HealthWatch", v => HealthWatch = v), ("EventWatch", v => EventWatch = v), ("NetWatch", v => NetWatch = v),
+                ("WeekReport", v => WeekReport = v), ("Lyrics", v => Lyrics = v), ("CheckUpdates", v => CheckUpdates = v),
+            })
+                if (Flag(key) is { } v) set(v);
+            if (Flag("Improve") is { } improve)
+                (Improve, ImproveNames, ImproveAsked) = (improve, improve && Flag("ImproveNames") == true, true);
+            Log.Write("Took over the choices made in the installer");
+            return true;
+        }
+        catch (Exception ex) { Log.Write("Could not read the installer's choices: " + ex.Message); return false; }
+        finally { try { File.Delete(path); } catch { } }
     }
 
     /// <summary>Fills in layouts and profiles for configs saved by older versions, and repairs bad values.</summary>

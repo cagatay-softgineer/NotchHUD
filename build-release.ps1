@@ -46,7 +46,12 @@ Invoke-Publish "$work\setup" @('--self-contained', 'true')
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 not found (winget install JRSoftware.InnoSetup)' }
-& $iscc /Q "/DMyVersion=$version" "/DSourceDir=$work\setup" "/DOutputDir=$dist" installer\NotchHUD.iss
+# The installer's pictures and theme names, drawn by the program it installs.
+$env:__COMPAT_LAYER = 'RunAsInvoker'
+$p = Start-Process "$work\setup\NotchHUD.exe" -ArgumentList '--setup-art', "`"$work\art`"", "`"$PSScriptRoot\assets\NotchHUD-256.png`"" -PassThru -Wait
+$env:__COMPAT_LAYER = $null
+if ($p.ExitCode -ne 0 -or -not (Test-Path "$work\art\themes.iss")) { throw "the installer's pictures were not made ($($p.ExitCode))" }
+& $iscc /Q "/DMyVersion=$version" "/DSourceDir=$work\setup" "/DArtDir=$work\art" "/DOutputDir=$dist" installer\NotchHUD.iss
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
 
 # What people download has to run: each of the three programs draws a picture of every window, without

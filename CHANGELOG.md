@@ -2,6 +2,13 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.15.0 (2026-12-31)
+
+### New
+- **A new installer, in NotchHUD's own look.** The setup is dark like NotchHUD's windows, with a first page that says what NotchHUD is and pictures drawn by NotchHUD itself. It speaks English, Turkish, German and Spanish, and picks the language of Windows.
+- **Choose everything before it is installed.** On a new install the setup asks four more things, each on its own page. *Choose a look*: the theme, with a picture of each theme's notch, and whether the notch sits left, in the centre or right. *While you play*: the auto-optimizer, recording sessions for the stutter replay, learning from earlier sessions and recognising apps, each with a line on what it does. *Alerts and online*: hardware health, Windows errors, network lag, the weekly report, checking GitHub for updates, and lyrics, which says it sends the song's title and artist to lrclib.net. *Help improve NotchHUD*: the same question NotchHUD asks, with what is sent and what never is, both ticks off unless you tick them, and a link to exactly what is sent. The last page lists what you turned on and what you left off.
+- NotchHUD takes these answers over at its first start, so it does not ask about Help improve again, and starts in the language chosen in the setup. An update over an earlier install asks none of this, except Help improve when it was never answered. Updates from within NotchHUD stay silent and change nothing.
+
 ## 3.14.0 (2026-12-30)
 
 ### New

@@ -468,4 +468,121 @@ sealed partial class NotchWindow
         }
         return bmp;
     }
+    /// <summary>
+    /// Pictures for the installer: <c>NotchHUD --setup-art &lt;folder&gt; &lt;icon.png&gt;</c>. One game notch per theme for
+    /// the theme page, the side and corner pictures in several sizes, and themes.iss with the theme names and their
+    /// descriptions in every language. Drawn by NotchHUD itself, so they always match the app.
+    /// </summary>
+    public static void RenderSetupArt(string dir, string iconPath)
+    {
+        Directory.CreateDirectory(dir);
+        using var icon = new Bitmap(iconPath);
+        using (var win = new NotchWindow(preview: true))
+        {
+            win.PreparePreview();
+            win._config.Scale = 2.0;
+            foreach (string name in Theme.AccentNames)
+            {
+                var shots = win.PreviewTheme(name);
+                using var card = SetupCard(shots[0], Theme.Get(name));
+                card.Save(Path.Combine(dir, "theme-" + name + ".png"), ImageFormat.Png);
+                foreach (var b in shots) b.Dispose();
+            }
+        }
+        var accent = Theme.Get("Ice").Accent;
+        foreach (int pct in new[] { 100, 125, 150, 175, 200, 250 })
+        {
+            using (var big = SetupSide(icon, accent, 164 * pct / 100, 314 * pct / 100)) big.Save(Path.Combine(dir, $"side-{pct}.png"), ImageFormat.Png);
+            int n = 55 * pct / 100;
+            using var small = new Bitmap(n, n, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(small))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(icon, new Rectangle(0, 0, n, n));
+            }
+            small.Save(Path.Combine(dir, $"corner-{pct}.png"), ImageFormat.Png);
+        }
+
+        // The names in the order of the app, and what each looks like in the languages of the installer.
+        var iss = new System.Text.StringBuilder();
+        iss.AppendLine("; Made by NotchHUD --setup-art. Do not edit.");
+        iss.AppendLine($"#define ThemeList \"{string.Join("|", Theme.AccentNames)}\"");
+        iss.AppendLine("[CustomMessages]");
+        foreach (var (code, setup) in new[] { ("en", "english"), ("tr", "turkish"), ("de", "german"), ("es", "spanish") })
+        {
+            L.Use(code);
+            foreach (string name in Theme.AccentNames)
+                iss.AppendLine($"{setup}.About{name}={L.T(Theme.Get(name).About)}");
+        }
+        L.Use("en");
+        File.WriteAllText(Path.Combine(dir, "themes.iss"), iss.ToString(), new System.Text.UTF8Encoding(true));
+    }
+
+    /// <summary>A theme's game notch on a dark desktop strip, as the theme page shows it.</summary>
+    static Bitmap SetupCard(Bitmap shot, ThemeSpec spec)
+    {
+        const int w = 920, h = 200;
+        var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        using (var path = Shapes.Round(new RectangleF(0, 0, w - 1, h - 1), 20))
+        {
+            bool light = spec.Light;
+            using var back = new LinearGradientBrush(new Rectangle(0, 0, w, h),
+                light ? Color.FromArgb(150, 170, 200) : Color.FromArgb(38, 44, 60), light ? Color.FromArgb(205, 215, 230) : Color.FromArgb(14, 16, 22), 70f);
+            g.FillPath(back, path);
+            using var glow = new System.Drawing.Drawing2D.PathGradientBrush(new[] { new PointF(w / 2f - 380, -60), new PointF(w / 2f + 380, -60), new PointF(w / 2f, 230) })
+            { CenterColor = Color.FromArgb(light ? 0 : 60, spec.Accent), SurroundColors = new[] { Color.Transparent } };
+            g.SetClip(path);
+            g.FillRectangle(glow, 0, 0, w, h);
+            g.ResetClip();
+            using var edge = new Pen(Color.FromArgb(58, 58, 66), 2);
+            g.DrawPath(edge, path);
+        }
+        float k = Math.Min(1f, Math.Min((w - 60f) / shot.Width, (h - 40f) / shot.Height));
+        float sw = shot.Width * k, sh = shot.Height * k;
+        g.DrawImage(shot, (w - sw) / 2, (h - sh) / 2, sw, sh);
+        return bmp;
+    }
+
+    /// <summary>The tall picture on the first and last page: a notch at the top, the icon and the name.</summary>
+    static Bitmap SetupSide(Bitmap icon, Color accent, int w, int h)
+    {
+        var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        float u = w / 164f;
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        using (var back = new LinearGradientBrush(new Rectangle(0, 0, w, h), Color.FromArgb(24, 26, 34), Color.FromArgb(10, 10, 13), 90f))
+            g.FillRectangle(back, 0, 0, w, h);
+        using (var glow = new PathGradientBrush(new[] { new PointF(-w * .6f, -10 * u), new PointF(w * 1.6f, -10 * u), new PointF(w / 2f, h * .62f) })
+               { CenterColor = Color.FromArgb(70, accent), SurroundColors = new[] { Color.Transparent } })
+            g.FillRectangle(glow, 0, 0, w, h);
+        // The notch hanging from the top edge.
+        var notch = new RectangleF(w / 2f - 50 * u, -14 * u, 100 * u, 34 * u);
+        using (var path = Shapes.Round(notch, 12 * u))
+        {
+            using var body = new SolidBrush(Color.FromArgb(4, 5, 8));
+            g.FillPath(body, path);
+            using var rim = new Pen(Color.FromArgb(160, accent), 1.2f * u);
+            g.DrawPath(rim, path);
+        }
+        using (var dot = new SolidBrush(accent)) g.FillEllipse(dot, notch.Left + 14 * u, 6.5f * u, 5 * u, 5 * u);
+        using (var bar = new SolidBrush(Color.FromArgb(200, 230, 232, 240)))
+        {
+            g.FillRectangle(bar, notch.Left + 26 * u, 7.5f * u, 30 * u, 3 * u);
+            g.FillRectangle(bar, notch.Left + 62 * u, 7.5f * u, 22 * u, 3 * u);
+        }
+        float s = 92 * u;
+        g.DrawImage(icon, (w - s) / 2, h * .36f - s / 2, s, s);
+        using var title = new Font("Segoe UI Semibold", 17 * u, GraphicsUnit.Pixel);
+        using var ink = new SolidBrush(Color.FromArgb(236, 238, 244));
+        using var centre = new StringFormat { Alignment = StringAlignment.Center };
+        g.DrawString("NotchHUD", title, ink, new RectangleF(0, h * .58f, w, 30 * u), centre);
+        using var accentBar = new SolidBrush(accent);
+        g.FillRectangle(accentBar, w / 2f - 14 * u, h * .58f + 34 * u, 28 * u, 2 * u);
+        return bmp;
+    }
 }
