@@ -335,6 +335,8 @@ SITE = 'https://notchhud.dreamywizards.com'
 GH = 'https://github.com/cagatay-softgineer/NotchHUD'
 LOCALES = {'en': 'en_US', 'tr': 'tr_TR', 'de': 'de_DE', 'es': 'es_ES'}
 # What search engines and AI assistants are told a page is, besides its own title and description.
+# Files search engines ask for to prove the site is ours (Google Search Console). They hold only their own name.
+VERIFY = ('google29b165fe2837219d.html',)
 KINDS = {'index': 'WebPage', 'download': 'WebPage', 'features': 'WebPage', 'compare': 'WebApplication', 'supported': 'WebPage', 'privacy': 'WebPage'}
 
 
@@ -420,6 +422,7 @@ def pages(folder):
         for lang in [l for l in LOCALES if l in W]:
             b = (render(files[n].decode(), slug, lang, W, release, mark).encode(), TYPES['.html'])
             for p in {at(lang, slug), at(lang, n)}: out[p] = b
+    for n in VERIFY: out['/' + n] = (f'google-site-verification: {n}'.encode(), TYPES['.html'])
     if html_files: out['/sitemap.xml'] = (sitemap(['' if n == 'index.html' else n[:-5] for n in html_files], release.get('date')), TYPES['.xml'])
     return out
 

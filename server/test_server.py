@@ -215,6 +215,7 @@ class Server(unittest.TestCase):
         self.assertIn(b'# NotchHUD', self.raw('/llms.txt')[1]); self.assertIn(b'Contact:', self.raw('/.well-known/security.txt')[1])
         self.assertEqual(self.raw('/og.jpg')[0].headers['Content-Type'], 'image/jpeg')
         self.assertEqual(self.raw('/security.txt')[0].status, 404)
+        r, body = self.raw('/google29b165fe2837219d.html'); self.assertEqual((r.status, body), (200, b'google-site-verification: google29b165fe2837219d.html'))
 
     def test_release(self):
         """The download buttons point at the version the app is at."""
