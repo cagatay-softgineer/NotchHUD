@@ -154,6 +154,31 @@ static class CockpitPreview
             }
             strip.Save(Path.Combine(dir, $"cockpit-karaoke-{theme}.png"), ImageFormat.Png);
         }
+        // The word sung now inflating, a picture every 0.2 s through one word timed to last 2 s, in two themes.
+        foreach (string theme in new[] { "Glass", "Cyberpunk" })
+        {
+            var d = Social(Sample(false));
+            d.Lyrics = Lyrics.Parse("[00:08.00]Short line before\n[00:10.00]<00:10.00>Big <00:10.40>inflating <00:12.40>balloons <00:14.00>\n[00:16.00]And the next one");
+            using var view = new CockpitView();
+            view.Setup(new Size(2560, 1440), theme, false, null, d.Extra);
+            using var bmp = new Bitmap(2560, 1440, PixelFormat.Format32bppPArgb);
+            var card = Rectangle.Ceiling(view.Boxes().First(b => b.id == "hero").r);
+            var band = new Rectangle(card.X, card.Y + card.Height * 22 / 100, card.Width, card.Height * 42 / 100);
+            float[] t = { 10.3f, 10.45f, 10.7f, 10.95f, 11.2f, 11.45f, 11.7f, 11.95f, 12.2f, 12.45f, 12.9f };
+            using var strip = new Bitmap(band.Width / 2, band.Height / 2 * t.Length, PixelFormat.Format32bppArgb);
+            using var g = Graphics.FromImage(strip);
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            using var label = new Font("Segoe UI", 15, GraphicsUnit.Pixel);
+            for (int k = 0; k < t.Length; k++)
+            {
+                d.Track = d.Track with { Position = t[k], At = d.Now, Playing = true };
+                view.Moment = d.Now;
+                view.Draw(bmp, d, all: true, slow: true, time: 0);
+                g.DrawImage(bmp, new Rectangle(0, k * band.Height / 2, band.Width / 2, band.Height / 2), band, GraphicsUnit.Pixel);
+                g.DrawString($"{t[k]:0.00} s", label, Brushes.White, 6, k * band.Height / 2 + 6);
+            }
+            strip.Save(Path.Combine(dir, $"cockpit-inflate-{theme}.png"), ImageFormat.Png);
+        }
         // In a game they stay, the frame rate small above them: the main card of one theme of every style.
         {
             string[] themes = { "Cyberpunk", "Glass", "Matrix", "Synthwave", "Aurora", "Nord" };

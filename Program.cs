@@ -241,15 +241,16 @@ sealed class Config
     public int UpdateRate { get; set; } = 4;         // the notch drawn with new readings 1, 2 or 4 times a second
     public int SensorSec { get; set; } = 1;          // temperatures, clocks and loads read every 1, 2 or 5 seconds
     public int AnimFps { get; set; } = 60;           // top frame rate of the notch opening, closing and counting
-    public int CockpitFps { get; set; } = 30;        // top frame rate of the Cockpit's moving lyrics without a game; half that in one
+    public int CockpitFps { get; set; } = 60;        // top frame rate of the Cockpit's moving lyrics, in a game too; at most the screen's
+    public string LyricWord { get; set; } = "Inflate"; // how the word sung now moves on the Cockpit's main card: Inflate or Grow
     public int CockpitGameRate { get; set; } = 4;    // the Cockpit drawn with new readings 1, 2 or 4 times a second while a game runs
 
     /// <summary>The choices of the Performance page, each a whole set of the numbers above.</summary>
     public static readonly (string Name, int Update, int Sensor, int Anim, int Motion, int Cockpit, int Game)[] Speeds =
     {
-        ("Light", 2, 2, 30, 10, 15, 1),
-        ("Balanced", 4, 1, 60, 20, 30, 4),
-        ("Smooth", 4, 1, 60, 40, 60, 4),
+        ("Light", 2, 2, 30, 10, 30, 1),
+        ("Balanced", 4, 1, 60, 20, 60, 4),
+        ("Smooth", 4, 1, 60, 40, 144, 4),
     };
 
     /// <summary>Sets every number to those of a choice; "Custom" leaves them.</summary>
@@ -367,7 +368,11 @@ sealed class Config
         if (SensorSec is not (1 or 2 or 5)) SensorSec = 1;
         if (CockpitGameRate is not (1 or 2 or 4)) CockpitGameRate = 4;
         AnimFps = Math.Clamp(AnimFps, 15, 60);
-        CockpitFps = Math.Clamp(CockpitFps, 10, 60);
+        // Before 3.10 the lyrics of each choice ran at half these rates, and in a game at half again.
+        if (Speeds.FirstOrDefault(x => x.Name == Speed) is { Name: not null } was && (was.Update, was.Sensor, was.Anim, was.Motion, was.Game) == (UpdateRate, SensorSec, AnimFps, MotionFps, CockpitGameRate)
+            && CockpitFps == (Speed switch { "Light" => 15, "Balanced" => 30, _ => 60 })) CockpitFps = was.Cockpit;
+        CockpitFps = Math.Clamp(CockpitFps, 10, 144);
+        if (LyricWord is not ("Inflate" or "Grow")) LyricWord = "Inflate";
         Speed = SpeedOf();
     }
 

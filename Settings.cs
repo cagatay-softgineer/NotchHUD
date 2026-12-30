@@ -523,6 +523,9 @@ sealed class SettingsForm : Form
         Check("Show what is playing, from any player", C.NowPlaying, v => C.NowPlaying = v);
         Check("Lyrics in the Cockpit: the line before, the one sung now and the next", C.Lyrics, v => C.Lyrics = v);
         Note("Lyrics come from lrclib.net, a free lyrics database. To find them, the title, artist, album and length of the song are sent there. Only songs with timed lyrics show them.");
+        string[] words = { "Inflate", "Grow" };
+        Combo("The word sung now", words, C.LyricWord, v => C.LyricWord = v);
+        Note("Inflate: its letters swell one after another as it is sung, and the word breathes out again. Grow: it grows in, settles, and a line under it fills.");
         Header("TEAMSPEAK");
         Check("Show who is speaking in TeamSpeak 5 or 6", C.TeamSpeak, v => { C.TeamSpeak = v; Again("Connections"); });
         State("teamspeak");
@@ -686,8 +689,8 @@ sealed class SettingsForm : Form
         Note("Temperatures, clocks, loads and power. Reading them less often saves processor time; alerts for heat and slowing down then come a little later.");
 
         Header("THE COCKPIT");
-        Slider("Moving lyrics", 10, 60, C.CockpitFps, v => Own(() => C.CockpitFps = v), v => $"{v} fps");
-        Note("The top frame rate of the lyrics while they move, without a game. While a game runs it is half that.");
+        Slider("Moving lyrics", 10, 144, C.CockpitFps, v => Own(() => C.CockpitFps = v), v => $"{v} fps");
+        Note("The top frame rate of the lyrics while they move, in a game too. Never more than the screen shows.");
         Combo("While a game runs", rates, RateText(C.CockpitGameRate), v => Own(() => C.CockpitGameRate = Rate(v)));
         Note("How often the Cockpit is drawn with new readings while you play. Without a game it follows the notch.");
     }

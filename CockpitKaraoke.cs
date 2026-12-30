@@ -67,7 +67,8 @@ sealed partial class CockpitView
         var ly = d.Lyrics!;
         float pos = d.Track.PositionAt(NowOf(d));
         int i = ly.Index(pos);
-        var sheet = Lay(ly, i, area);
+        // An inflating word pushes its row wider: the line is laid out with room for that.
+        var sheet = Lay(ly, i, Inflate && Lively ? RectangleF.Inflate(area, -area.Width * 0.06f, 0) : area);
         var font = Strong(sheet.Size);
         var small = Strong(Math.Clamp(sheet.Size * 0.36f, 18, 28));
         float k = Lively && i >= 0 ? Ease(Math.Clamp((pos - ly.Lines[i].At) / Change, 0, 1)) : 1;
@@ -93,13 +94,20 @@ sealed partial class CockpitView
         else
         {
             int now = Array.FindIndex(sheet.Words, w => sung < w.Start + w.Length);
+            // An inflating word grows wider than its place: the words beside it in its row step aside by half each.
+            Swell? swell = null;
+            if (now >= 0 && Inflate && Lively && text.Substring(sheet.Words[now].Start, sheet.Words[now].Length) is var cur && Apart(cur))
+                swell = Swollen(cur, sheet.Words[now].W, Math.Clamp((sung - sheet.Words[now].Start) / sheet.Words[now].Length, 0, 1));
+            float shift = swell == null ? 0 : (swell.Wide - sheet.Words[now].W) / 2;
             for (int j = 0; j < sheet.Words.Length; j++)
             {
                 var w = sheet.Words[j];
                 string s = text.Substring(w.Start, w.Length);
                 float x = cx - sheet.Rows[w.Row] / 2 + w.X, bl = Base(w.Row);
+                if (swell != null && w.Row == sheet.Words[now].Row) x += j < now ? -shift : j > now ? shift : 0;
                 if (j < now || now < 0) Word(s, font, A(T.Ink, alpha), x, bl);
                 else if (j > now) Word(s, font, A(T.Ink, alpha * 45 / 100), x, bl);
+                else if (swell != null) Puff(s, x, bl, w.W, swell);
                 else Current(s, x, bl, w.W, Math.Clamp((sung - w.Start) / w.Length, 0, 1));
             }
         }
@@ -121,6 +129,55 @@ sealed partial class CockpitView
             float w = _g.MeasureString(s, f, PointF.Empty, _line).Width;
             if (w <= area.Width) Word(s, f, c, cx - w / 2, baseline);
             else Raw(s, f, c, area.X, baseline, area.Width);
+        }
+
+        // Inflate: a swell runs through the letters as they are sung, each puffing up and wobbling back as it
+        // passes; the whole word breathes in with them and out again by its end, so it meets its neighbours at its
+        // own size. The letters fill with the theme's colour as the swell reaches them and push the others aside.
+        Swell Swollen(string s, float w, float frac)
+        {
+            var parts = Letters(s);
+            int n = parts.Count;
+            var edge = new float[n + 1];
+            for (int k = 1; k <= n; k++) edge[k] = k == n ? w : _g.MeasureString(s[..parts[k].Start], font, PointF.Empty, _trail).Width;
+            float lead = frac * n, whole = 1 + 0.10f * MathF.Sin(MathF.PI * frac);
+            var scale = new float[n];
+            float wide = 0;
+            for (int k = 0; k < n; k++)
+            {
+                float dk = lead - (k + 0.5f);
+                float puff = 0.42f * MathF.Exp(-dk * dk / 0.6f) * Math.Clamp(lead * 2, 0, 1); // nothing swells before the word begins
+                if (dk > 0) puff += 0.07f * MathF.Exp(-1.8f * dk) * MathF.Sin(6 * dk); // a little wobble as it settles
+                scale[k] = whole * (1 + puff);
+                wide += (edge[k + 1] - edge[k]) * scale[k];
+            }
+            return new Swell(parts, edge, scale, whole, lead, wide);
+        }
+
+        void Puff(string s, float x, float bl, float w, Swell sw)
+        {
+            var (parts, edge, scale, whole, lead) = (sw.Parts, sw.Edge, sw.Scale, sw.Whole, sw.Lead);
+            int n = parts.Count;
+            float asc = Ascent(font), at = x + w / 2 - sw.Wide / 2, belly = bl - asc * 0.36f;
+            for (int k = 0; k < n; k++)
+            {
+                float lw = edge[k + 1] - edge[k], sk = scale[k], cxk = at + lw * sk / 2;
+                at += lw * sk;
+                float dk = lead - (k + 0.5f), lit = Math.Clamp(dk + 0.9f, 0, 1), up = (sk / whole - 1) * asc * 0.18f;
+                var c = A(Mix(T.Ink, T.Accent, lit), (int)(alpha * (0.45f + 0.55f * lit)));
+                var st = _g.Save();
+                _g.TranslateTransform(cxk, belly - up);
+                _g.ScaleTransform(sk, sk);
+                string ch = s.Substring(parts[k].Start, parts[k].Length);
+                float lb = bl - belly;
+                if (sk > whole * 1.02f)
+                {
+                    var soft = A(T.Accent, (int)(alpha / 5f * Math.Min(1, (sk / whole - 1) * 4)));
+                    foreach (var (gx, gy) in new[] { (-U(2.5f), 0f), (U(2.5f), 0f), (0f, -U(2.5f)), (0f, U(2.5f)) }) SayOn(_g, ch, font, soft, -lw / 2 + gx, lb + gy);
+                }
+                Word(ch, font, c, -lw / 2, lb);
+                _g.Restore(st);
+            }
         }
 
         void Current(string s, float x, float bl, float w, float frac)
@@ -156,6 +213,29 @@ sealed partial class CockpitView
         return U(44);
     }
 
+    /// <summary>An inflating word at one moment: its letters, where they end unswollen, how big each is now, and how wide it all is.</summary>
+    sealed record Swell(List<(int Start, int Length)> Parts, float[] Edge, float[] Scale, float Whole, float Lead, float Wide);
+
+    /// <summary>How the word sung now moves: true to inflate, false to grow in with a line under it.</summary>
+    public bool Inflate = true;
+
+    /// <summary>The letters of a word as the eye sees them, a pair of surrogates or an accent with its letter as one.</summary>
+    static List<(int Start, int Length)> Letters(string s)
+    {
+        var list = new List<(int, int)>();
+        var e = System.Globalization.StringInfo.GetTextElementEnumerator(s);
+        while (e.MoveNext()) list.Add((e.ElementIndex, ((string)e.Current).Length));
+        return list;
+    }
+
+    /// <summary>Whether a word's letters can be drawn one by one: not in scripts whose letters join or stack.</summary>
+    static bool Apart(string s)
+    {
+        foreach (char c in s)
+            if (c is >= '\u0590' and <= '\u08FF' or >= '\u0900' and <= '\u0DFF' or >= '\u0E00' and <= '\u0EFF' or >= '\u1000' and <= '\u109F' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFF') return false;
+        return s.Length > 0;
+    }
+
     /// <summary>A number that changes with every picture while the main card's lyrics move, and only with the word when they rest.</summary>
     int KaraokeFrame(CockpitData d)
     {
@@ -168,6 +248,6 @@ sealed partial class CockpitView
         int word = float.IsNaN(sung) ? -1 : Lyrics.Words(ly.Lines[i].Text).Count(w => w.Start <= sung);
         if (!Lively) return HashCode.Combine(i, word);
         bool moving = pos - ly.Lines[i].At < Change + 0.05f || !float.IsNaN(sung) && sung < ly.Lines[i].Text.Length;
-        return moving ? HashCode.Combine(i, (int)(pos * 60)) : HashCode.Combine(i, word, -2);
+        return moving ? HashCode.Combine(i, (int)(pos * 500)) : HashCode.Combine(i, word, -2);
     }
 }

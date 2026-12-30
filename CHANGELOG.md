@@ -2,6 +2,14 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.10.0 (2026-12-30)
+
+### New
+- **Inflate, a new animation for the word sung now.** On the Cockpit's main card its letters swell one after another as it is sung, wobble back, and fill with the theme's colour; the whole word breathes in and out again, and the words beside it step aside to make room. It is the new default; the old one is still there as *Grow* in *Settings → Connections → The word sung now*. Scripts whose letters join, such as Arabic or Hindi, keep Grow.
+
+### Fixed
+- **Lyrics move smoothly.** They were drawn on a Windows timer that only ticks in steps of about 16 ms, so 30 pictures a second came out as about 21, and in a game, at half the rate, about 16. A precise timer of their own now keeps an even rate, never more than the Cockpit's screen shows. The rates are now 30, 60 and 144 a second in Light, Balanced and Smooth, and the same in a game. Settings kept from the choices before move up on their own; a number of your own stays.
+
 ## 3.9.0 (2026-12-30)
 
 ### Changed

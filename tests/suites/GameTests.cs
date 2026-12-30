@@ -342,7 +342,7 @@ static class GameTestsMain
         c.Upgrade();
         Is(!c.Cockpit && c.CockpitTheme == "", "off until asked for");
         // ---- how hard NotchHUD works
-        Is(c.Speed == "Balanced" && (c.UpdateRate, c.SensorSec, c.AnimFps, c.MotionFps, c.CockpitFps, c.CockpitGameRate) == (4, 1, 60, 20, 30, 4), "Balanced to begin with, as NotchHUD always ran");
+        Is(c.Speed == "Balanced" && (c.UpdateRate, c.SensorSec, c.AnimFps, c.MotionFps, c.CockpitFps, c.CockpitGameRate) == (4, 1, 60, 20, 60, 4), "Balanced to begin with, as NotchHUD always ran");
         c.UseSpeed("Light");
         Is(c.Speed == "Light" && c.UpdateRate == 2 && c.SensorSec == 2 && c.AnimFps == 30 && c.CockpitGameRate == 1 && c.SpeedOf() == "Light", "Light sets every number");
         c.MotionFps = 33;
@@ -355,6 +355,31 @@ static class GameTestsMain
         c = JsonSerializer.Deserialize<Config>("{\"UpdateRate\":1,\"SensorSec\":5,\"AnimFps\":15,\"MotionFps\":5,\"CockpitFps\":10,\"CockpitGameRate\":1}")!;
         c.Upgrade();
         Is(c.Speed == "Custom" && c.UpdateRate == 1 && c.SensorSec == 5, "the slowest numbers are kept");
+        c = JsonSerializer.Deserialize<Config>("{\"Speed\":\"Balanced\",\"CockpitFps\":30}")!;
+        c.Upgrade();
+        Is(c.CockpitFps == 60 && c.Speed == "Balanced" && c.LyricWord == "Inflate", $"Balanced from before gets the new lyrics rate: {c.CockpitFps} {c.Speed}");
+        c = JsonSerializer.Deserialize<Config>("{\"Speed\":\"Custom\",\"CockpitFps\":30,\"LyricWord\":\"Grow\"}")!;
+        c.Upgrade();
+        Is(c.CockpitFps == 30 && c.LyricWord == "Grow", "a rate of one's own and the old word stay");
+        // ---- the lyrics' clock: an even rate, not the 16 ms steps of a Windows Forms timer
+        using (var host = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000), Size = new Size(10, 10) })
+        {
+            host.CreateControl();
+            _ = host.Handle;
+            int ticks = 0;
+            using var pace = new Pacer(host, () => ticks++);
+            pace.Start(60, 60);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < 1000) { Application.DoEvents(); Thread.Sleep(1); }
+            pace.Stop();
+            Is(ticks is >= 54 and <= 62, $"60 a second asked, {ticks} came in a second");
+            ticks = 0;
+            pace.Start(144, 60);
+            sw.Restart();
+            while (sw.ElapsedMilliseconds < 500) { Application.DoEvents(); Thread.Sleep(1); }
+            pace.Stop();
+            Is(ticks <= 32, $"and never more than the screen shows: {ticks} in half a second at 60 Hz");
+        }
         // ---- the cover of what plays
         using (var pic = CockpitView.Picture(CockpitPreview.SampleCover(), 108)) Is(pic is { Width: 108, Height: 108 }, "a cover is read and made small");
         Is(CockpitView.Picture(new byte[] { 1, 2, 3, 4 }, 108) == null && CockpitView.Picture(null, 108) == null, "and bytes that are no picture are none");
@@ -634,7 +659,7 @@ static class GameTestsMain
             // Lyrics move on their own timer, which draws the music card alone; during a benchmark, as without one the main card has them.
             data.InGame = true;
             data.Benching = true;
-            var sing = Field<System.Windows.Forms.Timer>(f, "_sing");
+            var sing = Field<Pacer>(f, "_sing");
             data.Lyrics = Lyrics.Parse("[00:00.00]A line long enough that it never fits into the music card, not even on a wide screen like this one\n[00:30.00]next");
             data.Track = data.Track with { Position = 1, At = DateTime.Now, Playing = true };
             f.Feed(data, "Glass", true, 20, true, $"{plans}|");

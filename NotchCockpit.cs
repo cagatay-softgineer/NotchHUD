@@ -197,6 +197,7 @@ sealed partial class NotchWindow
         if (!CockpitOpen) return;
         _cockpit!.GameName = game;
         _cockpit.SingFps = _config.CockpitFps;
+        _cockpit.Inflate = _config.LyricWord == "Inflate";
         _cockpit.OwnForGame = new[] { "wide", "small", "tall" }.Any(k => game.Length > 0 && _config.CockpitPlans.ContainsKey(PlanKey(k, true)));
         _cockpit.Feed(data, theme, _config.Motion && _config.Animate, _config.MotionFps, second, $"{_plans}|{game}");
     }

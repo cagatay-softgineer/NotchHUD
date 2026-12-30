@@ -12,7 +12,7 @@ sealed class CockpitForm : Form
     readonly CockpitView _view = new();
     readonly Canvas _canvas = new();
     readonly System.Windows.Forms.Timer _motion = new() { Interval = 100 };
-    readonly System.Windows.Forms.Timer _sing = new() { Interval = 50 }; // only the music card, while lyrics move
+    readonly Pacer _sing;                // only the card with the lyrics, while they move
     readonly Action<string> _open;
     readonly long _start = Environment.TickCount64;
     CockpitData _data = new();
@@ -25,8 +25,9 @@ sealed class CockpitForm : Form
     /// <summary>The arrangement for a kind of screen, and where a new one goes. Set by the notch.</summary>
     public Func<string, string?>? Own;
     public Action<string, string, bool>? Keep;
-    public int SingFps = 30;                    // top frame rate of moving lyrics without a game, from Settings, Performance; half that in one  // kind of screen, arrangement ("" = the standard one), for this game only
+    public int SingFps = 60;                    // top frame rate of moving lyrics, from Settings, Performance; at most the screen's
     public string GameName = "";
+    public bool Inflate = true;                 // how the word sung now moves
     public bool OwnForGame;
     public bool Editing => _editor != null;
 
@@ -45,12 +46,13 @@ sealed class CockpitForm : Form
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true);
         PlaceOn(screen);
         _motion.Tick += (_, _) => { if (_move && Visible) Render(slow: false); };
-        _sing.Tick += (_, _) => { if (Visible && _editor == null) Render(slow: false, only: _view.Sings(_data) ? "hero" : "media"); };
+        _sing = new Pacer(this, () => { if (Visible && _editor == null) Render(slow: false, only: _view.Sings(_data) ? "hero" : "media"); });
     }
 
     public void PlaceOn(Screen screen)
     {
         ScreenName = screen.DeviceName;
+        ScreenHz = RefreshOf(screen.DeviceName);
         if (Bounds == screen.Bounds) return;
         Bounds = screen.Bounds;
 #if TESTS
@@ -105,13 +107,9 @@ sealed class CockpitForm : Form
             if (!_motion.Enabled) _motion.Start();
         }
         else _motion.Stop();
-        // Lyrics move smoothly on their own timer, which draws the music card alone; slower while a game runs.
+        // Lyrics move smoothly on their own clock, which draws their card alone, in a game too.
         _lively = motion;
-        if (motion && d.Lyrics != null && d.Track.Playing)
-        {
-            _sing.Interval = 1000 / (d.InGame ? Math.Clamp(SingFps / 2, 5, 30) : Math.Clamp(SingFps, 10, 60));
-            if (!_sing.Enabled) _sing.Start();
-        }
+        if (motion && d.Lyrics != null && d.Track.Playing) _sing.Start(Math.Clamp(SingFps, 10, 240), ScreenHz);
         else _sing.Stop();
         Render(slow, motion);
     }
@@ -119,7 +117,7 @@ sealed class CockpitForm : Form
     void Render(bool slow, bool motion = true, string? only = null)
     {
         if (!_view.Ready || !IsHandleCreated) return;
-        (_view.Moment, _view.Lively) = (DateTime.Now, _lively);
+        (_view.Moment, _view.Lively, _view.Inflate) = (DateTime.Now, _lively, Inflate);
         var bmp = _canvas.Ensure(_view.Size.Width, _view.Size.Height);
         float time = motion && _view.T.Animated ? (Environment.TickCount64 - _start) / 1000f + 1 : 0;
         if (_data.InGame) time = MathF.Floor(time * 4) / 4;
@@ -203,6 +201,29 @@ sealed class CockpitForm : Form
         base.Dispose(disposing);
     }
 
+    /// <summary>The refresh rate of the screen the Cockpit is on, for the lyrics not to draw pictures no one sees.</summary>
+    public float ScreenHz { get; private set; } = 60;
+
+    static float RefreshOf(string device)
+    {
+        var m = new DevMode { Size = (short)Marshal.SizeOf<DevMode>() };
+        try { return EnumDisplaySettingsW(device, -1, ref m) && m.Frequency > 20 ? m.Frequency : 60; } catch { return 60; }
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DevMode
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+        public short SpecVersion, DriverVersion, Size, DriverExtra;
+        public int Fields, PositionX, PositionY, Orientation, FixedOutput;
+        public short Color, Duplex, YResolution, TTOption, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string FormName;
+        public short LogPixels;
+        public int BitsPerPel, PelsWidth, PelsHeight, DisplayFlags, Frequency;
+        public int IcmMethod, IcmIntent, MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string device, int mode, ref DevMode m);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
     [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int op);
     [DllImport("gdi32.dll")] static extern bool GdiFlush();
