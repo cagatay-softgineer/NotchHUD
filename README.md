@@ -63,7 +63,7 @@ Press **Ctrl+Alt+F6**, or pick *Cockpit on the second screen* in the tray menu. 
 - **You choose the goal:** Looks (60 FPS), Balanced (90 FPS), FPS (your screen's refresh rate), or Automatic, which picks by the kind of game. Every game can have its own.
 - **Notices when you change a setting** and shows what it did to your FPS.
 - **Apply** writes what you ticked into the game's own settings file, and **Undo** puts it back. A copy of the file is kept, only the values themselves change, and the result is read again before it counts. Games with anti-cheat, running games and write-protected files are never touched.
-- **[Supported games and apps](docs/SUPPORTED-APPS-AND-GAMES.md)**: one table of every game and app NotchHUD knows, what it does for each, and a support rate. The same table is on [the website](https://notchhud.dreamywizards.com/#support).
+- **[Supported games and apps](docs/SUPPORTED-APPS-AND-GAMES.md)**: one table of every game and app NotchHUD knows, what it does for each, and a support rate. The same table is on [the website](https://notchhud.dreamywizards.com/supported).
 
 ### Knows your apps
 - **Recognises 41 apps** that work the graphics card or the processor hard: Blender, Maya, Cinema 4D, Unreal Editor, Unity, Godot, DaVinci Resolve, Premiere Pro, After Effects, OBS Studio, HandBrake, Photoshop, Lightroom, Krita, AutoCAD, Fusion, LM Studio, browsers, video players, Discord, Zoom and more. They are measured as soon as they are in front, without *Always on*.
@@ -119,7 +119,7 @@ Hours for each day, the games you played most with their FPS, the smoothest and 
 - **Sharing with everyone is up to you:** results are sent only when you press *Share my results*, and *What is sent?* shows every letter of it first. No name, no address, no times; *Delete what I sent* removes it.
 - **A public list, if you agree:** with the tick at *Show this PC in the public list*, the website shows your PC's parts, memory size and scores in its list of all PCs. Without it, your PC only counts in groups. Results sent by versions before 3.0.2 are not listed, for they did not ask.
 - Then you see where your PC lies among others with the same graphics card, and what FPS they get in your games. Those groups always have at least three PCs.
-- **In the browser, too:** [notchhud.dreamywizards.com](https://notchhud.dreamywizards.com) compares two copied results side by side and lists all PCs whose owners agreed, graphics cards, processors and games. No account, no cookies, and a pasted result stays in your browser.
+- **In the browser, too:** [notchhud.dreamywizards.com](https://notchhud.dreamywizards.com) has a home page with the downloads, every feature and the privacy details, compares up to eight PCs side by side (copied results or listed ones) and lists all PCs whose owners agreed, graphics cards, processors, games and supported apps. No account, no cookies, and a pasted result stays in your browser.
 - The server runs at `https://notchhud.dreamywizards.com` and its code is in [server/](server/README.md). It writes no internet address to its database or a log. Requests reach it through Cloudflare, which sees your address, as it does for every website behind it.
 
 ### Help improve NotchHUD, if you like

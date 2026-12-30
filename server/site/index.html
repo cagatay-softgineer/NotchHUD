@@ -3,106 +3,135 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NotchHUD: compare PCs</title>
-<meta name="description" content="Compare two gaming PCs part by part with NotchHUD's benchmark. No accounts, no names, no cookies.">
-<meta name="color-scheme" content="dark light">
-<meta property="og:title" content="NotchHUD: compare PCs">
-<meta property="og:description" content="Two gaming PCs, part by part. No accounts, no names, no cookies.">
+<title data-t="titleHome">NotchHUD: FPS, temperatures and why it stutters</title>
+<meta name="description" content="A free overlay for Windows: FPS, temperatures and the reason a game stutters, in a notch at the top of the screen." data-td="descHome">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0c0f">
+<meta property="og:title" content="NotchHUD: FPS, temperatures and why it stutters">
+<meta property="og:description" content="A free overlay for Windows: FPS, temperatures and the reason a game stutters, in a notch at the top of the screen.">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="stylesheet" href="style.css">
 <script src="words.js" defer></script>
-<script src="support.js" defer></script>
-<script src="app.js" defer></script>
+<script src="release.js" defer></script>
+<script src="site.js" defer></script>
 </head>
-<body>
-<a class="skip" href="#compare" data-t="skip">Skip to the comparison</a>
-<header class="notch">
-  <a class="brand" href="#top"><img src="icon.png" alt="" width="26" height="26">NotchHUD</a>
-  <nav aria-label="Sections">
-    <a href="#compare" data-t="navCompare">Compare</a>
-    <a href="#all" data-t="navAll">All PCs</a>
-    <a href="#cards" data-t="navCards">Graphics cards</a>
-    <a href="#processors" data-t="navCpus">Processors</a>
-    <a href="#games" data-t="navGames">Games</a>
-    <a href="#support" data-t="navSupport">Supported</a>
-    <a href="#privacy" data-t="navPrivacy">Privacy</a>
-  </nav>
-  <label class="lang"><span class="hide" data-t="language">Language</span>
-    <select id="lang"><option value="en">English</option><option value="tr">Türkçe</option><option value="de">Deutsch</option><option value="es">Español</option></select></label>
-</header>
+<body data-page="index">
+<a class="skip" href="#main" data-t="skip">Skip to the content</a>
+<header class="site-top"><div class="notch" id="notch">
+<a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">NotchHUD</a>
+<button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="nav" data-ta="openMenu" aria-label="Open the menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<nav id="nav" data-ta="pagesNav" aria-label="Pages"><a href="features.html" data-t="navFeatures">Features</a><a href="compare.html" data-t="navComparePcs">Compare PCs</a><a href="supported.html" data-t="navSupport">Supported</a><a href="privacy.html" data-t="navPrivacy">Privacy</a><a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/" data-t="navGuide">Guide</a></nav>
+<label class="lang"><span data-t="language">Language</span><select id="lang"><option value="en">English</option><option value="tr">Türkçe</option><option value="de">Deutsch</option><option value="es">Español</option></select></label>
+<a class="btn small get" href="download.html" data-t="navDownload">Download</a>
+</div></header>
+<main id="main" tabindex="-1">
+<section class="hero">
+<div class="hero-text">
+<p class="pill"><i></i><span data-t="heroNew">New in 3.15: choose your theme and privacy before installing</span></p>
+<h1 data-t="heroTitle">FPS, temperatures and the reason it stutters, in a notch at the top of your screen</h1>
+<p class="lead" data-t="heroLead">NotchHUD measures every game and app that draws frames, warns before your PC overheats, and replays the second a stutter happened, with what caused it. Free, open source, for Windows 10 and 11.</p>
+<div class="buttons">
+<a class="btn two" href="download.html"><span class="row-i"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg><span data-t="dlWindows">Download for Windows</span></span><small data-release="installer">Installer · 43.5 MB · version 3.15.0</small></a>
+<a class="ghost" href="download.html#other" data-t="portableZip">Portable or zip</a>
+</div>
+<p class="note" data-t="heroNote">No account. Nothing is sent unless you say so in the installer.</p>
+<div class="on-phone"><p data-t="phoneSay">NotchHUD runs on Windows PCs. Send this page to your PC to download it there.</p><button type="button" class="ghost" id="send-link" data-t="phoneCopy">Copy the link</button> <span id="sent" role="status"></span></div>
+</div>
+<div class="stage">
+<div class="shot"><img src="cockpit.webp" width="1280" height="720" data-talt="altCockpit" alt="The Cockpit on a second monitor: frame rate, frame times, graphics card, processor, music and voice chat"></div>
+<img class="over" src="theme-Ice.webp" width="920" height="200" data-talt="altNotch" alt="The notch in the Ice theme with FPS, lows, temperatures and ping">
+<p class="note" data-t="stageNote">The notch on your main screen, the Cockpit on a second one. Both pictures are drawn by NotchHUD itself.</p>
+</div>
+</section>
 
-<main id="top">
-  <section id="compare" aria-labelledby="h-compare">
-    <h1 id="h-compare" data-t="title">Which PC is faster, and where?</h1>
-    <p class="lead" data-t="lead">NotchHUD's benchmark does the same 20 seconds of work on every PC. Put two results side by side. Nobody has to say who they are.</p>
-    <noscript><p class="note">This page needs JavaScript. It only runs its own, and loads nothing from other sites.</p></noscript>
+<section class="wrap stats" data-ta="inNumbers" aria-label="In numbers">
+<div class="grid g4">
+<div class="card"><b>116</b><span data-t="stat1">games it knows by name, with their settings</span></div>
+<div class="card"><b>41</b><span data-t="stat2">apps such as Blender, OBS Studio and DaVinci Resolve</span></div>
+<div class="card"><b>21</b><span data-t="stat3">themes, from Ice to Synthwave and Luxe</span></div>
+<div class="card"><b>4</b><span data-t="stat4">languages: English, Türkçe, Deutsch, Español</span></div>
+</div>
+</section>
 
-    <div class="pickers">
-      <fieldset class="pick a" id="pick-a"><legend><i></i><span data-t="pcA">PC A</span></legend></fieldset>
-      <fieldset class="pick b" id="pick-b"><legend><i></i><span data-t="pcB">PC B</span></legend></fieldset>
-    </div>
+<section class="wrap block" aria-labelledby="h-what">
+<h2 id="h-what" data-t="whatTitle">More than a frame counter</h2>
+<p class="about" data-t="whatLead">It knows your hardware and your games, learns what is normal for them, and says plainly what to do.</p>
+<div class="grid g2">
+<article class="card feature"><span class="n" aria-hidden="true">01</span><h3 data-t="f1t">The notch</h3><p data-t="f1">FPS, 1% lows, temperatures, ping and what limits the game, hanging from the top edge. It closes to a sliver when nothing happens.</p></article>
+<article class="card feature"><span class="n" aria-hidden="true">02</span><h3 data-t="f2t">The Cockpit</h3><p data-t="f2">A second monitor, or your phone, filled with frame times, parts, music with karaoke lyrics, voice chat and your stream.</p></article>
+<article class="card feature"><span class="n" aria-hidden="true">03</span><h3 data-t="f3t">Knows your games</h3><p data-t="f3">Reads the settings of 116 games, says which one costs the most FPS on your card, and can change it for you.</p></article>
+<article class="card feature"><span class="n" aria-hidden="true">04</span><h3 data-t="f4t">Warns in time</h3><p data-t="f4">Throttling, failing hardware, Windows errors, lag spikes and packet loss, with whether it is your router or the internet.</p></article>
+<article class="card feature"><span class="n" aria-hidden="true">05</span><h3 data-t="f5t">Sanity check</h3><p data-t="f5">Looks over drivers and settings of the whole PC and writes a report with fixes and links.</p></article>
+<article class="card feature"><span class="n" aria-hidden="true">06</span><h3 data-t="f6t">Calms the background</h3><p data-t="f6">While you play, the game gets priority and launchers go into efficiency mode. Everything is put back after.</p></article>
+</div>
+<p><a href="features.html" data-t="allFeatures">See every feature →</a></p>
+</section>
 
-    <div class="board" id="board" aria-live="polite"></div>
-    <div class="under">
-      <button type="button" id="copy" data-t="copyLink">Copy a link to this comparison</button>
-      <span id="said" role="status"></span>
-    </div>
-    <p class="fine" data-t="linkNote">The link holds the parts and scores themselves, behind the # sign. Browsers do not send that part to any server, so a pasted result never reaches this one.</p>
-  </section>
+<section class="wrap block" aria-labelledby="h-replay">
+<div class="split">
+<div>
+<h2 id="h-replay" data-t="replayTitle">See the second it stuttered</h2>
+<p class="about" data-t="replayLead">Every session is kept second by second, on your PC only. Open the replay and NotchHUD points at the spike and what happened with it: a full graphics memory, a hot processor, a program that woke up, the network.</p>
+<ul class="list-dots"><li data-t="replay1">Frame times, loads, clocks and temperatures on one line</li><li data-t="replay2">Did an update make it slower? Compared with your own earlier sessions</li><li data-t="replay3">A weekly report on the first day of a new week</li></ul>
+</div>
+<div class="shot"><img src="replay.webp" width="1200" height="754" loading="lazy" data-talt="altReplay" alt="The stutter replay window with a frame-time line, a marked spike and its cause"></div>
+</div>
+</section>
 
-  <section id="all" aria-labelledby="h-all">
-    <h2 id="h-all" data-t="allTitle">All shared PCs</h2>
-    <p data-t="allAbout">Every PC whose owner agreed to be listed. Choose a column to sort by it, or put a PC into the comparison above.</p>
-    <div class="list" id="list-all"></div>
-  </section>
+<section class="wrap block" aria-labelledby="h-themes">
+<h2 id="h-themes" data-t="themesTitle">Pick a look in the installer</h2>
+<p class="about" data-t="themesLead">Six of the 21 themes. Choose one to see it larger.</p>
+<div class="theme-shot"><img id="theme-img" src="theme-Synthwave.webp" width="920" height="200" loading="lazy" alt="Synthwave"></div>
+<div class="chips" role="group" id="themes" data-ta="themesGroup" aria-label="Themes">
+<button type="button" class="chip" aria-pressed="false">Ice</button><button type="button" class="chip" aria-pressed="true">Synthwave</button><button type="button" class="chip" aria-pressed="false">Aurora</button><button type="button" class="chip" aria-pressed="false">Cyberpunk</button><button type="button" class="chip" aria-pressed="false">Matrix</button><button type="button" class="chip" aria-pressed="false">Luxe</button>
+</div>
+</section>
 
-  <section id="cards" aria-labelledby="h-cards">
-    <h2 id="h-cards" data-t="cardsTitle">Graphics cards</h2>
-    <p data-t="cardsAbout">The middle result of all shared PCs with that card.</p>
-    <div class="list" id="list-gpu"></div>
-  </section>
+<section class="wrap block" aria-labelledby="h-setup">
+<h2 id="h-setup" data-t="setupTitle">The installer asks before it installs</h2>
+<p class="about" data-t="setupLead">Four pages, in your language: how it looks, what it may do while you play, which alerts you want and what it may look up online, and whether it may help improve NotchHUD. That last one is off unless you tick it.</p>
+<div class="setup-row">
+<figure><img src="setup-look.webp" width="612" height="507" loading="lazy" data-talt="altSetupLook" alt="Installer page: Choose a look"><figcaption><b data-t="s1t">Choose a look.</b> <span data-t="s1">The theme with its picture, and where the notch sits.</span></figcaption></figure>
+<figure><img src="setup-play.webp" width="612" height="507" loading="lazy" data-talt="altSetupPlay" alt="Installer page: While you play"><figcaption><b data-t="s2t">While you play.</b> <span data-t="s2">Optimizer, replay recording, learning, apps.</span></figcaption></figure>
+<figure><img src="setup-alerts.webp" width="612" height="507" loading="lazy" data-talt="altSetupAlerts" alt="Installer page: Alerts and online"><figcaption><b data-t="s3t">Alerts and online.</b> <span data-t="s3">Which warnings, update checks and lyrics.</span></figcaption></figure>
+<figure><img src="setup-improve.webp" width="612" height="507" loading="lazy" data-talt="altSetupImprove" alt="Installer page: Help improve NotchHUD"><figcaption><b data-t="s4t">Help improve.</b> <span data-t="s4">What is sent and what never is. Off by default.</span></figcaption></figure>
+</div>
+</section>
 
-  <section id="processors" aria-labelledby="h-cpus">
-    <h2 id="h-cpus" data-t="cpusTitle">Processors</h2>
-    <p data-t="cpusAbout">One core is what most games wait for. All cores count in large worlds, streaming and recording.</p>
-    <div class="list" id="list-cpu"></div>
-  </section>
+<section class="wrap block" aria-labelledby="h-cmp">
+<div class="split flip">
+<div class="shot"><img src="benchmark.webp" width="1196" height="839" loading="lazy" data-talt="altBench" alt="The benchmark window with this PC's scores next to others with the same graphics card"></div>
+<div>
+<h2 id="h-cmp" data-t="cmpTitle">Is your PC as fast as it should be?</h2>
+<p class="about" data-t="cmpLead">The benchmark does the same 20 seconds of work on every PC. Put yours next to up to seven others, or next to every shared PC with the same card. Nobody has to say who they are.</p>
+<p><a class="ghost" href="compare.html" data-t="cmpGo">Compare PCs</a></p>
+</div>
+</div>
+</section>
 
-  <section id="games" aria-labelledby="h-games">
-    <h2 id="h-games" data-t="gamesTitle">Games</h2>
-    <p data-t="gamesAbout">Average FPS while people really played, each with their own settings and resolution. That makes it a rough guide, not a test.</p>
-    <div class="list" id="list-games"></div>
-  </section>
+<section class="wrap block" aria-labelledby="h-priv">
+<div class="privacy-box">
+<h2 id="h-priv" data-t="privBoxTitle">Yours stays yours</h2>
+<div class="grid g3">
+<div><h3 data-t="pb1t">Kept on your PC</h3><p data-t="pb1">Sessions, replays and history never leave it. No account, no ads.</p></div>
+<div><h3 data-t="pb2t">Sent only after a yes</h3><p data-t="pb2">Benchmark results when you press Share, measurements when you tick Help improve. Never your name, files or other programs.</p></div>
+<div><h3 data-t="pb3t">Deleted when you ask</h3><p data-t="pb3">One button in Settings removes everything your PC sent.</p></div>
+</div>
+<p class="more-link"><a href="privacy.html" data-t="privMore">Exactly what is sent, and when →</a></p>
+</div>
+</section>
 
-  <section id="support" aria-labelledby="h-support">
-    <h2 id="h-support" data-t="supportTitle">Supported games and apps</h2>
-    <p data-t="supportAbout">What NotchHUD does for each program it knows by name. Every one is recognised and measured. Support is how much of the rest it does: recognised by name 15 points, measured 25, knows what it needs 10, settings read 20, settings changed for you 15, advice 15.</p>
-    <div class="list" id="list-support"></div>
-    <p class="fine" data-t="supportNote">Every game is measured, also those not in the list. Apps are measured once NotchHUD recognises them. The list comes from the same file the app fetches each day.</p>
-  </section>
-
-  <section id="join" aria-labelledby="h-join">
-    <h2 id="h-join" data-t="joinTitle">Add your PC</h2>
-    <ol>
-      <li><span data-t="join1">Get NotchHUD for Windows. It is free and its source is open.</span> <a href="https://github.com/cagatay-softgineer/NotchHUD/releases/latest" rel="noopener noreferrer" data-t="download">Download from GitHub</a></li>
-      <li data-t="join2">Right-click its icon next to the clock, open "Benchmark: this PC and others" and start it.</li>
-      <li data-t="join3">Press "Copy my result" to compare here, or "Share my results" to count in the lists above.</li>
-    </ol>
-  </section>
-
-  <section id="privacy" aria-labelledby="h-privacy">
-    <h2 id="h-privacy" data-t="privacyTitle">What is known about you</h2>
-    <dl>
-      <dt data-t="p1t">When you visit</dt><dd data-t="p1">This page sets no cookies, stores nothing in your browser and loads nothing from other sites. The server writes no visitor addresses down. It holds them in memory for a short time to stop floods. Visits pass through Cloudflare, which handles them under its own rules.</dd>
-      <dt data-t="p2t">When you share a result</dt><dd data-t="p2">Kept are the names of your processor and graphics card, memory size, scores, the app's version, the day, and, if you left that on, FPS, hours and what the limit was in known games. It is filed under a random number, not under you.</dd>
-      <dt data-t="p6t">When you help improve NotchHUD</dt><dd data-t="p6">NotchHUD asks once whether it may send measurements to its developer, and sends none before you say yes. They hold your parts with their limits and silent sensors, memory size, graphics driver, versions of Windows and NotchHUD, scores, how often warnings were right, and a summary for each known game. With a second tick it also names games from Steam or Epic and apps signed by their publisher that NotchHUD does not know yet, never a program without either. They are kept under another random number, are not used on this page, and are deleted two years after the last one, or at once from NotchHUD's settings.</dd>
-      <dt data-t="p3t">What others see</dt><dd data-t="p3">If you agreed to be listed: the parts, memory size and scores of your PC, without the day or your games. Otherwise only groups of three PCs or more, rounded. The numbers here change every ten minutes at most.</dd>
-      <dt data-t="p4t">If you change your mind</dt><dd data-t="p4">"Delete what I sent" in the same window of NotchHUD removes everything your PC shared.</dd>
-      <dt data-t="p5t">How far to trust it</dt><dd data-t="p5">Results come from people's own PCs and nobody checks them. With few PCs in a group, one odd result can move it.</dd>
-    </dl>
-  </section>
+<section class="final" aria-labelledby="h-get">
+<div class="wrap">
+<img src="icon.png" alt="" width="72" height="72">
+<h2 id="h-get" data-t="getTitle">Get NotchHUD</h2>
+<p data-t="getLead">Free and open source. It updates itself when you say so.</p>
+<a class="btn big" href="download.html" data-t="dlWindows2">Download for Windows</a>
+<p class="note"><span data-t="likeIt">Like it?</span> <a href="https://www.buymeacoffee.com/chato" rel="noopener noreferrer" data-t="coffee">Buy me a coffee</a></p>
+</div>
+</section>
 </main>
-<footer><a href="https://github.com/cagatay-softgineer/NotchHUD" rel="noopener noreferrer" data-t="source">Source code on GitHub</a></footer>
+<footer><div><span>NotchHUD <span data-release="version">3.15.0</span> · <span data-t="mit">MIT licence</span></span><a href="https://github.com/cagatay-softgineer/NotchHUD" rel="noopener noreferrer" data-t="source">Source code on GitHub</a><a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/" data-t="navGuide">Guide</a><a href="https://www.buymeacoffee.com/chato" rel="noopener noreferrer" data-t="coffee">Buy me a coffee</a><a class="end" href="privacy.html" data-t="navPrivacy">Privacy</a></div></footer>
 </body>
 </html>

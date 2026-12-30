@@ -1,0 +1,172 @@
+'use strict';
+// What every page shares: the language, the menu, the release numbers. Plus the small parts of the home, download and
+// supported pages. The comparison is in compare.js. Nothing here stores anything or talks to another site.
+const $ = id => document.getElementById(id);
+const GH = 'https://github.com/cagatay-softgineer/NotchHUD';
+const LANGS = Object.keys(WORDS);
+const HOME = LANGS.length && (navigator.languages ?? ['en']).map(l => l.slice(0, 2)).find(l => LANGS.includes(l)) || 'en';
+let lang = HOME;
+const redraw = []; // what a page draws itself, done again when the language changes
+
+const t = (key, ...v) => (WORDS[lang][key] ?? WORDS.en[key] ?? key).replace(/\{(\d)\}/g, (_, i) => v[i]);
+const num = (v, d = 0) => v.toLocaleString(lang, { useGrouping: false, minimumFractionDigits: d, maximumFractionDigits: d });
+
+/** An element. Text only ever goes in as text, for names come from strangers. c and w become the CSS variables --c and --w. */
+function el(tag, more = {}, ...inside) {
+  const e = tag.startsWith('svg:') ? document.createElementNS('http://www.w3.org/2000/svg', tag.slice(4)) : document.createElement(tag);
+  for (const [k, v] of Object.entries(more)) {
+    if (v == null) continue;
+    if (k.startsWith('aria-') || k.startsWith('data-')) e.setAttribute(k, String(v));
+    else if (k === 'w' || k === 'c' || k === 'l' || k === 'j' || k === 'h') e.style.setProperty('--' + k, typeof v === 'number' ? v + '%' : v);
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'className') e.setAttribute('class', v);
+    else if (k in e && typeof e[k] !== 'object' && !tag.startsWith('svg:') && k !== 'list') e[k] = v;
+    else if (v !== false) e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...inside.flat().filter(x => x != null && x !== false));
+  return e;
+}
+
+const args = () => new URLSearchParams(location.hash.slice(1));
+const langHash = () => (lang === HOME ? '' : '#l=' + lang);
+
+function translate() {
+  document.documentElement.lang = lang;
+  $('lang').value = lang;
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
+  for (const [d, attr] of [['ta', 'aria-label'], ['talt', 'alt'], ['tph', 'placeholder'], ['td', 'content']])
+    for (const e of document.querySelectorAll(`[data-${d}]`)) e.setAttribute(attr, t(e.dataset[d]));
+  release();
+  // Pages are separate files, so the language travels with the links, behind the # where no server sees it.
+  for (const a of document.querySelectorAll('a[href]')) {
+    const h = a.dataset.href ??= a.getAttribute('href');
+    if (/^(\.\/|[\w-]+\.html)$/.test(h)) a.setAttribute('href', h + langHash());
+  }
+  for (const f of redraw) f();
+}
+
+// ---------------------------------------------------------------- the newest version, from release.js
+
+function release() {
+  const R = window.RELEASE;
+  if (!R) return;
+  const files = { setup: `NotchHUD-${R.version}-setup.exe`, portable: `NotchHUD-${R.version}-portable.exe`, zip: `NotchHUD-${R.version}-win-x64.zip` };
+  const mb = k => t('mb', num(R[k], 1));
+  for (const e of document.querySelectorAll('[data-release]')) {
+    const k = e.dataset.release;
+    if (k === 'version') e.textContent = R.version;
+    else if (k === 'installer') e.textContent = t('instLine', num(R.setup, 1), R.version);
+    else if (k.endsWith('File')) { const f = k.slice(0, -4); e.textContent = `${files[f]} · ${mb(f)}`; }
+    else if (files[k]) e.href = `${GH}/releases/download/v${R.version}/${files[k]}`;
+  }
+  const line = $('release-line');
+  if (line) {
+    const day = new Date(R.date + 'T12:00:00').toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' });
+    line.replaceChildren(t('versionLine', R.version, day) + ' · ', el('a', { href: `${GH}/releases/tag/v${R.version}` }, t('whatsNew')));
+  }
+}
+
+// ---------------------------------------------------------------- the home page
+
+function home() {
+  // Links from before the site had pages, such as a shared comparison, still lead where they meant.
+  const h = location.hash.slice(1), q = args();
+  const old = { compare: 'compare', all: 'compare', cards: 'compare', processors: 'compare', games: 'compare', support: 'supported', privacy: 'privacy', join: 'download' };
+  if (q.has('a') || q.has('b') || q.has('p')) return location.replace('compare.html#' + h), true;
+  if (old[h]) return location.replace(`${old[h]}.html${langHash()}`), true;
+
+  const img = $('theme-img'), chips = [...$('themes').querySelectorAll('button')];
+  for (const b of chips) b.addEventListener('click', () => {
+    for (const c of chips) c.setAttribute('aria-pressed', c === b);
+    img.src = `theme-${b.textContent}.webp`; img.alt = b.textContent;
+  });
+  $('send-link').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(location.origin + '/' + langHash()); $('sent').textContent = t('copied'); }
+    catch { $('sent').textContent = t('copyBy'); }
+  });
+}
+
+// ---------------------------------------------------------------- the download page
+
+function download() {
+  const steps = [...$('steps').querySelectorAll('button')];
+  let at = 1;
+  const show = () => steps.forEach((b, i) => {
+    b.setAttribute('aria-pressed', i === at);
+    if (i !== at) return;
+    $('step-img').src = b.dataset.shot; $('step-img').alt = t(`w${i}t`);
+    $('step-say').textContent = `${t(`w${i}t`)}: ${t(`w${i}`)}`;
+  });
+  steps.forEach((b, i) => b.addEventListener('click', () => { at = i; show(); }));
+  redraw.push(show);
+}
+
+// ---------------------------------------------------------------- the supported page
+
+/** A bar with its number, each part of a page on its own scale. */
+function bar(value, top, c) {
+  return el('div', { className: 'bar' },
+    el('span', { className: 'track' }, el('span', { className: 'fill', w: value ? Math.max(2, value / top * 100) : 0, c })),
+    el('span', { className: 'num' }, value ? num(value) : '–'));
+}
+
+// What NotchHUD does for each game and app it knows, from support.js, which tools/make-games.py writes.
+const KINDS = { Game: 'kindGame', '3D': 'k3d', 'Video editing': 'kVideo', 'Streaming and recording': 'kStream', 'Video converter': 'kEncode', 'Photo and drawing': 'kPhoto', 'Game engine': 'kEngine', CAD: 'kCad', AI: 'kAi', Browser: 'kBrowser', 'Video player': 'kPlayer', 'Calls and chat': 'kCall' };
+const NOTES = { 'anti-cheat: read only': 'nAnti', 'every launcher': 'nLaunchers', 'aims for high FPS': 'nFast', 'light on hardware': 'nLight', 'encoder read from the profile in use': 'nObs' };
+const support = { show: 'all', find: '', most: 40 };
+
+function supported() {
+  const all = window.SUPPORT?.rows ?? [], points = window.SUPPORT?.points ?? [];
+  const said = (map, v) => map[v] ? t(map[v]) : v;
+  const box = $('list-support'), body = el('div');
+  const cards = () => $('points').replaceChildren(...points.map(p => {
+    const n = all.filter(r => r.has.includes(p.key)).length;
+    return el('div', { className: 'card' }, el('b', {}, num(p.points)), el('span', {}, t('pt_' + p.key)), el('small', {}, t('ptCount', num(n), num(all.length))));
+  }));
+  const fill = () => {
+    const words = support.find.toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = all.filter(r => (support.show === 'all' || (support.show === 'apps') === r.app) && words.every(w => `${r.name} ${said(KINDS, r.kind)}`.toLowerCase().includes(w)));
+    if (!rows.length) return body.replaceChildren(el('p', { className: 'empty' }, t('noSupport')));
+    const yes = (r, k) => el('td', { className: 'v' }, r.has.includes(k) ? el('span', { className: 'yes', 'aria-label': t('yes') }, '✓') : el('span', { 'aria-label': t('no') }, '–'));
+    body.replaceChildren(el('div', { className: 'box' }, el('table', {},
+      el('thead', {}, el('tr', {}, ...['supName', 'supKind', 'supRate', 'supNeeds', 'supRead', 'supChanged', 'supAdvice'].map((k, i) => el('th', { scope: 'col', className: i >= 3 && i <= 5 ? 'v' : '' }, t(k))))),
+      el('tbody', {}, ...rows.slice(0, support.most).map(r => el('tr', {},
+        el('th', { scope: 'row' }, r.name, r.notes.length ? el('small', {}, r.notes.map(n => said(NOTES, n)).join(', ')) : null),
+        el('td', {}, said(KINDS, r.kind)), el('td', {}, bar(r.rate, 100, r.rate >= 80 ? 'var(--up)' : r.rate >= 55 ? 'var(--accent)' : 'var(--gold)')),
+        yes(r, 'needs'), yes(r, 'read'), yes(r, 'changed'),
+        el('td', {}, t(!r.app ? 'advPlay' : r.tips ? 'advTips' : 'advChecks'))))))),
+      el('div', { className: 'under' }, el('span', {}, t('shownOf', num(Math.min(support.most, rows.length)), num(rows.length))), rows.length > support.most ? el('button', { type: 'button', onclick: () => { support.most += 100; fill(); } }, t('more')) : null));
+  };
+  const draw = () => {
+    cards();
+    const shows = ['all', 'games', 'apps'];
+    const buttons = shows.map(s => el('button', { type: 'button', 'aria-pressed': s === support.show, onclick: () => { support.show = s; support.most = 40; buttons.forEach((b, i) => b.setAttribute('aria-pressed', shows[i] === s)); fill(); } },
+      t({ all: 'supAll', games: 'supGames', apps: 'supApps' }[s]) + ' (' + num(s === 'all' ? all.length : all.filter(r => r.app === (s === 'apps')).length) + ')'));
+    box.replaceChildren(el('div', { className: 'tools', role: 'group', 'aria-label': t('supKind') }, ...buttons, el('input', { type: 'search', placeholder: t('supFind'), 'aria-label': t('supFind'), value: support.find, oninput: e => { support.find = e.target.value; support.most = 40; fill(); } })), body);
+    fill();
+  };
+  redraw.push(draw);
+}
+
+// ---------------------------------------------------------------- every page
+
+(function start() {
+  const q = args();
+  if (LANGS.includes(q.get('l'))) lang = q.get('l');
+  const page = document.body.dataset.page;
+  if (page === 'index' && home()) return;
+  if (page === 'download') download();
+  if (page === 'supported') supported();
+  $('lang').addEventListener('change', e => {
+    lang = e.target.value; translate();
+    if (page !== 'compare') history.replaceState(null, '', location.pathname + langHash());
+    else if (window.changed) window.changed();
+  });
+  const notch = $('notch'), menu = $('menu');
+  menu.addEventListener('click', () => {
+    const open = notch.classList.toggle('open');
+    menu.setAttribute('aria-expanded', open);
+    menu.setAttribute('aria-label', t(open ? 'closeMenu' : 'openMenu'));
+  });
+  if (page !== 'compare') translate(); // compare.js does it once it has read the address
+})();

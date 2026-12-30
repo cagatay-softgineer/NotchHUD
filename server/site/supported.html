@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-t="titleSup">NotchHUD: supported games and apps</title>
+<meta name="description" content="Every game and app NotchHUD knows by name, what it does for each, and a support rate." data-td="descSup">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0c0f">
+<meta property="og:title" content="NotchHUD: supported games and apps">
+<meta property="og:description" content="Every game and app NotchHUD knows by name, what it does for each, and a support rate.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="words.js" defer></script>
+<script src="release.js" defer></script>
+<script src="support.js" defer></script>
+<script src="site.js" defer></script>
+</head>
+<body data-page="supported">
+<a class="skip" href="#main" data-t="skip">Skip to the content</a>
+<header class="site-top"><div class="notch" id="notch">
+<a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">NotchHUD</a>
+<button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="nav" data-ta="openMenu" aria-label="Open the menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<nav id="nav" data-ta="pagesNav" aria-label="Pages"><a href="features.html" data-t="navFeatures">Features</a><a href="compare.html" data-t="navComparePcs">Compare PCs</a><a href="supported.html" aria-current="page" data-t="navSupport">Supported</a><a href="privacy.html" data-t="navPrivacy">Privacy</a><a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/" data-t="navGuide">Guide</a></nav>
+<label class="lang"><span data-t="language">Language</span><select id="lang"><option value="en">English</option><option value="tr">Türkçe</option><option value="de">Deutsch</option><option value="es">Español</option></select></label>
+<a class="btn small get" href="download.html" data-t="navDownload">Download</a>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap">
+<section class="block" aria-labelledby="h-s">
+<h1 id="h-s" data-t="supportTitle">Supported games and apps</h1>
+<p class="lead" data-t="supLead">What NotchHUD does for each program it knows by name. Every game is measured, also those not in the list; apps once NotchHUD recognises them.</p>
+</section>
+<section aria-labelledby="h-points">
+<h2 id="h-points" class="hide" data-t="howPoints">How the support rate is counted</h2>
+<div class="grid g3 points" id="points"></div>
+</section>
+<section class="block" aria-labelledby="h-table">
+<h2 id="h-table" class="hide" data-t="supTable">The list</h2>
+<div id="list-support"></div>
+<p class="note" data-t="supportNote">Every game is measured, also those not in the list. Apps are measured once NotchHUD recognises them. The list comes from the same file the app fetches each day.</p>
+</section>
+</div>
+</main>
+<footer><div><span>NotchHUD <span data-release="version">3.15.0</span> · <span data-t="mit">MIT licence</span></span><a href="https://github.com/cagatay-softgineer/NotchHUD" rel="noopener noreferrer" data-t="source">Source code on GitHub</a><a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/" data-t="navGuide">Guide</a><a href="https://www.buymeacoffee.com/chato" rel="noopener noreferrer" data-t="coffee">Buy me a coffee</a><a class="end" href="privacy.html" data-t="navPrivacy">Privacy</a></div></footer>
+</body>
+</html>

@@ -165,12 +165,24 @@ class Server(unittest.TestCase):
 
     def test_pages(self):
         r, page = self.raw('/'); self.assertEqual((r.status, r.headers['Content-Type']), (200, 'text/html; charset=utf-8')); self.assertIn("default-src 'none'", r.headers['Content-Security-Policy']); self.assertIsNone(r.headers['Set-Cookie']); self.assertIn('no-transform', r.headers['Cache-Control'])
-        links = re.findall(rb'"([\w-]+\.(?:js|css|png)[?\w]*)"', page); self.assertEqual(len(set(links)), 5)
-        for l in links: self.assertEqual(self.raw('/' + l.decode())[0].status, 200, l)
+        names = sorted(f.stem for f in (S.HERE / 'site').glob('*.html')); self.assertEqual(names, ['compare', 'download', 'features', 'index', 'privacy', 'supported'])
+        for n in names:
+            for path in ('/' + n + '.html', '/' + n if n != 'index' else '/'):
+                r, body = self.raw(path); self.assertEqual((r.status, r.headers['Content-Type']), (200, 'text/html; charset=utf-8'), path)
+            links = set(re.findall(rb'(?:src|href)="([\w-]+\.(?:js|css|png|webp|html)[?\w]*)', body)); self.assertGreater(len(links), 8, n)
+            for l in links: self.assertEqual(self.raw('/' + l.decode())[0].status, 200, f'{n}: {l}')
+            self.assertTrue(all(b'?' in l for l in links if l.endswith((b'.js', b'.css')) or b'.js?' in l or b'.css?' in l), 'scripts carry their hash')
         r, body = self.raw('/', 'HEAD'); self.assertEqual((r.status, body), (200, b'')); self.assertGreater(int(r.headers['Content-Length']), 1000)
-        for bad in ('/../notchhud_server.py', '/notchhud_server.py', '/games.txt', '/%2e%2e/t.db', '/site/', '/index.html/', '/v1/site/'): self.assertEqual(self.raw(bad)[0].status, 404, bad)
+        self.assertEqual(self.raw('/cockpit.webp')[0].headers['Content-Type'], 'image/webp')
+        for bad in ('/../notchhud_server.py', '/notchhud_server.py', '/games.txt', '/%2e%2e/t.db', '/site/', '/index.html/', '/v1/site/', '/index', '/compare/'): self.assertEqual(self.raw(bad)[0].status, 404, bad)
         self.assertEqual(self.raw('/v1/games?' + 'game=x&' * 200)[0].status, 400)
-        self.assertNotRegex(page.decode() + (S.HERE / 'site/app.js').read_text('utf-8') + (S.HERE / 'site/style.css').read_text('utf-8'), r'localStorage|sessionStorage|document\.cookie|innerHTML|@import|url\(', 'what the page says about itself')
+        own = ''.join(f.read_text('utf-8') for f in (S.HERE / 'site').iterdir() if f.suffix in ('.html', '.js', '.css'))
+        self.assertNotRegex(own, r'localStorage|sessionStorage|document\.cookie|innerHTML|outerHTML|insertAdjacentHTML|@import|url\(|style="|<script>|\son\w+="', 'what the pages say about themselves')
+
+    def test_release(self):
+        """The download buttons point at the version the app is at."""
+        version = re.search(r'<Version>([\d.]+)</Version>', (S.HERE.parent / 'NotchHUD.csproj').read_text('utf-8'))[1]
+        self.assertIn(f"version: '{version}'", (S.HERE / 'site/release.js').read_text('utf-8'))
 
     def test_words(self):
         """Every language has every text with the same places for numbers, and index.html says the same as the English."""
@@ -181,9 +193,12 @@ class Server(unittest.TestCase):
         for code, words in langs.items():
             self.assertEqual(set(words), set(langs['en']), code)
             for k, v in words.items(): self.assertEqual(sorted(re.findall(r'\{\d\}', v)), sorted(re.findall(r'\{\d\}', langs['en'][k])), f'{code} {k}')
-        page = (S.HERE / 'site/index.html').read_text('utf-8')
-        marked = re.findall(r'data-t="(\w+)"[^>]*>([^<]*)<', page); self.assertGreater(len(marked), 30)
-        for k, v in marked: self.assertEqual(html.unescape(v), langs['en'][k], k)
+        for f in (S.HERE / 'site').glob('*.html'):
+            page = f.read_text('utf-8')
+            marked = re.findall(r'data-t="(\w+)"[^>]*>([^<]*)<', page); self.assertGreater(len(marked), 15, f.name)
+            for k, v in marked: self.assertEqual(html.unescape(v), langs['en'][k], f'{f.name} {k}')
+            for k, v in re.findall(r'data-t(?:a|alt|ph)="(\w+)" [\w-]+="([^"]*)"', page): self.assertEqual(html.unescape(v), langs['en'][k], f'{f.name} {k}')
+            for k in re.findall(r'data-td="(\w+)"', page): self.assertIn(k, langs['en'])
 
 
 if __name__ == '__main__': unittest.main()

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-t="titleCmp">NotchHUD: compare PCs</title>
+<meta name="description" content="Compare up to eight gaming PCs part by part with NotchHUD&#x27;s benchmark. No accounts, no names, no cookies." data-td="descCmp">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0c0f">
+<meta property="og:title" content="NotchHUD: compare PCs">
+<meta property="og:description" content="Compare up to eight gaming PCs part by part with NotchHUD&#x27;s benchmark. No accounts, no names, no cookies.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="words.js" defer></script>
+<script src="release.js" defer></script>
+<script src="site.js" defer></script>
+<script src="compare.js" defer></script>
+</head>
+<body data-page="compare">
+<a class="skip" href="#desk" data-t="skipCmp">Skip to the comparison</a>
+<header class="site-top"><div class="notch" id="notch">
+<a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">NotchHUD</a>
+<button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="nav" data-ta="openMenu" aria-label="Open the menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<nav id="nav" data-ta="pagesNav" aria-label="Pages"><a href="features.html" data-t="navFeatures">Features</a><a href="compare.html" aria-current="page" data-t="navComparePcs">Compare PCs</a><a href="supported.html" data-t="navSupport">Supported</a><a href="privacy.html" data-t="navPrivacy">Privacy</a><a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/" data-t="navGuide">Guide</a></nav>
+<label class="lang"><span data-t="language">Language</span><select id="lang"><option value="en">English</option><option value="tr">Türkçe</option><option value="de">Deutsch</option><option value="es">Español</option></select></label>
+<a class="btn small get" href="download.html" data-t="navDownload">Download</a>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wide-wrap">
+<section aria-labelledby="h-c">
+<div class="cmp-head">
+<div><h1 id="h-c" data-t="cmpPageTitle">Compare PCs</h1>
+<p class="lead" data-t="cmpPageLead">Put up to eight PCs side by side. Every score comes from the same 20 second benchmark, and nobody has to say who they are.</p></div>
+<p class="slots" id="slots"></p>
+</div>
+<noscript><p class="empty" data-t="needJs">This page needs JavaScript. It only runs its own, and loads nothing from other sites.</p></noscript>
+<div class="desk" id="desk" tabindex="-1" data-ta="deskLabel" aria-label="Comparison">
+<div class="tray" id="tray"></div>
+<div class="adder" id="adder" hidden>
+<div class="col">
+<div><h3 data-t="sharedPcs">Shared PCs</h3>
+<label><span data-t="findCardCpu">Find a card or processor</span><input type="search" id="find-shared" data-tph="findPh" placeholder="RTX 4060, Ryzen 5 …"></label>
+<div class="found" id="found"></div></div>
+</div>
+<div class="col">
+<div><h3 data-t="pasteTitle">Paste a result from NotchHUD</h3>
+<label><span data-t="pasteHow">In the app: Benchmark, then Copy my result</span><textarea id="paste" spellcheck="false" placeholder="NotchHUD benchmark … NHB1.…"></textarea></label>
+<div class="line"><button type="button" id="paste-add" data-t="addThis">Add this PC</button></div>
+<p class="why" id="paste-why" role="status"></p></div>
+<div><h3 data-t="typical">Or a typical PC</h3>
+<div class="line"><button type="button" id="add-all" data-t="kindAll">The middle of all shared PCs</button><button type="button" id="add-own" data-t="kindOwn">The PC NotchHUD was written on</button></div>
+<div class="line"><select id="pick-gpu" data-ta="navCards1" aria-label="Graphics card"></select><select id="pick-cpu" data-ta="navCpus1" aria-label="Processor"></select><button type="button" id="add-parts" data-t="addParts">Add these parts</button></div>
+<p class="why" id="parts-why"></p></div>
+</div>
+</div>
+<div class="bar-row">
+<div class="seg" role="group" id="views" data-ta="viewLabel" aria-label="View"></div>
+<div class="order" role="group" id="order" data-ta="orderLabel" aria-label="Order by"></div>
+<p class="base"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span data-t="baseline">Baseline:</span> <b id="base-name">–</b></p>
+</div>
+<ul class="facts" id="facts" aria-live="polite"></ul>
+<div class="view" id="view"></div>
+<div class="desk-end">
+<button type="button" class="ghost" id="copy"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span data-t="copyLink">Copy a link to this comparison</span></button>
+<span id="said" role="status"></span>
+<p class="note" data-t="linkNote">The link keeps the scores after the # sign, which browsers never send to a server.</p>
+<button type="button" class="again" id="again" data-t="startOver">Start over</button>
+</div>
+</div>
+</section>
+
+<section class="block" aria-labelledby="h-all">
+<h2 id="h-all" data-t="allTitle">All shared PCs</h2>
+<p class="about" data-t="allAbout">Every PC whose owner agreed to be listed. Choose a column to order by it, and Add to put a PC in the comparison.</p>
+<div id="list-all"></div>
+</section>
+
+<section class="block" aria-labelledby="h-groups">
+<h2 id="h-groups" data-t="groupsTitle">Graphics cards, processors and games</h2>
+<p class="about" data-t="groupsAbout">The middle result of every shared PC with that part. A part shows once three PCs have it, so no one PC can be picked out.</p>
+<div class="lists">
+<div><h3 data-t="cardsTitle">Graphics cards</h3><div id="list-gpu"></div></div>
+<div><h3 data-t="cpusTitle">Processors</h3><p class="note" data-t="cpusAbout">One core is what most games wait for. All cores count in large worlds, streaming and recording.</p><div id="list-cpu"></div></div>
+<div><h3 data-t="gamesTitle">Games</h3><p class="note" data-t="gamesAbout">Average FPS while people really played, each with their own settings and resolution. That makes it a rough guide, not a test.</p><div id="list-games"></div></div>
+</div>
+<div class="cta"><p><span data-t="joinSay">Add your PC: run the benchmark in NotchHUD and press Share my results.</span></p><a class="btn" href="download.html" data-t="getIt">Get NotchHUD</a></div>
+</section>
+</div>
+</main>
+<footer><div><span>NotchHUD <span data-release="version">3.15.0</span> · <span data-t="mit">MIT licence</span></span><a href="https://github.com/cagatay-softgineer/NotchHUD" rel="noopener noreferrer" data-t="source">Source code on GitHub</a><a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/" data-t="navGuide">Guide</a><a href="https://www.buymeacoffee.com/chato" rel="noopener noreferrer" data-t="coffee">Buy me a coffee</a><a class="end" href="privacy.html" data-t="navPrivacy">Privacy</a></div></footer>
+</body>
+</html>

@@ -1,0 +1,2 @@
+// The newest release, for the download buttons. A test checks that it says the version in NotchHUD.csproj.
+window.RELEASE = { version: '3.15.0', date: '2026-12-31', setup: 43.5, portable: 52.4, zip: 5.3 };

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-t="titleFeat">NotchHUD: every feature</title>
+<meta name="description" content="Everything NotchHUD does: the notch, the Cockpit, games and apps, stutter replay, history, hardware health and settings." data-td="descFeat">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0c0f">
+<meta property="og:title" content="NotchHUD: every feature">
+<meta property="og:description" content="Everything NotchHUD does: the notch, the Cockpit, games and apps, stutter replay, history, hardware health and settings.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="words.js" defer></script>
+<script src="release.js" defer></script>
+<script src="site.js" defer></script>
+</head>
+<body data-page="features">
+<a class="skip" href="#main" data-t="skip">Skip to the content</a>
+<header class="site-top"><div class="notch" id="notch">
+<a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">NotchHUD</a>
+<button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="nav" data-ta="openMenu" aria-label="Open the menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<nav id="nav" data-ta="pagesNav" aria-label="Pages"><a href="features.html" aria-current="page" data-t="navFeatures">Features</a><a href="compare.html" data-t="navComparePcs">Compare PCs</a><a href="supported.html" data-t="navSupport">Supported</a><a href="privacy.html" data-t="navPrivacy">Privacy</a><a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/" data-t="navGuide">Guide</a></nav>
+<label class="lang"><span data-t="language">Language</span><select id="lang"><option value="en">English</option><option value="tr">Türkçe</option><option value="de">Deutsch</option><option value="es">Español</option></select></label>
+<a class="btn small get" href="download.html" data-t="navDownload">Download</a>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap">
+<section class="block" aria-labelledby="h-f">
+<h1 id="h-f" data-t="featTitle">Everything NotchHUD does</h1>
+<p class="lead" data-t="featLead">Grouped as in the app. Every picture here is drawn by NotchHUD itself, with sample readings.</p>
+</section>
+<div class="with-side">
+<nav class="side" data-ta="featGroups" aria-label="Feature groups"><p class="tag" data-t="onPage">ON THIS PAGE</p>
+<a href="#notch" data-t="g_notch_n">The notch and its views</a>
+<a href="#cockpit" data-t="g_cockpit_n">The Cockpit</a>
+<a href="#games" data-t="g_games_n">Knows your games and apps</a>
+<a href="#replay" data-t="g_replay_n">Stutter replay and causes</a>
+<a href="#history" data-t="g_history_n">History and weekly report</a>
+<a href="#health" data-t="g_health_n">Hardware health and sanity check</a>
+<a href="#menus" data-t="g_menus_n">Tray menu, settings and themes</a>
+</nav>
+<div class="feature-list">
+<section class="group" id="notch" aria-labelledby="h-notch">
+<div><p class="tag" data-t="kShow">SHOW</p><h2 id="h-notch" data-t="g_notch">The notch and its views</h2><p data-t="g_notch_d">A small bar hanging from the top edge. In a game it shows the frame rate and what holds it back; on the desktop the time, temperatures and music.</p>
+<ul class="list-dots"><li data-t="g_notch_0">FPS, average, 1% and 0.1% lows, frame pacing score</li><li data-t="g_notch_1">A wide bar across the screen, or a details panel</li><li data-t="g_notch_2">Shows for any app drawing frames in always-on mode</li></ul>
+<a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/Views" data-t="readGuide">Read the guide →</a></div>
+<div class="shot"><img src="theme-Aurora.webp" width="920" height="200" loading="lazy" data-talt="g_notch_alt" alt="The notch in the Aurora theme with FPS, lows, temperatures and ping"></div>
+</section>
+<section class="group" id="cockpit" aria-labelledby="h-cockpit">
+<div><p class="tag" data-t="kScreens">SCREENS</p><h2 id="h-cockpit" data-t="g_cockpit">The Cockpit</h2><p data-t="g_cockpit_d">Fills a second monitor with everything at once, and arranges it the way you drag it. The same Cockpit opens on a phone on your home network.</p>
+<ul class="list-dots"><li data-t="g_cockpit_0">Frame times, graphics card, processor, memory, network</li><li data-t="g_cockpit_1">Music with cover art and karaoke lyrics</li><li data-t="g_cockpit_2">Discord or TeamSpeak voice, OBS and Twitch chat</li></ul>
+<a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/Cockpit" data-t="readGuide">Read the guide →</a></div>
+<div class="shot"><img src="karaoke.webp" width="1036" height="1412" loading="lazy" data-talt="g_cockpit_alt" alt="The Cockpit in the Synthwave theme with karaoke lyrics on the main card"></div>
+</section>
+<section class="group" id="games" aria-labelledby="h-games">
+<div><p class="tag" data-t="kGames">GAMES</p><h2 id="h-games" data-t="g_games">Knows your games and apps</h2><p data-t="g_games_d">116 games and 41 apps by name. For games it reads the settings file, says which setting costs the most on your card, and can change it for you.</p>
+<ul class="list-dots"><li data-t="g_games_0">Advice for Looks, Balanced or FPS</li><li data-t="g_games_1">Automatic game mode: power plan, refresh rate, sound output</li><li data-t="g_games_2">A profile per game</li></ul>
+<a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/Games-and-Settings" data-t="readGuide">Read the guide →</a></div>
+<div class="shot"><img src="games.webp" width="1200" height="763" loading="lazy" data-talt="g_games_alt" alt="The Games window listing known games with their settings and advice"></div>
+</section>
+<section class="group" id="replay" aria-labelledby="h-replay">
+<div><p class="tag" data-t="kReports">REPORTS</p><h2 id="h-replay" data-t="g_replay">Stutter replay and causes</h2><p data-t="g_replay_d">Each session is kept second by second on your PC. The replay marks every stutter and names the likely cause.</p>
+<ul class="list-dots"><li data-t="g_replay_0">Graphics memory, heat, background programs, network</li><li data-t="g_replay_1">Did it help? Before and after a change</li><li data-t="g_replay_2">Did an update make it slower?</li></ul>
+<a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/Stutter-Replay-and-Causes" data-t="readGuide">Read the guide →</a></div>
+<div class="shot"><img src="replay.webp" width="1200" height="754" loading="lazy" data-talt="g_replay_alt" alt="The replay window with a frame-time line and a marked stutter"></div>
+</section>
+<section class="group" id="history" aria-labelledby="h-history">
+<div><p class="tag" data-t="kReports">REPORTS</p><h2 id="h-history" data-t="g_history">History and weekly report</h2><p data-t="g_history_d">Every game with its hours, FPS and lows over time, and a picture of your week on the first day of a new one.</p>
+<ul class="list-dots"><li data-t="g_history_0">Compare two sessions or two weeks</li><li data-t="g_history_1">Learns what is normal for each game</li><li data-t="g_history_2">What an upgrade would bring</li></ul>
+<a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/History-Reports-and-Learning" data-t="readGuide">Read the guide →</a></div>
+<div class="shot"><img src="history.webp" width="1200" height="682" loading="lazy" data-talt="g_history_alt" alt="History of one game with hours played and FPS over time"></div>
+</section>
+<section class="group" id="health" aria-labelledby="h-health">
+<div><p class="tag" data-t="kHealth">HEALTH</p><h2 id="h-health" data-t="g_health">Hardware health and sanity check</h2><p data-t="g_health_d">Alerts for throttling, failing parts, Windows errors and lag, in and out of games. The sanity check goes over drivers and settings and writes a report with fixes.</p>
+<ul class="list-dots"><li data-t="g_health_0">Router or internet: says which one lags</li><li data-t="g_health_1">A benchmark to compare with others</li><li data-t="g_health_2">Problems list with what to do</li></ul>
+<a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/Hardware-Health-and-Sanity-Check" data-t="readGuide">Read the guide →</a></div>
+<div class="shot"><img src="benchmark.webp" width="1196" height="839" loading="lazy" data-talt="g_health_alt" alt="The benchmark window with scores for this PC"></div>
+</section>
+<section class="group" id="menus" aria-labelledby="h-menus">
+<div><p class="tag" data-t="kLook">LOOK</p><h2 id="h-menus" data-t="g_menus">Tray menu, settings and themes</h2><p data-t="g_menus_d">Everything is one right-click away on the icon next to the clock. Settings are in five groups with a search, and 21 themes change the notch and the Cockpit.</p>
+<ul class="list-dots"><li data-t="g_menus_0">Hotkeys for every command</li><li data-t="g_menus_1">Profiles with their own layout</li><li data-t="g_menus_2">English, Türkçe, Deutsch, Español</li></ul>
+<a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/Settings" data-t="readGuide">Read the guide →</a></div>
+<div class="shot"><img src="settings.webp" width="860" height="799" loading="lazy" data-talt="g_menus_alt" alt="The Settings window on the Appearance page"></div>
+</section>
+</div>
+</div>
+</div>
+</main>
+<footer><div><span>NotchHUD <span data-release="version">3.15.0</span> · <span data-t="mit">MIT licence</span></span><a href="https://github.com/cagatay-softgineer/NotchHUD" rel="noopener noreferrer" data-t="source">Source code on GitHub</a><a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/" data-t="navGuide">Guide</a><a href="https://www.buymeacoffee.com/chato" rel="noopener noreferrer" data-t="coffee">Buy me a coffee</a><a class="end" href="privacy.html" data-t="navPrivacy">Privacy</a></div></footer>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-t="titleDl">Download NotchHUD</title>
+<meta name="description" content="Download NotchHUD for Windows 10 and 11: the installer, a portable file or a zip." data-td="descDl">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0c0f">
+<meta property="og:title" content="Download NotchHUD">
+<meta property="og:description" content="Download NotchHUD for Windows 10 and 11: the installer, a portable file or a zip.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="words.js" defer></script>
+<script src="release.js" defer></script>
+<script src="site.js" defer></script>
+</head>
+<body data-page="download">
+<a class="skip" href="#main" data-t="skip">Skip to the content</a>
+<header class="site-top"><div class="notch" id="notch">
+<a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">NotchHUD</a>
+<button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="nav" data-ta="openMenu" aria-label="Open the menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<nav id="nav" data-ta="pagesNav" aria-label="Pages"><a href="features.html" data-t="navFeatures">Features</a><a href="compare.html" data-t="navComparePcs">Compare PCs</a><a href="supported.html" data-t="navSupport">Supported</a><a href="privacy.html" data-t="navPrivacy">Privacy</a><a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/" data-t="navGuide">Guide</a></nav>
+<label class="lang"><span data-t="language">Language</span><select id="lang"><option value="en">English</option><option value="tr">Türkçe</option><option value="de">Deutsch</option><option value="es">Español</option></select></label>
+<a class="btn small get" href="download.html" data-t="navDownload">Download</a>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap">
+<section class="block" aria-labelledby="h-dl">
+<p class="release" id="release-line">Version 3.15.0 · 31 Dec 2026 · <a href="https://github.com/cagatay-softgineer/NotchHUD/releases/latest">What is new</a></p>
+<h1 id="h-dl" data-t="dlTitle">Download NotchHUD</h1>
+<p class="lead" data-t="dlLead">For Windows 10 and 11, 64-bit. Most people want the installer. All three keep their settings in the same place, so you can switch later without losing anything.</p>
+</section>
+
+<section aria-labelledby="h-setupfile">
+<div class="pick-main">
+<div>
+<p class="tag" data-t="recommended">RECOMMENDED</p>
+<h2 id="h-setupfile" data-t="instTitle">Installer</h2>
+<p data-t="instAbout">Installs to Program Files with a Start menu entry, starts at sign-in if you like, brings the PawnIO sensor driver for CPU temperature, and uninstalls cleanly. Before installing it asks how NotchHUD should look and what it may do.</p>
+<p class="file" data-release="setupFile">NotchHUD-3.15.0-setup.exe · 43.5 MB</p>
+</div>
+<a class="btn big" data-release="setup" href="https://github.com/cagatay-softgineer/NotchHUD/releases/latest"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg><span data-t="dlInstaller">Download the installer</span></a>
+</div>
+<div class="grid g2 others" id="other">
+<div class="card"><h2 data-t="portTitle">Portable</h2><p data-t="portAbout">One file to keep anywhere, such as a USB stick. Nothing is installed. Install PawnIO yourself for CPU temperature.</p><p class="file" data-release="portableFile">NotchHUD-3.15.0-portable.exe · 52.4 MB</p><a class="ghost" data-release="portable" href="https://github.com/cagatay-softgineer/NotchHUD/releases/latest" data-t="dlPortable">Download portable</a></div>
+<div class="card"><h2 data-t="zipTitle">Zip</h2><p><span data-t="zipAbout">The smallest download, if you already have the .NET 10 Desktop Runtime (x64).</span> <a href="https://dotnet.microsoft.com/download/dotnet/10.0" rel="noopener noreferrer" data-t="getDotnet">Get .NET 10</a></p><p class="file" data-release="zipFile">NotchHUD-3.15.0-win-x64.zip · 5.3 MB</p><a class="ghost" data-release="zip" href="https://github.com/cagatay-softgineer/NotchHUD/releases/latest" data-t="dlZip">Download zip</a></div>
+</div>
+<p class="note"><span data-t="sums">The files come from GitHub, where each shows its SHA-256 checksum.</span> <a href="https://github.com/cagatay-softgineer/NotchHUD/releases" data-t="older">Older versions</a></p>
+</section>
+
+<section class="block" aria-labelledby="h-walk">
+<h2 id="h-walk" data-t="walkTitle">What the installer asks</h2>
+<p class="about" data-t="walkLead">In English, Türkçe, Deutsch or Español, picked from Windows. Choose a page to see it. An update asks none of this again.</p>
+<div class="walk">
+<ol id="steps">
+<li><button type="button" class="step" data-shot="setup-welcome.webp" aria-pressed="false"><span class="n">1</span><span><b data-t="w0t">Welcome</b><span data-t="w0">What NotchHUD is, and that nothing is sent unless you say so.</span></span></button></li>
+<li><button type="button" class="step" data-shot="setup-look.webp" aria-pressed="true"><span class="n">2</span><span><b data-t="w1t">Choose a look</b><span data-t="w1">One of 21 themes, with a picture of its notch, and left, centre or right.</span></span></button></li>
+<li><button type="button" class="step" data-shot="setup-play.webp" aria-pressed="false"><span class="n">3</span><span><b data-t="w2t">While you play</b><span data-t="w2">Auto-optimizer, recording for the stutter replay, learning, recognising apps.</span></span></button></li>
+<li><button type="button" class="step" data-shot="setup-alerts.webp" aria-pressed="false"><span class="n">4</span><span><b data-t="w3t">Alerts and online</b><span data-t="w3">Hardware, Windows errors, network, weekly report, update checks and lyrics.</span></span></button></li>
+<li><button type="button" class="step" data-shot="setup-improve.webp" aria-pressed="false"><span class="n">5</span><span><b data-t="w4t">Help improve NotchHUD</b><span data-t="w4">What is sent, what never is, and both ticks off unless you tick them.</span></span></button></li>
+</ol>
+<figure><img id="step-img" src="setup-look.webp" width="612" height="507" alt="Choose a look"><figcaption id="step-say">Choose a look: One of 21 themes, with a picture of its notch, and left, centre or right.</figcaption></figure>
+</div>
+</section>
+
+<section class="block" aria-labelledby="h-need">
+<h2 id="h-need" data-t="needTitle">Good to know</h2>
+<div class="grid g3">
+<div class="card"><h3 data-t="n1t">Administrator prompt</h3><p data-t="n1">Windows asks once. NotchHUD needs it to read hardware sensors and the frame-timing events of games.</p></div>
+<div class="card"><h3 data-t="n2t">CPU temperature</h3><p><span data-t="n2">Needs the signed PawnIO driver. The installer ticks it when it is missing. Otherwise:</span> <code>winget install namazso.PawnIO</code></p></div>
+<div class="card"><h3 data-t="n3t">If Windows warns</h3><p data-t="n3">Should "Windows protected your PC" appear, choose More info, then Run anyway. Only do this for a file from the links on this page.</p></div>
+<div class="card"><h3 data-t="n4t">Updates</h3><p data-t="n4">NotchHUD tells you when a new version is out and installs it when you choose Install update. Each download is checked against its checksum first.</p></div>
+<div class="card"><h3 data-t="n5t">Uninstalling</h3><p data-t="n5">From Windows' Installed apps. Your settings and history in %LOCALAPPDATA%\NotchHUD stay, in case you come back.</p></div>
+<div class="card"><h3 data-t="n6t">After installing</h3><p><span data-t="n6">The notch appears at the top of the screen and its icon sits next to the clock. Right-click it for everything.</span> <a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/Getting-Started" data-t="firstSteps">First steps</a></p></div>
+</div>
+</section>
+</div>
+</main>
+<footer><div><span>NotchHUD <span data-release="version">3.15.0</span> · <span data-t="mit">MIT licence</span></span><a href="https://github.com/cagatay-softgineer/NotchHUD" rel="noopener noreferrer" data-t="source">Source code on GitHub</a><a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/" data-t="navGuide">Guide</a><a href="https://www.buymeacoffee.com/chato" rel="noopener noreferrer" data-t="coffee">Buy me a coffee</a><a class="end" href="privacy.html" data-t="navPrivacy">Privacy</a></div></footer>
+</body>
+</html>

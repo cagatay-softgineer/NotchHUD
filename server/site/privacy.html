@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-t="titlePriv">NotchHUD: privacy</title>
+<meta name="description" content="What NotchHUD and this website know about you, where it stays, and how to delete it." data-td="descPriv">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0c0f">
+<meta property="og:title" content="NotchHUD: privacy">
+<meta property="og:description" content="What NotchHUD and this website know about you, where it stays, and how to delete it.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="words.js" defer></script>
+<script src="release.js" defer></script>
+<script src="site.js" defer></script>
+</head>
+<body data-page="privacy">
+<a class="skip" href="#main" data-t="skip">Skip to the content</a>
+<header class="site-top"><div class="notch" id="notch">
+<a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">NotchHUD</a>
+<button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="nav" data-ta="openMenu" aria-label="Open the menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<nav id="nav" data-ta="pagesNav" aria-label="Pages"><a href="features.html" data-t="navFeatures">Features</a><a href="compare.html" data-t="navComparePcs">Compare PCs</a><a href="supported.html" data-t="navSupport">Supported</a><a href="privacy.html" aria-current="page" data-t="navPrivacy">Privacy</a><a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/" data-t="navGuide">Guide</a></nav>
+<label class="lang"><span data-t="language">Language</span><select id="lang"><option value="en">English</option><option value="tr">Türkçe</option><option value="de">Deutsch</option><option value="es">Español</option></select></label>
+<a class="btn small get" href="download.html" data-t="navDownload">Download</a>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap">
+<section class="block" aria-labelledby="h-p">
+<h1 id="h-p" data-t="privacyTitle">What is known about you</h1>
+<p class="lead" data-t="privLead">Little, and only what you agreed to. Each part below says where the data stays and when anything leaves your PC.</p>
+</section>
+<section class="grid g2" data-ta="whereLabel" aria-label="Where your data goes">
+<article class="card where"><p class="tag local" data-t="onPc">ON YOUR PC ONLY</p><h3 data-t="w_0t">Sessions, replays and history</h3><p data-t="w_0">Kept in %LOCALAPPDATA%\NotchHUD on your PC. They are never sent, also not with Help improve. Uninstalling leaves them in case you come back.</p></article>
+<article class="card where"><p class="tag yes" data-t="afterYes">ONLY AFTER A YES</p><h3 data-t="w_1t">Lyrics</h3><p data-t="w_1">Off unless you turn it on, in the installer or in Settings. Then the song's title and artist go to lrclib.net to find the words.</p></article>
+<article class="card where"><p class="tag yes" data-t="afterYes">ONLY AFTER A YES</p><h3 data-t="w_2t">Benchmark results</h3><p data-t="w_2">Only when you press Share my results: your processor and graphics card, memory size, scores, the app's version, the day, and, if you left that on, FPS and hours in known games. Filed under a random number.</p></article>
+<article class="card where"><p class="tag yes" data-t="afterYes">ONLY AFTER A YES</p><h3 data-t="w_3t">Help improve NotchHUD</h3><p data-t="w_3">Asked in the installer, or once in the app, and off unless you tick it. Once a day at most: your parts with their limits and silent sensors, memory, graphics driver, Windows and NotchHUD versions, scores, how often warnings were right, and a summary for each known game. Never your name, files, other programs or when you played. Deleted two years after the last one.</p></article>
+<article class="card where"><p class="tag yes" data-t="afterYes">ONLY AFTER A YES</p><h3 data-t="w_4t">Unknown games and apps</h3><p data-t="w_4">A second tick, also off unless you tick it. Names games from Steam or Epic by their store name and apps signed by their publisher. A program with neither is never named.</p></article>
+<article class="card where"><p class="tag yes" data-t="afterYes">ONLY AFTER A YES</p><h3 data-t="w_5t">Update checks</h3><p data-t="w_5">Every few hours NotchHUD asks GitHub which version is the newest. You can turn this off in the installer or in Settings. Updates install only when you choose Install update.</p></article>
+<article class="card where"><p class="tag site" data-t="thisSite">THIS WEBSITE</p><h3 data-t="w_6t">When you visit</h3><p data-t="w_6">No cookies, nothing stored in your browser, nothing loaded from other sites. The server writes no visitor addresses down; it holds them in memory for a short time to stop floods. Visits pass through Cloudflare, under its own rules.</p></article>
+<article class="card where"><p class="tag site" data-t="thisSite">THIS WEBSITE</p><h3 data-t="w_7t">What others see here</h3><p data-t="w_7">If you agreed to be listed: your PC's parts, memory size and scores, without the day or your games. Otherwise only groups of three PCs or more, rounded. The numbers change every ten minutes at most.</p></article>
+</section>
+<section class="block" aria-labelledby="h-change">
+<div class="cta"><div><h2 id="h-change" data-t="changeTitle">Changed your mind?</h2><p data-t="changeSay">In NotchHUD, open Settings, Privacy and data. Delete what was sent removes everything your PC shared, at once. What is sent? shows every letter of the next report before it goes.</p></div>
+<a class="ghost" href="https://github.com/cagatay-softgineer/NotchHUD/wiki/Data-and-Privacy" data-t="fullList">The full list in the guide</a></div>
+<p class="note" data-t="p5">Results come from people's own PCs and nobody checks them. With few PCs in a group, one odd result can move it.</p>
+</section>
+</div>
+</main>
+<footer><div><span>NotchHUD <span data-release="version">3.15.0</span> · <span data-t="mit">MIT licence</span></span><a href="https://github.com/cagatay-softgineer/NotchHUD" rel="noopener noreferrer" data-t="source">Source code on GitHub</a><a href="https://github.com/cagatay-softgineer/NotchHUD/wiki/" data-t="navGuide">Guide</a><a href="https://www.buymeacoffee.com/chato" rel="noopener noreferrer" data-t="coffee">Buy me a coffee</a><a class="end" href="privacy.html" data-t="navPrivacy">Privacy</a></div></footer>
+</body>
+</html>

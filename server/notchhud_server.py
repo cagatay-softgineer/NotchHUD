@@ -323,7 +323,7 @@ class Gate:
             return True
 
 
-TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png'}
+TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp'}
 # The website runs its own files and nothing else, and tells nobody where a visitor came from. "no-transform" below
 # keeps Cloudflare from adding its visitor statistics to the page.
 GUARDS = (('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
@@ -331,13 +331,16 @@ GUARDS = (('Content-Security-Policy', "default-src 'none'; script-src 'self'; st
 
 
 def pages(folder):
-    """The website's files, read once. Links to its scripts carry their hash, so a new page never meets an old script."""
+    """The website's files, read once. Links to scripts and styles carry their hash, so a new page never meets an old
+    script. Each page answers with and without .html, and index.html also at /."""
     files = {f.name: f.read_bytes() for f in folder.iterdir() if f.suffix in TYPES} if folder.is_dir() else {}
-    if 'index.html' in files:
-        def mark(m): return f'{m[1]}?{hashlib.sha256(files[m[1]]).hexdigest()[:10]}"' if m[1] in files else m[0]
-        files['index.html'] = re.sub(r'(?<=")([\w-]+\.(?:js|css))"', mark, files['index.html'].decode()).encode()
-        files[''] = files['index.html']
-    return {'/' + n: (b, TYPES[pathlib.Path(n or 'index.html').suffix]) for n, b in files.items()}
+    def mark(m): return f'{m[1]}?{hashlib.sha256(files[m[1]]).hexdigest()[:10]}"' if m[1] in files else m[0]
+    for n in [n for n in files if n.endswith('.html')]:
+        files[n] = re.sub(r'(?<=")([\w-]+\.(?:js|css))"', mark, files[n].decode()).encode()
+    out = {'/' + n: (b, TYPES[pathlib.Path(n).suffix]) for n, b in files.items()}
+    for n in [n for n in files if n.endswith('.html')]: out['/' + n[:-5]] = out['/' + n]
+    if '/index.html' in out: out['/'] = out.pop('/index')
+    return out
 
 
 def handler(store, proxy):
