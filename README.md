@@ -12,6 +12,8 @@ It works with any game and doesn't inject anything into game processes. Frame ti
 
 ## Contents
 
+The **[wiki](https://github.com/cagatay-softgineer/NotchHUD/wiki)** explains every feature, every setting and common use cases page by page.
+
 - [Views](#views)
 - [Features](#features)
 - [Alerts](#alerts)
