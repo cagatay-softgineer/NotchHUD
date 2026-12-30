@@ -38,6 +38,7 @@ interface ISettingsHost
 /// </summary>
 sealed class SettingsForm : Form
 {
+    internal const string Coffee = "https://www.buymeacoffee.com/chato";
     static readonly string[] Pages = { "Appearance", "Layout", "Profiles", "Cockpit", "Phone", "Connections", "Game mode", "Behaviour", "Alerts", "Performance", "Advanced" };
     static readonly Color Side = Color.FromArgb(18, 18, 21);
     static readonly Color Hover = Color.FromArgb(34, 34, 39);
@@ -109,6 +110,18 @@ sealed class SettingsForm : Form
             _navButtons.Add(b);
             y += 40;
         }
+
+        // A way to say thanks, on every page, above the profile.
+        var coffee = new Button
+        {
+            Text = "☕ " + L.T("Buy me a coffee"), Left = 14, Top = (int)(_nav.Height / Dark.Grown(this)) - 118, Width = NavWidth - 28, Height = 34,
+            Anchor = AnchorStyles.Left | AnchorStyles.Bottom, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Tag = "coffee",
+            BackColor = Color.FromArgb(255, 221, 0), ForeColor = Color.FromArgb(20, 20, 20), Font = new Font("Segoe UI Semibold", 9f),
+        };
+        coffee.FlatAppearance.BorderSize = 0;
+        coffee.FlatAppearance.MouseOverBackColor = Color.FromArgb(255, 232, 70);
+        coffee.Click += (_, _) => { try { Process.Start(new ProcessStartInfo(Coffee) { UseShellExecute = true }); } catch { } };
+        _nav.Controls.Add(coffee);
 
         // Which profile the edits go into.
         var footer = new Label
@@ -521,7 +534,7 @@ sealed class SettingsForm : Form
     {
         Header("MUSIC AND VIDEO");
         Check("Show what is playing, from any player", C.NowPlaying, v => C.NowPlaying = v);
-        Check("Lyrics in the Cockpit: the line before, the one sung now and the next", C.Lyrics, v => C.Lyrics = v);
+        Check("Lyrics in the Cockpit and on the phone: the line before, the one sung now and the next", C.Lyrics, v => C.Lyrics = v);
         Note("Lyrics come from lrclib.net, a free lyrics database. To find them, the title, artist, album and length of the song are sent there. Only songs with timed lyrics show them.");
         string[] words = { "Inflate", "Grow" };
         Combo("The word sung now", words, C.LyricWord, v => C.LyricWord = v);

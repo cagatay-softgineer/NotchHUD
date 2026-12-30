@@ -87,6 +87,7 @@ Every session is recorded second by second: frame times, processor, graphics car
 
 Switch on **Settings → Phone** and point the phone's camera at the code. The Cockpit opens in the browser of any phone, tablet or laptop on your home network, in the look of your theme. No app, no account.
 - It shows readings and can play, pause and skip music. It cannot change anything else.
+- With lyrics switched on, the song's lyrics move under it karaoke style, with the same word animation as the Cockpit (Inflate or Grow). The phone moves them itself at its own screen's rate; the PC sends them once a song.
 - The address holds a secret key, only devices in your own network are answered, and *New address* shuts out everyone who had the old one. The connection is not encrypted, as is usual inside a home network.
 
 ### Music, voice chat and streams
@@ -518,6 +519,10 @@ Open **Problems and fixes** in the tray menu first. The full list is in [docs/TR
 - **Missing temperatures**: some motherboards and laptops don't expose their sensors. NotchHUD shows "–" for those.
 - **Wrong drive temperature**: NotchHUD uses the drive's *Composite* reading, the same one Samsung Magician and CrystalDiskInfo show. If it still differs, open an issue with your drive model.
 - **Hotkeys do nothing**: another program may already be using them. **Settings → Advanced** shows which; pick other keys there.
+
+## Support
+
+NotchHUD is free. If it helps you, you can [buy me a coffee](https://www.buymeacoffee.com/chato); the button is also in the Settings window, under the list of pages.
 
 ## License
 

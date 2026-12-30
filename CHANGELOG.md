@@ -2,6 +2,12 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.11.0 (2026-12-30)
+
+### New
+- **Lyrics on the phone.** The Cockpit on your phone shows the song's lyrics under the music: the line before and the next small, the one sung now big, with the word sung now inflating or growing as on the Cockpit. The PC sends the lyrics once a song and the song's place every second; the phone moves the words itself at its own screen's rate. They follow *Lyrics* in *Settings → Connections*, which now says it covers the phone too.
+- **Buy me a coffee** button in the Settings window, under the list of pages. It opens buymeacoffee.com/chato in the browser.
+
 ## 3.10.0 (2026-12-30)
 
 ### New

@@ -221,6 +221,7 @@ sealed partial class NotchWindow
             Programs = _programs, Games = _gameLines, Track = _config.NowPlaying ? _media.Now : Track.None, Cover = _config.NowPlaying ? _media.Cover : null, Voice = VoiceNow(), Stream = StreamNow(), Extra = ExtraCards(), Error = _frames.Error is { } e ? "FPS cannot be measured: " + e : "",
         };
         if (_config.Lyrics && d.Track.Title.Length > 0) d.Lyrics = _lyrics.For(d.Track);
+        d.Inflate = _config.LyricWord == "Inflate";
         if (_alert != null && Environment.TickCount64 < _alertUntil) d.Alert = _alert;
         foreach (var h in m.Health.Where(h => h.Group is "Storage" or "Cooling" or "Battery").OrderByDescending(h => h.Level)) d.Parts.Add((h.Name, h.Value, h.Level));
 

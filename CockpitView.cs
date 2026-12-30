@@ -23,7 +23,8 @@ sealed class CockpitData
     public int PlayedSec;
 
     public float Fps, Avg, Low1, Low01, Median, Jitter;
-    public float AppFps = float.NaN; // a known app's own frame rate, while it is in front and draws
+    public float AppFps = float.NaN;
+    public bool Inflate = true;      // how the word sung now moves, for the phone // a known app's own frame rate, while it is in front and draws
     public int Stutters, Score = -1;
     public float UsualLo, UsualHi;
     public float[] Frames = Array.Empty<float>();

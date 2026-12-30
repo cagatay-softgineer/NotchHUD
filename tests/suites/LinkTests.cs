@@ -376,6 +376,16 @@ static class LinkTestsMain
                 line = rd.ReadLine()!;
             var js = JsonNode.Parse(line[5..])!;
             Is((int)js["fps"]! == 84 && js["low2"] == null && (string? )js["game"] == "<img src=x onerror=1>" && js["voice"]!["p"]!.AsArray().Count == 5, "readings arrive");
+            // Lyrics: a key and the song's place in the readings, the lines themselves once from their own address.
+            string? lyKey = (string?)js["track"]!["ly"];
+            Is(lyKey != null && js["track"]!["pos"] != null && (bool)js["track"]!["inflate"]!, $"the readings name the lyrics: {lyKey}");
+            var lyj = JsonNode.Parse(hc.GetStringAsync(B + "/testkeytestkeytest/lyrics").Result)!;
+            var lyl = lyj["l"]!.AsArray();
+            Is((string?)lyj["k"] == lyKey && lyl.Count == 3 && (string?)lyl[1]!["t"] == "Radio low, the engine hums" && lyl[1]!["p"]!.AsArray().Count == 2 && (float)lyl[1]!["p"]![1]![1]! == 26, "and the lyrics come with how far each line is sung over time");
+            var timed = Lyrics.Parse("[00:01.00]<00:01.00>One <00:01.50>two\n[00:04.00]")!;
+            var tj = JsonNode.Parse(PhoneServer.LyricsJson(timed))!["l"]![0]!["p"]!.AsArray();
+            Is(tj.Count == 4 && (float)tj[0]![0]! == 1 && (float)tj[1]![1]! == 3 && (float)tj[2]![0]! == 1.5f && (float)tj[3]![1]! == 7, $"timed words, as the Cockpit reckons them: {tj.ToJsonString()}");
+            Is(PhoneServer.LyricsJson(null) == "{\"k\":null,\"l\":[]}", "and none without lyrics");
             File.WriteAllText(Path.Combine(Log.Folder, "live.json"), line[5..]);
             Console.WriteLine($"one update: {line.Length / 1024.0:0.0} KB");
             live.Dispose();

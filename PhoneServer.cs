@@ -141,6 +141,7 @@ sealed class PhoneServer : IDisposable
             case "": await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 301 Moved\r\nLocation: {want}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), _stop.Token); break;
             case "/" when method == "GET": await Answer(s, "200 OK", "text/html; charset=utf-8", Page()); break;
             case "/live" when method == "GET": await Live(s); break;
+            case "/lyrics" when method == "GET": await Answer(s, "200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(LyricsJson(Volatile.Read(ref _lyrics)))); break;
             case "/do" when method == "POST":
                 string what = path.Split('?').ElementAtOrDefault(1) ?? "";
                 if (what is "toggle" or "next" or "previous") _act("media " + what);
@@ -209,9 +210,12 @@ sealed class PhoneServer : IDisposable
         finally { lock (_clients) _clients.Remove(me); }
     }
 
+    Lyrics? _lyrics; // of the song playing, for the page to fetch once when the key in the readings changes
+
     /// <summary>New readings for every open page.</summary>
     public void Feed(CockpitData d, ThemeSpec t)
     {
+        Volatile.Write(ref _lyrics, d.Lyrics);
         lock (_clients)
         {
             if (_clients.Count == 0) { _last = Array.Empty<byte>(); return; }
@@ -256,13 +260,50 @@ sealed class PhoneServer : IDisposable
             ["advice"] = d.Advice is { } a ? new { v = L.T(a.Verdict), b = L.T(a.Basis), l = a.Level, i = a.Items.Take(12).Select(i => new { n = L.T(i.Name), now = L.T(i.Now), want = i.Dir != 0 ? L.T(i.Want) : "", d = i.Dir }) } : null,
             ["games"] = d.InGame ? null : d.Games.Take(6).Select(g => new { n = g.Name, t = L.T(g.Text), l = g.Level }),
             ["sessions"] = d.Sessions.Take(6).Select(s => new { g = s.Game, d = s.Start.ToString("d MMM", L.Dates), m = s.Seconds / 60, a = N(s.Avg), l = N(s.Low1) }),
-            ["track"] = d.Track.Title.Length > 0 ? new { t = d.Track.Title, a = d.Track.Artist, p = d.Track.Playing, at = d.Track.PositionNow(d.Now), len = d.Track.Length } : null,
+            ["track"] = d.Track.Title.Length > 0 ? new { t = d.Track.Title, a = d.Track.Artist, p = d.Track.Playing, at = d.Track.PositionNow(d.Now), len = d.Track.Length, pos = Math.Round(d.Track.PositionAt(DateTime.Now), 2), ly = d.Lyrics is { Lines.Count: > 0 } ly ? LyricsKey(ly) : null, inflate = d.Inflate } : null,
             ["voice"] = d.Voice.People.Count > 0 ? new { c = d.Voice.Channel, s = d.Voice.Source, p = d.Voice.People.Take(16).Select(p => new { n = p.Name, s = p.Talking, m = p.Muted, d = p.Deaf }) } : null,
             ["stream"] = d.Stream.Obs || d.Stream.Channel.Length > 0 ? new { live = d.Stream.Live, rec = d.Stream.Recording, sec = d.Stream.Live ? d.Stream.LiveSec : d.Stream.RecordSec, kbps = N(d.Stream.Kbps), skip = N(d.Stream.SkippedPct, 1), chat = d.Stream.Chat.TakeLast(6).Select(c => new { n = c.Name, t = c.Text }) } : null,
             ["alert"] = d.Alert is { } al ? new { t = L.T(al.Title), d = L.T(al.Detail), c = C(al.Color) } : null,
         }, Plain);
 
         static int Lvl(float v, float warn, float hot) => float.IsNaN(v) ? 0 : v >= hot ? 2 : v >= warn ? 1 : 0;
+    }
+
+    /// <summary>Names one song's lyrics, for the page to know when to fetch new ones.</summary>
+    internal static string LyricsKey(Lyrics ly) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(ly).ToString("x");
+
+    /// <summary>
+    /// The lyrics for the page: every line with when it starts and its text, and how far it is sung over time as
+    /// points to go between in a straight line, from the same reckoning as the Cockpit's, so the page needs none of it.
+    /// </summary>
+    internal static string LyricsJson(Lyrics? ly)
+    {
+        if (ly is not { Lines.Count: > 0 }) return "{\"k\":null,\"l\":[]}";
+        var lines = new List<object>();
+        for (int i = 0; i < ly.Lines.Count; i++)
+        {
+            var line = ly.Lines[i];
+            var p = new List<float[]>();
+            if (line.Words is { Count: > 0 } words)
+                for (int k = 0; k < words.Count; k++)
+                {
+                    float end = k + 1 < words.Count ? words[k + 1].At : Math.Min(ly.EndOf(i), words[k].At + 2);
+                    float span = Math.Clamp(end - words[k].At, 0.05f, 1.5f);
+                    p.Add(new[] { R(words[k].At), words[k].Start });
+                    p.Add(new[] { R(words[k].At + span), words[k].Start + words[k].Length });
+                }
+            else if (line.Text.Length > 0)
+            {
+                int n = line.Text.Length;
+                float span = Math.Max(0.3f, Math.Min((ly.EndOf(i) - line.At) * 0.9f, n / 11f + 0.5f));
+                p.Add(new[] { R(line.At), 0f });
+                p.Add(new[] { R(line.At + span), n });
+            }
+            lines.Add(new { a = R(line.At), e = R(ly.EndOf(i)), t = line.Text, p });
+        }
+        return JsonSerializer.Serialize(new { k = LyricsKey(ly), l = lines }, Plain);
+
+        static float R(float v) => MathF.Round(v, 3);
     }
 
     public void Dispose()
