@@ -1,5 +1,5 @@
 """python -m unittest server/test_server.py"""
-import http.client, json, os, pathlib, re, sys, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
+import html, http.client, json, os, pathlib, re, sys, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import notchhud_server as S
 
@@ -169,8 +169,8 @@ class Server(unittest.TestCase):
         for n in names:
             for path in ('/' + n + '.html', '/' + n if n != 'index' else '/'):
                 r, body = self.raw(path); self.assertEqual((r.status, r.headers['Content-Type']), (200, 'text/html; charset=utf-8'), path)
-            links = set(re.findall(rb'(?:src|href)="([\w-]+\.(?:js|css|png|webp|html)[?\w]*)', body)); self.assertGreater(len(links), 8, n)
-            for l in links: self.assertEqual(self.raw('/' + l.decode())[0].status, 200, f'{n}: {l}')
+            links = set(re.findall(rb'(?:src|href)="(/[\w./-]*(?:\?\w+)?)(?:#[\w-]*)?"', body)); self.assertGreater(len(links), 8, n)
+            for l in links: self.assertEqual(self.raw(l.decode())[0].status, 200, f'{n}: {l}')
             self.assertTrue(all(b'?' in l for l in links if l.endswith((b'.js', b'.css')) or b'.js?' in l or b'.css?' in l), 'scripts carry their hash')
         r, body = self.raw('/', 'HEAD'); self.assertEqual((r.status, body), (200, b'')); self.assertGreater(int(r.headers['Content-Length']), 1000)
         self.assertEqual(self.raw('/cockpit.webp')[0].headers['Content-Type'], 'image/webp')
@@ -179,6 +179,43 @@ class Server(unittest.TestCase):
         own = ''.join(f.read_text('utf-8') for f in (S.HERE / 'site').iterdir() if f.suffix in ('.html', '.js', '.css'))
         self.assertNotRegex(own, r'localStorage|sessionStorage|document\.cookie|innerHTML|outerHTML|insertAdjacentHTML|@import|url\(|style="|<script>|\son\w+="', 'what the pages say about themselves')
 
+    def test_languages(self):
+        """Every page has an address per language with its texts already in, and tells search engines which is which."""
+        W = S.words((S.HERE / 'site/words.js').read_text('utf-8'))
+        for lang in ('tr', 'de', 'es'):
+            for slug in ('', 'compare', 'download', 'features', 'privacy', 'supported'):
+                r, body = self.raw(f'/{lang}/{slug}'); page = body.decode(); self.assertEqual(r.status, 200, (lang, slug))
+                self.assertIn(f'<html lang="{lang}">', page)
+                self.assertIn(f'<link rel="canonical" href="{S.SITE}/{lang}/{slug}">', page)
+                for l in ('en', 'tr', 'de', 'es', 'x-default'): self.assertIn(f'hreflang="{l}"', page)
+                self.assertIn(html.escape(W[lang]['navFeatures'], False), page)
+                self.assertNotIn('href="features.html"', page, 'links lead to the same language')
+                self.assertIn(f'href="/{lang}/features"', page)
+            self.assertEqual(self.raw(f'/{lang}')[0].getheader('Location'), f'/{lang}/')
+        for bad in ('/fr/', '/tr/index', '/tr/style.css', '/tr/v1/site'): self.assertEqual(self.raw(bad)[0].status, 404, bad)
+
+    def test_seo(self):
+        """What search engines and AI assistants read: the head of each page, the sitemap, robots.txt and llms.txt."""
+        r, body = self.raw('/'); page = body.decode()
+        for want in ('<link rel="canonical" href="https://notchhud.dreamywizards.com/">', 'property="og:image" content="https://notchhud.dreamywizards.com/og.jpg"',
+                     'name="twitter:card" content="summary_large_image"', 'name="description" content="'):
+            self.assertIn(want, page)
+        data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page)[1])
+        kinds = {g['@type']: g for g in data['@graph']}
+        self.assertLessEqual({'WebSite', 'SoftwareApplication', 'WebPage', 'FAQPage'}, set(kinds))
+        app = kinds['SoftwareApplication']; self.assertEqual((app['offers']['price'], app['operatingSystem']), ('0', 'Windows 10, Windows 11'))
+        self.assertEqual(len(kinds['FAQPage']['mainEntity']), page.count('class="faq-item"'), 'the questions in the data are the ones on the page')
+        self.assertIn('BreadcrumbList', self.raw('/download')[1].decode())
+        self.assertEqual(len(re.findall(r'<title', page)), 1); self.assertEqual(len(re.findall(r'<h1', page)), 1)
+        r, body = self.raw('/sitemap.xml'); self.assertEqual(r.headers['Content-Type'], 'application/xml; charset=utf-8')
+        locs = re.findall(rb'<loc>([^<]+)</loc>', body); self.assertEqual(len(locs), 24)
+        for l in locs: self.assertEqual(self.raw(l.decode().replace(S.SITE, '') or '/')[0].status, 200, l)
+        import xml.dom.minidom; xml.dom.minidom.parseString(body)
+        r, body = self.raw('/robots.txt'); self.assertEqual(r.headers['Content-Type'], 'text/plain; charset=utf-8'); self.assertIn(b'Sitemap: https://notchhud.dreamywizards.com/sitemap.xml', body); self.assertNotIn(b'Disallow: /\n', body)
+        self.assertIn(b'# NotchHUD', self.raw('/llms.txt')[1]); self.assertIn(b'Contact:', self.raw('/.well-known/security.txt')[1])
+        self.assertEqual(self.raw('/og.jpg')[0].headers['Content-Type'], 'image/jpeg')
+        self.assertEqual(self.raw('/security.txt')[0].status, 404)
+
     def test_release(self):
         """The download buttons point at the version the app is at."""
         version = re.search(r'<Version>([\d.]+)</Version>', (S.HERE.parent / 'NotchHUD.csproj').read_text('utf-8'))[1]
@@ -186,7 +223,6 @@ class Server(unittest.TestCase):
 
     def test_words(self):
         """Every language has every text with the same places for numbers, and index.html says the same as the English."""
-        import html
         text = (S.HERE / 'site/words.js').read_text('utf-8')
         langs = {m[1]: {k: json.loads('"' + v[1:-1].replace("\\'", "'").replace('"', '\\"') + '"') for k, v in re.findall(r"""(\w+): ('(?:[^'\\]|\\.)*'|"[^"]*")""", m[2])} for m in re.finditer(r'^(\w\w): \{\n(.*?)^\},', text, re.S | re.M)}
         self.assertEqual(list(langs), ['en', 'tr', 'de', 'es'])

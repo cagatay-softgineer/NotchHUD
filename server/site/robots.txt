@@ -1,0 +1,7 @@
+# Every page may be read and listed, by search engines and AI assistants alike.
+# /v1/ is the comparison server's data, not pages.
+User-agent: *
+Allow: /
+Disallow: /v1/
+
+Sitemap: https://notchhud.dreamywizards.com/sitemap.xml

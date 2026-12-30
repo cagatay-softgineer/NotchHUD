@@ -29,7 +29,9 @@ AppName=NotchHUD
 AppVersion={#MyVersion}
 AppVerName=NotchHUD {#MyVersion}
 AppPublisher=cagatay-softgineer
-AppPublisherURL=https://github.com/cagatay-softgineer/NotchHUD
+AppPublisherURL=https://notchhud.dreamywizards.com
+AppComments=Free gaming overlay: FPS, temperatures and the reason a game stutters
+AppContact=https://github.com/cagatay-softgineer/NotchHUD/issues
 AppSupportURL=https://github.com/cagatay-softgineer/NotchHUD/issues
 AppUpdatesURL=https://github.com/cagatay-softgineer/NotchHUD/releases
 DefaultDirName={autopf}\NotchHUD
@@ -61,6 +63,9 @@ SetupIconFile=..\assets\NotchHUD.ico
 UninstallDisplayIcon={app}\NotchHUD.exe
 UninstallDisplayName=NotchHUD
 VersionInfoVersion={#MyVersion}
+VersionInfoDescription=NotchHUD setup
+VersionInfoProductName=NotchHUD
+VersionInfoCompany=cagatay-softgineer
 CloseApplications=no
 
 [Languages]

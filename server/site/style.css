@@ -341,3 +341,14 @@ td .yes { color: var(--up); }
   .base { margin-left: 0; }
 }
 .box { position: relative; }
+
+/* Questions people ask: open one at a time or all, without script. */
+.faq { display: grid; gap: 10px; margin-top: 18px; }
+.faq-item { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 0 20px; }
+.faq-item summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0; }
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::after { content: '+'; color: var(--accent); font: 600 22px/1 var(--head); }
+.faq-item[open] summary::after { content: '−'; }
+.faq-item summary h3 { margin: 0; font-size: 17px; }
+.faq-item p { color: var(--dim); line-height: 1.6; margin: 0 0 18px; }
+.faq-item summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }

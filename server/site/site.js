@@ -5,7 +5,14 @@ const $ = id => document.getElementById(id);
 const GH = 'https://github.com/cagatay-softgineer/NotchHUD';
 const LANGS = Object.keys(WORDS);
 const HOME = LANGS.length && (navigator.languages ?? ['en']).map(l => l.slice(0, 2)).find(l => LANGS.includes(l)) || 'en';
-let lang = HOME;
+// /tr/, /de/ and /es/ are the pages in that language, filled in by the server; the pages at the top are English, or the
+// browser's language when it is one of these.
+const PATH = (location.pathname.match(/^\/(tr|de|es)\//) ?? [])[1] ?? '';
+const SLUG = location.pathname.replace(/^\/(tr|de|es)\//, '/').replace(/^\/|\.html$/g, '').replace(/^index$/, '');
+let lang = PATH || HOME;
+/** The language a page at that address is in when nothing behind the # says otherwise. */
+const natural = l => (l === 'en' ? HOME : l);
+const at = (l, slug) => (l === 'en' ? '/' : `/${l}/`) + slug;
 const redraw = []; // what a page draws itself, done again when the language changes
 
 const t = (key, ...v) => (WORDS[lang][key] ?? WORDS.en[key] ?? key).replace(/\{(\d)\}/g, (_, i) => v[i]);
@@ -28,7 +35,7 @@ function el(tag, more = {}, ...inside) {
 }
 
 const args = () => new URLSearchParams(location.hash.slice(1));
-const langHash = () => (lang === HOME ? '' : '#l=' + lang);
+const langHash = () => (lang === (PATH || HOME) ? '' : '#l=' + lang);
 
 function translate() {
   document.documentElement.lang = lang;
@@ -37,10 +44,10 @@ function translate() {
   for (const [d, attr] of [['ta', 'aria-label'], ['talt', 'alt'], ['tph', 'placeholder'], ['td', 'content']])
     for (const e of document.querySelectorAll(`[data-${d}]`)) e.setAttribute(attr, t(e.dataset[d]));
   release();
-  // Pages are separate files, so the language travels with the links, behind the # where no server sees it.
+  // Links lead to the pages in the language shown. English for someone whose browser is in another language says so behind the #.
   for (const a of document.querySelectorAll('a[href]')) {
-    const h = a.dataset.href ??= a.getAttribute('href');
-    if (/^(\.\/|[\w-]+\.html)$/.test(h)) a.setAttribute('href', h + langHash());
+    const m = (a.dataset.href ??= a.getAttribute('href')).match(/^\/(?:(?:tr|de|es)\/)?([\w-]*)(#[\w-]*)?$/);
+    if (m) a.setAttribute('href', at(lang, m[1]) + (m[2] || (lang === natural(lang) ? '' : '#l=' + lang)));
   }
   for (const f of redraw) f();
 }
@@ -72,8 +79,8 @@ function home() {
   // Links from before the site had pages, such as a shared comparison, still lead where they meant.
   const h = location.hash.slice(1), q = args();
   const old = { compare: 'compare', all: 'compare', cards: 'compare', processors: 'compare', games: 'compare', support: 'supported', privacy: 'privacy', join: 'download' };
-  if (q.has('a') || q.has('b') || q.has('p')) return location.replace('compare.html#' + h), true;
-  if (old[h]) return location.replace(`${old[h]}.html${langHash()}`), true;
+  if (q.has('a') || q.has('b') || q.has('p')) return location.replace('compare#' + h), true;
+  if (old[h]) return location.replace(old[h] + langHash()), true;
 
   const img = $('theme-img'), chips = [...$('themes').querySelectorAll('button')];
   for (const b of chips) b.addEventListener('click', () => {
@@ -81,7 +88,7 @@ function home() {
     img.src = `theme-${b.textContent}.webp`; img.alt = b.textContent;
   });
   $('send-link').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(location.origin + '/' + langHash()); $('sent').textContent = t('copied'); }
+    try { await navigator.clipboard.writeText(location.origin + at(lang, '') + langHash()); $('sent').textContent = t('copied'); }
     catch { $('sent').textContent = t('copyBy'); }
   });
 }
@@ -158,9 +165,10 @@ function supported() {
   if (page === 'download') download();
   if (page === 'supported') supported();
   $('lang').addEventListener('change', e => {
-    lang = e.target.value; translate();
-    if (page !== 'compare') history.replaceState(null, '', location.pathname + langHash());
-    else if (window.changed) window.changed();
+    // Each language has its own address, so search engines and shared links see the same language you do.
+    lang = e.target.value;
+    const keep = page === 'compare' && window.address ? window.address(natural(lang)) : lang === natural(lang) ? '' : '#l=' + lang;
+    location.assign(at(lang, SLUG) + keep);
   });
   const notch = $('notch'), menu = $('menu');
   menu.addEventListener('click', () => {

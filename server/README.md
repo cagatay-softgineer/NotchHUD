@@ -28,7 +28,7 @@ python tools/insights.py insights.json
 
 ## The website
 
-`site/` is NotchHUD's website, served by the same program, in English, Turkish, German and Spanish. Each page answers with and without `.html`:
+`site/` is NotchHUD's website, served by the same program, in English, Turkish, German and Spanish. English is at the top and the other languages under `/tr/`, `/de/` and `/es/`; each page answers with and without `.html`:
 
 | Page | What it holds |
 |---|---|
@@ -39,7 +39,11 @@ python tools/insights.py insights.json
 | `/supported` | Every game and app NotchHUD knows, from `support.js` |
 | `/privacy` | What is sent, when, and where it stays |
 
-The English is in the pages, so they read without JavaScript; `words.js` has every language, and a test checks that the two say the same. The language travels between pages behind `#`, like the comparison itself: results made with *Copy my result* are compared inside the browser and are only ever in the part of the address that browsers do not send. Links from before the site had pages, such as `/#a=…&b=…` or `/#support`, still lead where they meant. The pictures are drawn by NotchHUD (`--setup-art` and the release pictures) and saved as WebP.
+The English is in the pages; `words.js` has every language, and a test checks that the two say the same. The server puts each language's texts into the pages when it starts, so `/tr/` reads in Turkish without JavaScript, and a search engine finds every language at its own address. A browser in one of these languages also sees the English pages in it. The comparison travels behind `#`: results made with *Copy my result* are compared inside the browser and are only ever in the part of the address that browsers do not send. Links from before the site had pages, such as `/#a=…&b=…` or `/#support`, still lead where they meant. The home page's common questions are in the pages and in their data for search engines.
+
+For search engines and AI assistants the server adds to each page's head: its own address (`canonical`), the address of each language (`hreflang`), a picture and texts for links shared in chats and social media (`og.jpg`, Open Graph and X cards), and schema.org data saying what NotchHUD is (`SoftwareApplication`, free, Windows 10 and 11, the version from `release.js`), what the page is, the way back to the home page and the common questions. It also serves `/sitemap.xml` with all 24 addresses, `/robots.txt`, `/llms.txt` (NotchHUD in short, for AI assistants) and `/.well-known/security.txt`. Write the questions' texts in `words.js` and `index.html` both; the data follows.
+
+The pictures are drawn by NotchHUD (`--setup-art` and the release pictures) and saved as WebP.
 
 Its list of all PCs holds only those whose owner agreed, sorted by points: no number, no day, no games. For everything else the page is told less than the app: only groups of three PCs or more, scores rounded to tens, the spread only from five PCs on, and numbers that stay the same for ten minutes. Names appear only when they look like a real part, games only when they are in `games.txt`, which `tools/make-games.py` writes. It sets no cookies, stores nothing in the browser and loads nothing from elsewhere.
 

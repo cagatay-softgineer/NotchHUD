@@ -330,9 +330,10 @@ function drawGames() {
 
 // ---------------------------------------------------------------- the address
 
-function write() {
+/** What goes behind the #, for a page whose own language is mine. */
+function write(mine = PATH || HOME) {
   const q = new URLSearchParams();
-  if (lang !== HOME) q.set('l', lang);
+  if (lang !== mine) q.set('l', lang);
   for (const p of picks) {
     if (p.kind === 'own' || p.kind === 'all') q.append('p', p.kind);
     else if (p.kind === 'parts') q.append('p', ['parts', p.gpu, p.cpu].join('~'));
@@ -342,8 +343,9 @@ function write() {
   if (view !== 'overview') q.set('v', view);
   if (order !== 'total') q.set('o', order);
   const s = q.toString();
-  return s ? '#' + s : location.pathname;
+  return s ? '#' + s : '';
 }
+window.address = write;
 
 function parse() {
   const q = args();
@@ -367,7 +369,7 @@ window.changed = function changed() {
   drawDesk();
   if (state === 'ready') drawAllPcs();
   $('said').textContent = '';
-  history.replaceState(null, '', write());
+  history.replaceState(null, '', location.pathname + write());
 };
 const changed = window.changed;
 
@@ -376,8 +378,8 @@ const chosen = () => /(^|[#&])(p|a|b)=/.test(location.hash);
 if (!parse() || !chosen()) picks = [{ kind: 'own', c: COLORS[0] }];
 wire();
 translate();
-fetch('v1/site').then(r => { if (!r.ok) throw r.status; return r.json(); }).then(d => {
+fetch('/v1/site').then(r => { if (!r.ok) throw r.status; return r.json(); }).then(d => {
   data = { ...EMPTY, ...d }; state = 'ready';
   // Someone who came without a comparison sees the listed PCs next to the reference one.
   if (!chosen() && picks.length === 1 && picks[0].kind === 'own') for (const r of data.list.slice(0, MAX - 1)) picks.push({ kind: 'code', text: code(r), c: COLORS[picks.length] });
-}, () => { state = 'unreachable'; }).then(() => { translate(); history.replaceState(null, '', write()); });
+}, () => { state = 'unreachable'; }).then(() => { translate(); history.replaceState(null, '', location.pathname + write()); });

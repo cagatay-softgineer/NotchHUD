@@ -1,0 +1,31 @@
+# NotchHUD
+
+> NotchHUD is a free, open-source (MIT) overlay for Windows 10 and 11 that shows FPS, 1% and 0.1% lows, frame times, CPU and GPU temperatures and ping in a notch at the top of the screen, and explains why a game stutters. It works with any game or app that draws frames, without injecting anything into the game: frame timing comes from Windows' own presentation events (ETW), sensors from LibreHardwareMonitor.
+
+Key facts:
+
+- Price: free, no account, no ads, no paid version. License: MIT.
+- Platform: Windows 10 and 11, 64-bit. Downloads: an installer, a portable .exe, and a small zip that needs the .NET 10 Desktop Runtime.
+- Anti-cheat: it never injects code into a game or draws inside it; the notch is its own window. It never changes the settings of games with anti-cheat.
+- What sets it apart from a plain FPS counter such as RivaTuner: it tells what holds a game back (GPU-bound, CPU-bound, loading, cutscene, menu), replays the second a stutter happened with its cause, warns before the PC overheats, checks drivers and Windows, and has a benchmark that compares a PC with others with the same parts.
+- Cockpit: a second-monitor view with every reading, music with synced lyrics, and voice chat.
+- Phone view: the readings on a phone in the same network.
+- Privacy: nothing about the PC is sent unless the user presses Share or ticks Help improve; both show everything first, and one button deletes it again.
+- Languages: English, Turkish, German, Spanish.
+- Made by cagatay-softgineer.
+
+## Pages
+
+- [Home](https://notchhud.dreamywizards.com/): what NotchHUD does, with pictures and common questions
+- [Download](https://notchhud.dreamywizards.com/download): installer, portable file and zip, with sizes and the installer's pages
+- [Features](https://notchhud.dreamywizards.com/features): every feature in seven groups
+- [Compare PCs](https://notchhud.dreamywizards.com/compare): compare up to eight PCs by benchmark score, part by part
+- [Supported games and apps](https://notchhud.dreamywizards.com/supported): what NotchHUD knows about each game and app, with a support rate
+- [Privacy](https://notchhud.dreamywizards.com/privacy): exactly what is sent, when, and how to delete it
+
+## More
+
+- [Source code and README](https://github.com/cagatay-softgineer/NotchHUD)
+- [Guide (wiki)](https://github.com/cagatay-softgineer/NotchHUD/wiki): every feature and setting page by page
+- [Releases and changelog](https://github.com/cagatay-softgineer/NotchHUD/releases)
+- The site is also in Turkish (/tr/), German (/de/) and Spanish (/es/).
