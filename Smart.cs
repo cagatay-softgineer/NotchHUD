@@ -10,6 +10,8 @@ public sealed class SessionRecord
     public string Kind { get; set; } = "session"; // session | benchmark
     public string Game { get; set; } = "";
     public string Exe { get; set; } = "";
+    /// <summary>For a program NotchHUD does not know: the store or the publisher that put a name on it. Null otherwise and before 3.13.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Origin? Origin { get; set; }
     public DateTime Start { get; set; }
     public int Seconds { get; set; }
     public float Avg { get; set; }

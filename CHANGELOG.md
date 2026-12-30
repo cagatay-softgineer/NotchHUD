@@ -2,6 +2,11 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.13.0 (2026-12-30)
+
+### New
+- **Tell us which games and apps to support next.** Help improve NotchHUD has a second tick, *Also name games and apps NotchHUD doesn't know yet*, in *Settings → Advanced* and in the question itself. It is off unless you tick it, also for everyone who already said yes. With it, the daily report also names games NotchHUD has no entry for, but only those installed through Steam or Epic, by their store name, and apps signed by a publisher Windows trusts, by product and publisher. Each comes with its exe name, sessions, hours, average FPS, 1% low and what the limit was. A program with neither, such as one you made yourself, is never named. *What is sent?* shows every letter of it.
+
 ## 3.12.0 (2026-12-30)
 
 ### New

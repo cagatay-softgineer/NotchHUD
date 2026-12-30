@@ -65,6 +65,23 @@ def main():
         print(f"  {g['name']}: {pcs(g['n'])}, {g['hours']} h, held back by " + (', '.join(f'{k} ({n})' for k, n in g['limits'].items()) or 'nothing known'))
         for s in g['setups'][:8]: print(f"      {s['gpu']}, {str(s['w']) + '×' + str(s['h']) if s['w'] else 'unknown resolution'}, {s['quality']} settings: {s['fps']} FPS, 1% low {s['low']} ({pcs(s['n'])})")
 
+    print('\nGames and apps NotchHUD does not know yet')
+    print('\n'.join(new(d.get('new', []), read('games.json'))) or '  nothing')
+
+
+def new(rows, games):
+    """What to add to games.json: new names first, then known names whose exe the list misses."""
+    by_steam = {g['steam']: g['name'] for g in games['games'] if g.get('steam')}
+    names = {g['name'].lower() for g in games['games'] + games['apps']}
+    out = []
+    for g in rows:
+        where = f"Steam {g['steam']}" if g['store'] == 'steam' else 'Epic' if g['store'] == 'epic' else 'by ' + ', '.join(g['publishers'])
+        known = by_steam.get(g['steam']) or (g['name'] if g['name'].lower() in names else '')
+        what = f'in the list as {known}, add exe' if known else 'new ' + g['kind']
+        out.append(f"  {g['name']} ({where}): {what} {', '.join(g['exes'])}; {pcs(g['n'])}, {g['hours']} h, {g['fps']} FPS, 1% low {g['low']}"
+                   + (', held back by ' + ', '.join(f'{k} ({n})' for k, n in g['limits'].items()) if g['limits'] else ''))
+    return out
+
 
 if __name__ == '__main__':
     if len(sys.argv) != 2: raise SystemExit(__doc__)

@@ -10,6 +10,8 @@ namespace NotchHUD;
 /// Reports for the developer, from PCs whose owner said yes: parts, sensors that give nothing, scores, and a summary
 /// for each known game. Off until then. A new report takes the place of the last one, so the server has no record of
 /// when somebody played. It goes under a random number of its own, which has nothing to do with shared results.
+/// With a second yes it also names games and apps NotchHUD does not know yet, but only those a store or a publisher put a
+/// name on (see Origins.cs).
 /// </summary>
 static class Improve
 {
@@ -41,10 +43,10 @@ static class Improve
         lock (Seen) return _looks < 6 ? new() : Sources.Select(s => s.Name).Where(n => !Seen.Contains(n) && (driver || !n.StartsWith("cpu"))).ToList();
     }
 
-    public static JsonObject Message(string id, Sensors m) => Message(id, m.Cpu, m.Gpu, m.RamTotalGB, m.VramTotalMB, Missing(), Hardware.DriverOf(m.Gpu?.Name ?? ""), Bench.All().LastOrDefault(b => b.Cpu == m.Cpu?.Name && b.Gpu == m.Gpu?.Name), History.Snapshot());
+    public static JsonObject Message(string id, Sensors m, bool names) => Message(id, m.Cpu, m.Gpu, m.RamTotalGB, m.VramTotalMB, Missing(), Hardware.DriverOf(m.Gpu?.Name ?? ""), Bench.All().LastOrDefault(b => b.Cpu == m.Cpu?.Name && b.Gpu == m.Gpu?.Name), History.Snapshot(), names);
 
     /// <summary>Exactly what is sent.</summary>
-    internal static JsonObject Message(string id, Part? cpu, Part? gpu, float ramGB, float vramMB, List<string> missing, string driver, BenchResult? bench, List<SessionRecord> history)
+    internal static JsonObject Message(string id, Part? cpu, Part? gpu, float ramGB, float vramMB, List<string> missing, string driver, BenchResult? bench, List<SessionRecord> history, bool names = false, Func<string, Origin?>? lookup = null)
     {
         // Only limits the part reports itself: the others come from NotchHUD's own list.
         static int Limit(Part? p) => p is { LimitSource: "from the processor" or "from the driver" } ? (int)p.Limit : 0;
@@ -59,20 +61,51 @@ static class Improve
 
         var mine = history.Where(r => r.Kind == "session" && History.SameParts(r, cpuName, gpuName)).OrderBy(r => r.Start).ToList();
         var games = new JsonArray();
+        var fresh = new JsonArray();
         foreach (var g in mine.Where(r => r.Seconds >= 300 && r.Avg >= 1 && r.Avg <= 2000).GroupBy(r => r.Exe.ToLowerInvariant()).OrderByDescending(g => g.Sum(r => r.Seconds)))
         {
-            // Only games from the list: the name of anything else could say more than was meant.
-            if (GameList.Current.ByExe(g.First().Exe) is not { } info) continue;
+            // Only games from the list: the name of anything else could say more than was meant. Unless a store or a
+            // publisher named it and the owner said yes to that too.
+            if (GameList.Current.ByExe(g.First().Exe) is not { } info)
+            {
+                if (names && fresh.Count < 30 && Fresh(g.ToList(), lookup ?? Origins.InLibraries) is { } n) fresh.Add(n);
+                continue;
+            }
             if (games.Count >= 60) break;
             games.Add(Game(info, g.TakeLast(8).ToList()));
         }
         if (games.Count > 0) o["games"] = games;
+        if (fresh.Count > 0) o["new"] = fresh;
 
         // How often warnings came true. Their names are NotchHUD's own.
         var alerts = new JsonObject();
         foreach (var a in mine.TakeLast(200).SelectMany(r => r.Forecasts ?? new()).Where(f => f.Value is { Length: 2 } && Regex.IsMatch(f.Key, "^[a-z]{2,20}$")).GroupBy(f => f.Key).Take(20))
             alerts[a.Key] = new JsonArray(a.Sum(f => Math.Max(0, f.Value[0])), a.Sum(f => Math.Max(0, f.Value[1])));
         if (alerts.Count > 0) o["alerts"] = alerts;
+        return o;
+    }
+
+    /// <summary>A program NotchHUD does not know, as a store or its publisher calls it, or null when nobody put a name on it.</summary>
+    static JsonObject? Fresh(List<SessionRecord> all, Func<string, Origin?> lookup)
+    {
+        string exe = all[^1].Exe;
+        // Java games and the like have names of their own making, and the exe must be one a file can have.
+        if (exe.Contains(':') || !Regex.IsMatch(exe, @"^[\w .+\-()]{1,60}$")) return null;
+        var origin = all.LastOrDefault(r => r.Origin != null)?.Origin ?? lookup(exe);
+        if (origin is null || origin.Store is not ("steam" or "epic" or "signed") || Community.Name(origin.Name) is not { Length: >= 2 } name) return null;
+        string by = origin.Store == "signed" ? Community.Name(origin.By) : "";
+        if (origin.Store == "signed" && by.Length == 0 || origin.Store == "steam" && origin.Steam <= 0) return null;
+        var last = all.TakeLast(8).ToList();
+        double time = last.Sum(r => (double)r.Seconds);
+        double Mean(Func<SessionRecord, float> f) => last.Sum(r => (double)f(r) * r.Seconds) / time;
+        string held = last.GroupBy(r => r.Limit is "GPU" or "CPU" or "Cap" ? r.Limit : "").MaxBy(x => x.Sum(r => (double)r.Seconds))!.Key;
+        var o = new JsonObject
+        {
+            ["kind"] = origin.Store == "signed" ? "app" : "game", ["store"] = origin.Store, ["name"] = name, ["exe"] = exe, ["sessions"] = Math.Min(1000, all.Count),
+            ["hours"] = In(all.Sum(r => (double)r.Seconds) / 3600, 0, 100_000, 1), ["fps"] = In(Mean(r => r.Avg), 0, 2000, 1), ["low"] = In(Mean(r => r.Low1), 0, 2000, 1), ["limit"] = held,
+        };
+        if (origin.Store == "steam") o["steam"] = origin.Steam;
+        if (by.Length > 0) o["by"] = by;
         return o;
     }
 
@@ -212,6 +245,10 @@ sealed class ImproveForm : Form
         Text("May this PC send measurements to NotchHUD's developer?", head: true);
         Text("Sent, once a day at most: your processor and graphics card with their limits and silent sensors, memory size, graphics driver, versions of Windows and NotchHUD, benchmark scores, how often warnings were right, and for games in NotchHUD's list a summary with FPS, hours, stutters, temperatures, clock, resolution, quality and what the limit was.");
         Text("Never sent: your name, files, other programs, or when you played. It is kept under a random number, without your internet address.");
+        var names = new CheckBox { Left = 22, Top = y, Width = 516, Height = 24, ForeColor = Dark.Text, Font = new Font("Segoe UI", 9.5f), Text = "Also name games and apps NotchHUD doesn't know yet" };
+        Controls.Add(names);
+        y += 26;
+        Text("Only games from Steam or Epic, by their store name, and apps signed by their publisher, by product and publisher. Programs without either are never named. So that support for them can be added.", dim: true);
         Text("What it is for: parts and sensors NotchHUD does not know yet, better advice on settings, and fewer false warnings.");
         Text("You can change this, or delete everything that was sent, in Settings, Advanced.", dim: true);
         Button Push(string text, int x, int w, Action click)
@@ -223,15 +260,15 @@ sealed class ImproveForm : Form
             return b;
         }
         ClientSize = new Size(560, y + 66);
-        Push("Yes, help", 22, 150, () => Answer(true));
-        Push("No, thanks", 182, 150, () => Answer(false));
+        Push("Yes, help", 22, 150, () => Answer(true, names.Checked));
+        Push("No, thanks", 182, 150, () => Answer(false, false));
         Push("What is sent?", 388, 150, () => Community.Show(this, message(config.ImproveId)));
         FormClosing += (_, e) => { if (!_later && e.CloseReason == CloseReason.UserClosing && !_config.ImproveAsked) { _config.ImproveAsked = true; _config.Save(); } };
     }
 
-    void Answer(bool yes)
+    void Answer(bool yes, bool names)
     {
-        (_config.Improve, _config.ImproveAsked) = (yes, true);
+        (_config.Improve, _config.ImproveAsked, _config.ImproveNames) = (yes, true, names);
         _config.Save();
         Close();
     }
@@ -246,7 +283,7 @@ sealed partial class NotchWindow
     long _improveNext;
     bool _improveAskedNow;
 
-    public JsonObject ImproveMessage(string id) => Improve.Message(id, _sensors);
+    public JsonObject ImproveMessage(string id) => Improve.Message(id, _sensors, _config.ImproveNames);
 
     /// <summary>Once a second: asks once in a quiet moment, and sends the report of those who said yes.</summary>
     async void HelpImprove(long now)

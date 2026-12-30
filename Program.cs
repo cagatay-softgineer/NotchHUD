@@ -305,6 +305,7 @@ sealed class Config
     // Reports for the developer: only after a yes to the question, which is asked once
     public bool Improve { get; set; }
     public bool ImproveAsked { get; set; }
+    public bool ImproveNames { get; set; }           // also name games and apps NotchHUD does not know, when a store or a publisher named them
     public string ImproveId { get; set; } = "";      // random number the reports are kept under, not the one of shared results
     public DateTime ImproveSent { get; set; }
     public string ImproveMark { get; set; } = "";    // what the last one said, so that the same is not sent again

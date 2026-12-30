@@ -221,6 +221,9 @@ sealed class FoundGame
     public string Project = "";                // of an Unreal Engine game
     public bool Installed;
     public string Build = "";                  // Steam's number for the installed version, or the mods of a Minecraft pack
+    public string Store = "";                  // "steam" or "epic" when a store installed it
+    public int SteamId;
+    public string StoreName = "";              // the store's own name for it
 
     public SettingsProfile? Profile
     {
@@ -283,6 +286,7 @@ static class GameLibrary
                 var info = GameList.Current.BySteam(id);
                 var made = Make(info?.Name ?? Clean(name), info?.Exe.FirstOrDefault() ?? "", info, folder);
                 made.Build = Vdf(t, "buildid");
+                (made.Store, made.SteamId, made.StoreName) = ("steam", id, Clean(name));
                 list.Add(made);
             }
         }
@@ -298,7 +302,9 @@ static class GameLibrary
             string S(string p) => doc.RootElement.TryGetProperty(p, out var v) ? v.ToString() : "";
             string name = S("DisplayName"), folder = S("InstallLocation").Replace('/', '\\'), exe = Path.GetFileNameWithoutExtension(S("LaunchExecutable"));
             if (name.Length == 0 || !Directory.Exists(folder) || name.StartsWith("Unreal Engine")) continue;
-            list.Add(Make(Clean(name), exe, ByNameOrExe(name, exe), folder));
+            var made = Make(Clean(name), exe, ByNameOrExe(name, exe), folder);
+            (made.Store, made.StoreName) = ("epic", Clean(name));
+            list.Add(made);
         }
     }
 

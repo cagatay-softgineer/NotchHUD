@@ -12,7 +12,8 @@ owner agreed to be in the public list: their parts, memory size and scores.
 The website in site/ shows the groups, rounded, and that list to everybody.
 
 Apart from that, PCs whose owner agreed to help improve NotchHUD send one report each: parts, sensors that give nothing,
-scores, and a summary for each known game. A new report takes the place of the last, so there is no record of when
+scores, a summary for each known game and, if the owner also said yes to that, the store names of games and the
+publishers' names of apps NotchHUD does not know yet. A new report takes the place of the last, so there is no record of when
 somebody played. Nothing on the website comes from them. For the developer they are added up with
 
     python notchhud_server.py --insights --data /data/notchhud.db
@@ -32,6 +33,9 @@ SENSORS = ('cpu temperature', 'cpu clock', 'cpu power', 'gpu temperature', 'gpu 
 CAUSES = ('', 'full video memory', 'reading from the disk', 'one CPU core at its limit', 'background apps', 'low system memory', 'throttling', 'the first minutes after loading',
           'background polling (stutters on a timer)', 'Java tidying up its memory', 'a driver holding a core', 'another program using the disk', 'compiling shaders', 'a burst of work in the game itself')
 THROTTLES = ('', 'CPU heat', 'GPU heat', 'GPU power limit')
+# Games and apps NotchHUD does not know yet: only those a store or a publisher put a name on, never a program somebody made himself.
+NEW_KINDS, NEW_STORES = ('game', 'app'), ('steam', 'epic', 'signed')
+EXE = re.compile(r'^[\w .+\-()]{1,60}$')
 # What a report says about a game: its name there, the least and the most. -1 stands for "not known".
 PLAYED = (('w', 0, 16384), ('h', 0, 16384), ('quality', -1, 100), ('sessions', 1, 1000), ('hours', 0, 100_000), ('fps', 1, 2000), ('low', 0, 2000), ('low01', 0, 2000), ('stutters', 0, 6000), ('load', 0, 100),
           ('cputemp', 0, 150), ('gputemp', 0, 150), ('clock', 0, 10_000), ('vram', 0, 1024), ('throttle', 0, 100), ('lowmem', 0, 100))
@@ -53,6 +57,7 @@ create table if not exists pcs (id text primary key, day text not null, app text
 create table if not exists games (id text not null references pcs(id) on delete cascade, game text not null, width integer, height integer, fps real not null, low real, held text, hours real, primary key (id, game));
 create table if not exists reports (id text primary key, month text not null, app text, windows integer, cpu text not null, gpu text not null, ram integer, vram real, driver text, cpulimit integer, gpulimit integer, missing text not null, single integer, multi integer, memory integer, graphics integer, drive integer, total integer);
 create table if not exists reports_games (id text not null references reports(id) on delete cascade, game text not null, held text, cause text, heat text, ''' + ', '.join(f'{n} real' for n, *_ in PLAYED) + ''', primary key (id, game));
+create table if not exists reports_new (id text not null references reports(id) on delete cascade, kind text not null, store text not null, steam integer, name text not null, publisher text, exe text not null, sessions integer, hours real, fps real, low real, held text, primary key (id, exe));
 create table if not exists reports_alerts (id text not null references reports(id) on delete cascade, alert text not null, made integer, came integer, primary key (id, alert));
 create index if not exists pcs_gpu on pcs(gpu); create index if not exists pcs_cpu on pcs(cpu); create index if not exists games_game on games(game);
 '''
@@ -101,6 +106,8 @@ def check_report(d):
     key = d.get('id')
     if not isinstance(key, str) or not re.fullmatch(r'[a-z0-9]{24,64}', key): raise Bad('id')
     b, driver, missing, played, alerts = d.get('bench') or {}, d.get('driver', ''), d.get('missing') or [], d.get('games') or [], d.get('alerts') or {}
+    fresh = d.get('new') or []
+    if not isinstance(fresh, list) or len(fresh) > 30: raise Bad('new')
     if not isinstance(b, dict): raise Bad('bench')
     if not isinstance(driver, str) or not re.fullmatch(r'[\d.]{0,30}', driver): raise Bad('driver')
     if not isinstance(missing, list) or any(m not in SENSORS for m in missing): raise Bad('missing')
@@ -117,7 +124,15 @@ def check_report(d):
         games[name(g.get('game'), 'game')] = (*words, *(float(number(g.get(k, None if k == 'fps' else lo), k, lo, hi)) for k, lo, hi in PLAYED))
     for k, v in alerts.items():
         if not re.fullmatch(r'[a-z]{2,20}', k) or not isinstance(v, list) or len(v) != 2 or any(type(x) is not int or not 0 <= x <= 1_000_000 for x in v): raise Bad('alerts')
-    return hashlib.sha256(key.encode()).hexdigest(), pc, games, alerts
+    new = {}
+    for g in fresh:
+        if not isinstance(g, dict) or g.get('kind') not in NEW_KINDS or g.get('store') not in NEW_STORES or g.get('limit', '') not in GOAL_LIMITS: raise Bad('new')
+        exe, steam, by = g.get('exe'), g.get('steam', 0), g.get('by', '')
+        if not isinstance(exe, str) or not EXE.match(exe) or type(steam) is not int or not 0 <= steam <= 100_000_000: raise Bad('new')
+        if (g['store'] == 'signed') != (by != '') or (steam > 0) != (g['store'] == 'steam'): raise Bad('new')
+        new[exe.lower()] = (g['kind'], g['store'], steam, name(g.get('name'), 'name'), name(by, 'publisher') if by else '', exe, int(number(g.get('sessions', 1), 'sessions', 1, 1000)),
+                            float(number(g.get('hours', 0), 'hours', 0, 100_000)), float(number(g.get('fps', 0), 'fps', 0, 2000)), float(number(g.get('low', 0), 'low', 0, 2000)), g.get('limit', ''))
+    return hashlib.sha256(key.encode()).hexdigest(), pc, games, alerts, new
 
 
 def spread(values):
@@ -175,7 +190,7 @@ class Store:
         y, m = divmod(time.gmtime().tm_year * 12 + time.gmtime().tm_mon - 1 - MONTHS, 12)
         c.execute('delete from reports where month<?', (f'{y:04d}-{m + 1:02d}',))
 
-    def report(self, key, pc, games, alerts):
+    def report(self, key, pc, games, alerts, new=None):
         with self.gate, self.open() as c:
             self.tidy(c)
             c.execute('delete from reports where id=?', (key,))
@@ -184,6 +199,8 @@ class Store:
             # A game the server does not know is left out: its name could say more than was meant.
             c.executemany(f"insert into reports_games values ({', '.join('?' * (5 + len(PLAYED)))})", [(key, g, *v) for g, v in games.items() if g in self.known])
             c.executemany('insert into reports_alerts values (?,?,?,?)', [(key, k, *v) for k, v in alerts.items()])
+            # The app sends only programs whose exe it does not know: a known name here means games.json misses that exe.
+            c.executemany('insert into reports_new values (?,?,?,?,?,?,?,?,?,?,?,?)', [(key, *v) for v in (new or {}).values()])
 
     def unreport(self, key):
         with self.gate, self.open() as c: return c.execute('delete from reports where id=?', (hashlib.sha256(key.encode()).hexdigest(),)).rowcount
@@ -197,6 +214,7 @@ class Store:
         with self.open() as c:
             pcs = [dict(r) for r in c.execute('select * from reports')]
             games = [dict(r) for r in c.execute('select g.*, r.cpu, r.gpu from reports_games g join reports r on r.id=g.id')]
+            fresh = [dict(r) for r in c.execute('select * from reports_new')]
             alerts = c.execute('select alert, count(*) n, sum(made) made, sum(came) came from reports_alerts group by alert').fetchall()
         of = collections.defaultdict(list)
         for g in games: of[g['id']].append(g)
@@ -219,6 +237,11 @@ class Store:
             for g in rows: setups[part(g['gpu']) or g['gpu'], int(g['w']), int(g['h']), 'unknown' if g['quality'] < 0 else 'low' if g['quality'] < 34 else 'medium' if g['quality'] < 67 else 'high'].append(g)
             out['games'].append({'name': k, 'n': len(rows), 'hours': round(sum(g['hours'] for g in rows)), 'limits': counted(g['held'] for g in rows), 'causes': counted(g['cause'] for g in rows), 'stutters': round(statistics.median(g['stutters'] for g in rows), 1),
                                  'setups': [{'gpu': a, 'w': w, 'h': h, 'quality': q, 'n': len(v), 'fps': middle(v, 'fps'), 'low': middle(v, 'low'), 'load': middle(v, 'load'), 'vram': round(statistics.median(g['vram'] for g in v), 1)} for (a, w, h, q), v in sorted(setups.items(), key=lambda x: (-len(x[1]), x[0]))][:40]})
+        groups = collections.defaultdict(list)
+        for g in fresh: groups[g['kind'], g['store'], g['steam'] or g['name'].lower()].append(g)
+        out['new'] = [{'kind': k[0], 'store': k[1], 'steam': k[2] if k[1] == 'steam' else 0, 'name': collections.Counter(g['name'] for g in rows).most_common(1)[0][0], 'n': len(rows), 'hours': round(sum(g['hours'] for g in rows), 1),
+                       'exes': counted(g['exe'] for g in rows), 'publishers': counted(g['publisher'] for g in rows), 'limits': counted(g['held'] for g in rows), 'fps': middle(rows, 'fps'), 'low': middle(rows, 'low')}
+                      for k, rows in sorted(groups.items(), key=lambda x: (-len(x[1]), -sum(g['hours'] for g in x[1]), str(x[0][2])))]
         out['alerts'] = {r['alert']: {'pcs': r['n'], 'made': r['made'], 'came': r['came']} for r in alerts}
         return out
 

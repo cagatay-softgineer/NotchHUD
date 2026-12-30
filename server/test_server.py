@@ -125,6 +125,20 @@ class Server(unittest.TestCase):
         self.assertEqual(self.seen()['pcs'], 0)
         self.assertEqual(self.ask('/v1/reports', self.rep(1, bench=None, games=None, alerts=None, missing=None))[0], 200, 'parts alone are welcome'); self.assertEqual(self.seen()['games'], [])
 
+    def test_reports_new(self):
+        """Games and apps NotchHUD does not know yet: store and publisher names only, added up by PC."""
+        steam = {'kind': 'game', 'store': 'steam', 'steam': 123456, 'name': 'Sky Tower Tactics', 'exe': 'SkyTower', 'sessions': 3, 'hours': 5, 'fps': 70, 'low': 40, 'limit': 'GPU'}
+        app = {'kind': 'app', 'store': 'signed', 'by': 'Blackmagic Design Pty. Ltd.', 'name': 'DaVinci Resolve', 'exe': 'Resolve', 'sessions': 2, 'hours': 1, 'fps': 60, 'low': 30}
+        known = {**steam, 'steam': 730, 'name': 'Counter-Strike 2', 'exe': 'cs2'}
+        for i in range(3): self.assertEqual(self.ask('/v1/reports', self.rep(i, new=[steam, app, known] if i < 2 else [steam]))[0], 200)
+        r = self.seen()['new']
+        self.assertEqual([(g['name'], g['n'], g['hours']) for g in r], [('Sky Tower Tactics', 3, 15.0), ('Counter-Strike 2', 2, 10.0), ('DaVinci Resolve', 2, 2.0)], 'a known name with an exe the list misses is kept too')
+        self.assertEqual((r[0]['steam'], r[0]['exes'], r[0]['limits'], r[0]['fps'], r[2]['publishers']), (123456, {'SkyTower': 3}, {'GPU': 3}, 70, {'Blackmagic Design Pty. Ltd.': 2}))
+        for bad in ({**steam, 'store': 'disk'}, {**steam, 'steam': 0}, {**app, 'by': ''}, {**steam, 'by': 'Me'}, {**steam, 'exe': 'C:/Users/me/x'}, {**steam, 'kind': 'thesis'}, {**steam, 'steam': '1'}, {**app, 'steam': 5}, {**steam, 'limit': 'x'}):
+            self.assertEqual(self.ask('/v1/reports', self.rep(5, new=[bad]))[0], 400, bad)
+        self.assertEqual(self.ask('/v1/reports', self.rep(5, new=[steam] * 31))[0], 400, 'thirty at most')
+        self.ask('/v1/reports', {'id': f'{0:030d}'}, 'DELETE'); self.assertEqual(self.seen()['new'][0]['n'], 2, 'deleting a report takes its names along')
+
     def test_reports_age(self):
         """A report nobody renewed goes after two years, with its games."""
         import sqlite3, time
@@ -136,10 +150,10 @@ class Server(unittest.TestCase):
     def test_insights_tool(self):
         """tools/insights.py understands what the server says."""
         import subprocess
-        for i in range(3): self.ask('/v1/reports', self.rep(i, cpu='AMD Ryzen 10 77X', alerts={'heatsoon': [20, 2]}, bench={'total': 900, 'graphics': 3000}))
+        for i in range(3): self.ask('/v1/reports', self.rep(i, cpu='AMD Ryzen 10 77X', alerts={'heatsoon': [20, 2]}, bench={'total': 900, 'graphics': 3000}, new=[{'kind': 'game', 'store': 'steam', 'steam': 123456, 'name': 'Sky Tower Tactics', 'exe': 'SkyTower', 'hours': 2, 'fps': 90, 'low': 50, 'limit': 'CPU'}]))
         here = pathlib.Path(__file__).resolve().parent; run = lambda *a: subprocess.run([sys.executable, *map(str, a)], capture_output=True, text=True, encoding='utf-8', check=True).stdout
         p = pathlib.Path(self.dir, 'i.json'); p.write_text(run(here / 'notchhud_server.py', '--insights', '--data', os.path.join(self.dir, 't.db')), 'utf-8'); text = run(here.parent / 'tools/insights.py', p)
-        for want in ('Reports from 3 PCs. Versions: 3.1.0 (3)', 'AMD Ryzen 10 77X: 3 PCs, reports a limit of 95°', 'Radeon RX 570: no gpu power on 3 of 3 PCs', 'Radeon RX 570: games.json says 85, the benchmark about 255 (3 PCs)', 'heatsoon: came true 6 of 60 times (3 PCs)', 'Radeon RX 570, 1920×1080, high settings: 110 FPS, 1% low 60 (3 PCs)'): self.assertIn(want, text)
+        for want in ('Reports from 3 PCs. Versions: 3.1.0 (3)', 'AMD Ryzen 10 77X: 3 PCs, reports a limit of 95°', 'Radeon RX 570: no gpu power on 3 of 3 PCs', 'Radeon RX 570: games.json says 85, the benchmark about 255 (3 PCs)', 'heatsoon: came true 6 of 60 times (3 PCs)', 'Radeon RX 570, 1920×1080, high settings: 110 FPS, 1% low 60 (3 PCs)', 'Sky Tower Tactics (Steam 123456): new game SkyTower; 3 PCs, 6.0 h, 90 FPS, 1% low 50, held back by CPU (3)'): self.assertIn(want, text)
 
     def test_site_waits(self):
         a = self.ask('/v1/site')[1]

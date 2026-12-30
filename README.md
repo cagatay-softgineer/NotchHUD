@@ -125,7 +125,8 @@ Hours for each day, the games you played most with their FPS, the smoothest and 
 ### Help improve NotchHUD, if you like
 NotchHUD asks once, in a quiet moment, whether it may send measurements to its developer. **Nothing is sent before you say yes**, and closing the question means no.
 - **Sent, once a day at most:** your parts with their temperature limits and the sensors that give nothing, memory, graphics driver, versions of Windows and NotchHUD, benchmark scores, how often forecasts came true, and for games in NotchHUD's list a summary: sessions, hours, FPS, stutters and what they went together with, load, temperatures, clock, video memory, throttling, shortage of memory, resolution, how high the settings are and what the limit was. A new report replaces the last one.
-- **Never sent:** your name, files, other programs, games NotchHUD does not know, or when you played.
+- **Only with a second tick,** *Also name games and apps NotchHUD doesn't know yet* (off unless you tick it): for games installed through Steam or Epic, their store name (and Steam number), and for apps signed by a publisher Windows trusts, the product and publisher name, each with its exe name, sessions, hours, average FPS, 1% low and what the limit was. So that support for them can be added. A program with neither, such as one you made yourself, is never named.
+- **Never sent:** your name, files, other programs, or when you played.
 - **What it is for:** parts and limits the lists lack, sensors that do not work on some hardware, better advice on settings, and fewer false warnings. It is not shown on the website.
 - *Settings → Advanced* has the switch, *What is sent?* with every letter of it, and *Delete what was sent*. Reports are kept under a random number of their own, apart from results you shared, and are deleted two years after the last one.
 

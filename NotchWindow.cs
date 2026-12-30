@@ -44,6 +44,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         public Size Picture;          // the game's window, without its frame
         public Dictionary<string, int[]>? Forecasts; // the advisor's score sheet for this session
         public string Version = "";   // of the game's exe
+        public Origin? Origin;        // for a program NotchHUD does not know: the store or publisher that named it
         public volatile List<Check>? Checks;   // pre-flight results, filled in from a worker thread
         public long ChecksTick;
         public readonly List<float> Timeline = new(); // average FPS per bucket over the session
@@ -960,6 +961,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                 if (title.Length < 2) title = (info.FileDescription ?? "").Trim();
                 title = title.Replace("®", "").Replace("™", "").Replace("©", "").Replace("  ", " ").Trim();
                 if (title.Length >= 2) s.Name = title;
+                if (GameList.Current.ByExe(s.Exe) == null) { string where = path; ThreadPool.QueueUserWorkItem(_ => { try { s.Origin = Origins.Of(where); } catch { } }); }
                 try
                 {
                     using var icon = Icon.ExtractAssociatedIcon(path);
@@ -1109,6 +1111,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             Kind = kind,
             Game = s.Name,
             Exe = s.Key,
+            Origin = s.Origin,
             Start = start,
             Seconds = (int)h.Seconds,
             Avg = h.AvgFps,

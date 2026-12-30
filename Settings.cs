@@ -770,7 +770,13 @@ sealed class SettingsForm : Form
         Note("Sends measurements of your parts and of games in NotchHUD's list to its developer, once a day at most: no name, no files, no times. A new report replaces the last one.");
         // Asked here means asked: the question does not come up any more.
         Check("Send anonymous measurements", C.Improve, v => (C.Improve, C.ImproveAsked) = (v, true));
-        Btn("What is sent?", 28, _y, 160, () => Community.Show(this, _host.ImproveMessage(C.ImproveId)));
+        Check("Also name games and apps NotchHUD doesn't know yet", C.ImproveNames, v => C.ImproveNames = v);
+        Note("Only games from Steam or Epic, by their store name, and apps signed by their publisher, by product and publisher. Programs without either are never named. So that support for them can be added.");
+        Btn("What is sent?", 28, _y, 160, async () =>
+        {
+            var m = await Task.Run(() => _host.ImproveMessage(C.ImproveId));
+            if (!IsDisposed) Community.Show(this, m);
+        });
         Btn("Delete what was sent", 196, _y, 210, async () =>
         {
             if (MessageBox.Show(this, "Switch this off and delete everything this PC has sent for improving NotchHUD?", "Delete what was sent", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;

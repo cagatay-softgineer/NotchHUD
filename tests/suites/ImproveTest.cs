@@ -251,6 +251,35 @@ static class ImproveTestMain
             Is(!Of(R(cs2, r => r.Gpu = "Other card")).ContainsKey("games"), "sessions on other parts");
             Is(!Of(R(cs2, r => r.Seconds = 200)).ContainsKey("games"), "short sessions");
             Is(!Of(R(cs2, r => r.Kind = "benchmark")).ContainsKey("games"), "runs of the benchmark");
+            // games and apps NotchHUD does not know: only with the second yes, and only what a store or a publisher named
+            JsonObject Named(bool names, Func<string, Origin?> look, params SessionRecord[] rs) => Improve.Message(new string ('a', 40), new Part("AMD Ryzen 7 9800X3D", null, 0, ""), new Part("Radeon RX 570 Series", null, 0, ""), 32, 4096, new(), "", null, rs.Select(r =>
+            {
+                (r.Cpu, r.Gpu) = ("AMD Ryzen 7 9800X3D", "Radeon RX 570 Series");
+                return r;
+            }).ToList(), names, look);
+            var sky = new Origin("steam", 123456, "Sky Tower Tactics", "");
+            var resolve = new Origin("signed", 0, "DaVinci Resolve", "Blackmagic Design Pty. Ltd.");
+            Origin? Look(string exe) => exe == "Resolve" ? resolve : exe == "java:Secret" ? sky : null;
+            Is(!Named(false, Look, R("SkyTower", r => r.Origin = sky), R("Resolve")).ContainsKey("new"), "nothing without the second yes");
+            var named = Named(true, Look, R("SkyTower", r => r.Origin = sky), R("SkyTower", r => r.Origin = sky), R("Resolve"), R("MyThesis"), R("java:Secret"), R("Unsigned", r => r.Origin = new("signed", 0, "Thing", "")), R(cs2, r => r.Origin = sky));
+            var fresh = named["new"]!.AsArray();
+            Is(fresh.Count == 2, "only store games and signed apps: " + fresh.ToJsonString());
+            Is((string)fresh[0]!["kind"]! == "game" && (int)fresh[0]!["steam"]! == 123456 && (string)fresh[0]!["name"]! == "Sky Tower Tactics" && (int)fresh[0]!["sessions"]! == 2 && (double)fresh[0]!["hours"]! == 1 && !((JsonObject)fresh[0]!).ContainsKey("by"), "a Steam game " + fresh[0]!.ToJsonString());
+            Is((string)fresh[1]!["kind"]! == "app" && (string)fresh[1]!["by"]! == "Blackmagic Design Pty. Ltd." && (string)fresh[1]!["exe"]! == "Resolve" && !((JsonObject)fresh[1]!).ContainsKey("steam"), "a signed app " + fresh[1]!.ToJsonString());
+            Is(!named.ToJsonString().Contains("Secret") && !named.ToJsonString().Contains("MyThesis") && !named.ToJsonString().Contains("John"), "nothing else: " + named.ToJsonString());
+            Is(named["games"]!.AsArray().Count == 1, "a known game stays where it was");
+            Is(Do(Community.Send(c.CommunityUrl, named, "/v1/reports")) == "", "the server takes them");
+            var own = Origins.Signed(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"));
+            Is(own is null || own.By.Contains("Microsoft"), "Windows' own files are Microsoft's, when signed in the file: " + own);
+            string chrome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe");
+            if (File.Exists(chrome))
+                Is(Origins.Signed(chrome) is { Store: "signed", By: "Google LLC", Name: "Google Chrome" }, "a signed app: " + Origins.Signed(chrome));
+            string bare = Path.Combine(Path.GetTempPath(), "notchhud-unsigned-test.exe");
+            File.Copy(Environment.SystemDirectory + "\\..\\System32\\notepad.exe", bare, true);
+            Is(Origins.Signed(bare) is null || Origins.Signed(bare)!.By.Contains("Microsoft"), "a copy keeps only its own signature");
+            File.WriteAllBytes(bare, new byte[] { 0x4D, 0x5A, 0, 0 });
+            Is(Origins.Signed(bare) is null, "an unsigned file has no publisher");
+            File.Delete(bare);
             // settings and size
             var info = GameList.Current.ByExe(cs2)!;
             var prof = GameList.Current.Profiles[info.Profile];
