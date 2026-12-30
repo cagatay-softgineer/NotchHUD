@@ -216,6 +216,7 @@ class Server(unittest.TestCase):
         self.assertEqual(self.raw('/og.jpg')[0].headers['Content-Type'], 'image/jpeg')
         self.assertEqual(self.raw('/security.txt')[0].status, 404)
         self.assertIn(b'<user>', self.raw('/BingSiteAuth.xml')[1], 'Bing Webmaster Tools reads it')
+        self.assertIn(f'<meta name="msvalidate.01" content="{S.BING}">'.encode(), self.raw('/')[1]); self.assertIn(S.BING.encode(), self.raw('/BingSiteAuth.xml')[1])
         r, body = self.raw('/google29b165fe2837219d.html'); self.assertEqual((r.status, body), (200, b'google-site-verification: google29b165fe2837219d.html'))
 
     def test_release(self):

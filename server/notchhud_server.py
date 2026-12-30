@@ -337,6 +337,7 @@ LOCALES = {'en': 'en_US', 'tr': 'tr_TR', 'de': 'de_DE', 'es': 'es_ES'}
 # What search engines and AI assistants are told a page is, besides its own title and description.
 # Files search engines ask for to prove the site is ours (Google Search Console). They hold only their own name.
 VERIFY = ('google29b165fe2837219d.html',)
+BING = 'C74628BCC487168FED1C4FD66B365C58'  # the same code as in BingSiteAuth.xml, for Bing's meta-tag check
 KINDS = {'index': 'WebPage', 'download': 'WebPage', 'features': 'WebPage', 'compare': 'WebApplication', 'supported': 'WebPage', 'privacy': 'WebPage'}
 
 
@@ -382,7 +383,7 @@ def render(page, slug, lang, W, release, mark):
         graph.append({'@type': 'FAQPage', '@id': url + '#faq', 'inLanguage': lang, 'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in faq]})
     data = json.dumps({'@context': 'https://schema.org', '@graph': graph}, ensure_ascii=False).replace('<', '\\u003c')
     head = [f'<link rel="canonical" href="{url}">', *(f'<link rel="alternate" hreflang="{l}" href="{SITE + at(l, slug)}">' for l in LOCALES),
-            f'<link rel="alternate" hreflang="x-default" href="{SITE + at("en", slug)}">', '<meta name="robots" content="index, follow, max-image-preview:large">',
+            f'<link rel="alternate" hreflang="x-default" href="{SITE + at("en", slug)}">', '<meta name="robots" content="index, follow, max-image-preview:large">', f'<meta name="msvalidate.01" content="{BING}">',
             '<meta property="og:site_name" content="NotchHUD">', '<meta property="og:type" content="website">', f'<meta property="og:url" content="{url}">',
             f'<meta property="og:title" content="{esc(title)}">', f'<meta property="og:description" content="{esc(desc)}">', f'<meta property="og:locale" content="{LOCALES[lang]}">',
             *(f'<meta property="og:locale:alternate" content="{c}">' for l, c in LOCALES.items() if l != lang),
