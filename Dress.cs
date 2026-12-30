@@ -10,9 +10,10 @@ namespace NotchHUD;
 /// </summary>
 static class Dress
 {
-    static readonly Color Header = Color.FromArgb(32, 32, 36), Line = Color.FromArgb(58, 58, 65), Edge = Color.FromArgb(70, 70, 78);
-    internal static readonly Color Chosen = Color.FromArgb(52, 62, 80);
-    static readonly Color ChosenQuiet = Color.FromArgb(44, 48, 57), Off = Color.FromArgb(118, 120, 128), Tick = Color.FromArgb(76, 160, 255);
+    static readonly Color Header = Color.FromArgb(24, 24, 28), Line = Color.FromArgb(46, 46, 53);
+    internal static readonly Color Chosen = Color.FromArgb(44, 46, 56);
+    static readonly Color ChosenQuiet = Color.FromArgb(34, 35, 42), Off = Color.FromArgb(118, 120, 128);
+    static Color Tick => Dark.Accent;
 
     public static void Watch(Control root)
     {
@@ -31,7 +32,36 @@ static class Dress
 
     // ------------------------------------------------------------ buttons
 
-    /// <summary>.NET's dark renderer puts a light frame around every flat button, also around those that want none.</summary>
+    // ------------------------------------------------------------ kinds of buttons
+
+    /// <summary>What a button is for: the one main action of a window, one that deletes or cannot be undone, or a page of a menu.</summary>
+    public enum Kind { Plain, Main, Danger, Nav }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Button, object> Kinds = new();
+
+    /// <summary>The one thing a window is for, in the accent: Apply, Start, Send.</summary>
+    public static T Primary<T>(T b) where T : Button { Kinds.AddOrUpdate(b, Kind.Main); b.Invalidate(); return b; }
+
+    /// <summary>Deletes or cannot be undone: red, and it always asks first.</summary>
+    public static T Danger<T>(T b) where T : Button { Kinds.AddOrUpdate(b, Kind.Danger); b.Invalidate(); return b; }
+
+    /// <summary>A page in a menu at the side: no frame, the chosen one filled.</summary>
+    public static T Nav<T>(T b) where T : Button { Kinds.AddOrUpdate(b, Kind.Nav); b.Invalidate(); return b; }
+
+    public static Kind KindOf(Button b) => Kinds.TryGetValue(b, out var k) ? (Kind)k : Kind.Plain;
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Button, object> Behinds = new();
+
+    /// <summary>What is drawn behind a button that sits on a card, for its round corners: the card, not the window.</summary>
+    public static void Behind(Button b, Color c) { Behinds.AddOrUpdate(b, c); b.Invalidate(); }
+
+    static readonly Color DangerText = Color.FromArgb(255, 143, 143), DangerEdge = Color.FromArgb(90, 42, 46), DangerOver = Color.FromArgb(46, 26, 29);
+
+    /// <summary>
+    /// .NET's dark renderer puts a light frame around every flat button, also around those that want none. Here they
+    /// have round corners and three kinds: the main one filled with the accent, the others with a frame, and red for
+    /// those that delete.
+    /// </summary>
     static void Button(Button b)
     {
         bool over = false, down = false;
@@ -45,26 +75,68 @@ static class Dress
             var g = e.Graphics;
             var r = b.ClientRectangle;
             var look = b.FlatAppearance;
-            var fill = !b.Enabled ? b.BackColor
-                : down ? look.MouseDownBackColor.IsEmpty ? ControlPaint.Light(b.BackColor, .15f) : look.MouseDownBackColor
-                : over ? look.MouseOverBackColor.IsEmpty ? ControlPaint.Light(b.BackColor, .08f) : look.MouseOverBackColor : b.BackColor;
-            using (var back = new SolidBrush(fill)) g.FillRectangle(back, r);
-            bool focus = b.Focused && b.Enabled && Keys();
-            if (look.BorderSize > 0 || focus)
+            var kind = KindOf(b);
+            float k = b.DeviceDpi / 96f;
+            // Round corners show what is behind the button.
+            using (var behind = new SolidBrush(Behinds.TryGetValue(b, out var under) ? (Color)under : b.Parent?.BackColor ?? Dark.Back)) g.FillRectangle(behind, r);
+            Color fill, ink = b.ForeColor, edge = look.BorderColor.IsEmpty ? Dark.Edge : look.BorderColor;
+            bool frame = look.BorderSize > 0;
+            if (kind == Kind.Main && b.Enabled)
             {
-                using var pen = new Pen(focus ? Tick : look.BorderColor.IsEmpty ? Edge : look.BorderColor);
-                g.DrawRectangle(pen, 0, 0, r.Width - 1, r.Height - 1);
+                var a = Dark.Accent;
+                fill = down ? ControlPaint.Dark(a, .08f) : over ? ControlPaint.Light(a, .25f) : a;
+                ink = Dark.OnAccent;
+                frame = false;
+            }
+            else if (kind == Kind.Danger)
+            {
+                fill = !b.Enabled ? b.BackColor : over || down ? DangerOver : b.BackColor;
+                ink = DangerText;
+                edge = DangerEdge;
+                frame = true;
+            }
+            else
+                fill = !b.Enabled ? b.BackColor
+                    : down ? look.MouseDownBackColor.IsEmpty ? ControlPaint.Light(b.BackColor, .15f) : look.MouseDownBackColor
+                    : over ? look.MouseOverBackColor.IsEmpty ? ControlPaint.Light(b.BackColor, .08f) : look.MouseOverBackColor : b.BackColor;
+            var was = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var shape = new RectangleF(.5f, .5f, r.Width - 1, r.Height - 1);
+            float round = kind == Kind.Nav ? 7 * k : Math.Min(6 * k, r.Height / 2f);
+            using (var path = Shapes.Round(shape, round))
+            {
+                using (var back = new SolidBrush(fill)) g.FillPath(back, path);
+                bool focus = b.Focused && b.Enabled && Keys();
+                if (frame || focus)
+                    using (var pen = new Pen(focus ? Dark.Accent : edge, focus ? 1.5f * k : 1f))
+                        g.DrawPath(pen, path);
             }
             // The chosen page of a menu has a bar at its left edge.
             if (!look.CheckedBackColor.IsEmpty)
-                using (var bar = new SolidBrush(look.CheckedBackColor)) g.FillRectangle(bar, 0, 8, 3, r.Height - 16);
+                using (var bar = new SolidBrush(look.CheckedBackColor))
+                using (var path = Shapes.Round(new RectangleF(0, 9 * k, 3 * k, r.Height - 18 * k), 1.5f * k))
+                    g.FillPath(bar, path);
+            g.SmoothingMode = was;
             var side = b.TextAlign is ContentAlignment.MiddleLeft or ContentAlignment.TopLeft or ContentAlignment.BottomLeft ? TextFormatFlags.Left
                 : b.TextAlign is ContentAlignment.MiddleRight or ContentAlignment.TopRight or ContentAlignment.BottomRight ? TextFormatFlags.Right : TextFormatFlags.HorizontalCenter;
             var text = Rectangle.FromLTRB(r.Left + b.Padding.Left + 3, r.Top + b.Padding.Top, r.Right - b.Padding.Right - 3, r.Bottom - b.Padding.Bottom);
-            TextRenderer.DrawText(g, b.Text, b.Font, text, b.Enabled ? b.ForeColor : Off, side | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | (b.UseMnemonic ? 0 : TextFormatFlags.NoPrefix) | TextFormatFlags.HidePrefix);
+            var font = kind == Kind.Main && b.Font.Bold == false ? Semibold(b.Font) : b.Font;
+            TextRenderer.DrawText(g, b.Text, font, text, b.Enabled ? ink : Off, side | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | (b.UseMnemonic ? 0 : TextFormatFlags.NoPrefix) | TextFormatFlags.HidePrefix);
         };
         // The frame around the chosen button is for people who use the keyboard; Windows says who does.
         bool Keys() => (SendMessageW(b.Handle, 0x129 /* WM_QUERYUISTATE */, 0, 0) & 1) == 0;
+    }
+
+    static readonly Dictionary<(float, GraphicsUnit), Font> Semibolds = new();
+
+    /// <summary>The letters of a main button, a little stronger. Kept, not made for every paint.</summary>
+    static Font Semibold(Font f)
+    {
+        lock (Semibolds)
+        {
+            if (!Semibolds.TryGetValue((f.Size, f.Unit), out var s)) Semibolds[(f.Size, f.Unit)] = s = new Font("Segoe UI Semibold", f.Size, f.Unit);
+            return s;
+        }
     }
 
     // ------------------------------------------------------------ plain lists

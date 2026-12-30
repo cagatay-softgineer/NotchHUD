@@ -38,10 +38,10 @@ sealed class HistoryForm : Form
         bar.Controls.Add(_games);
         bar.Controls.Add(_totals);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 440, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 9, 8, 0), WrapContents = false };
-        _delete = Btn("Delete…", 80, DeleteSelected);
+        _delete = Dress.Danger(Btn("Delete…", 80, DeleteSelected));
         _export = Btn("Export CSV…", 100, Export);
         _compare = Btn("Compare two", 100, Compare);
-        _report = Btn("Report", 80, OpenReport);
+        _report = Dress.Primary(Btn("Report", 80, OpenReport));
         buttons.Controls.AddRange(new Control[] { _delete, _export, _compare, _report });
         bar.Controls.Add(buttons);
 
@@ -114,7 +114,7 @@ sealed class HistoryForm : Form
         foreach (var r in Enumerable.Reverse(shown))
             _list.Items.Add(new ListViewItem(new[]
             {
-                r.Start.ToString("yyyy-MM-dd HH:mm"), r.Game, r.Kind == "benchmark" ? "Benchmark" : "Session", Clock(r.Seconds),
+                Dark.When(r.Start), r.Game, r.Kind == "benchmark" ? "Benchmark" : "Session", Clock(r.Seconds),
                 r.Avg.ToString("0"), r.Low1.ToString("0"), r.Low01.ToString("0"), r.Stutters.ToString(),
                 r.MaxCpuTemp > 0 ? r.MaxCpuTemp.ToString("0") + "°" : "–", r.MaxGpuTemp > 0 ? r.MaxGpuTemp.ToString("0") + "°" : "–",
                 r.Limit, r.Smoothness.ToString(), r.ThrottleSeconds >= 10 ? $"{r.ThrottleSeconds}s {r.ThrottleWhat}" : "–", r.Note,
@@ -162,7 +162,7 @@ sealed class HistoryForm : Form
     {
         var gone = Selected();
         if (gone.Count == 0 || _sample) return;
-        string what = gone.Count == 1 ? $"the {gone[0].Game} {gone[0].Kind} of {gone[0].Start:yyyy-MM-dd HH:mm}" : $"{gone.Count} records";
+        string what = gone.Count == 1 ? $"the {gone[0].Game} {gone[0].Kind} of {Dark.When(gone[0].Start)}" : $"{gone.Count} records";
         if (MessageBox.Show(this, $"Delete {what}? This cannot be undone.", "Delete from history",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         string game = _games.Text;
@@ -279,7 +279,7 @@ sealed class HistoryChart : Control
         g.DrawString(L.T("Hours played"), title, ink, Px(14), Px(8));
         float top = Px(34), row = (Height - top - Px(8)) / Math.Max(_bars.Count, 5), label = Px(230);
         double max = Math.Max(0.01, _bars.Max(b => b.hours));
-        using var fill = new SolidBrush(AvgColor);
+        using var fill = new SolidBrush(Dark.Accent); // hours are no frame rate: the colour of the windows
         using var fmt = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
         for (int i = 0; i < _bars.Count; i++)
         {

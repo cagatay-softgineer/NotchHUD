@@ -16,9 +16,146 @@ class Button : System.Windows.Forms.Button
     [AllowNull] public override string Text { get => base.Text; set => base.Text = L.T(value); }
 }
 
+/// <summary>
+/// A box to tick in the accent of the theme, where Windows has its blue one and in the same place. With
+/// <see cref="Switch"/> it is a switch at the right end instead, with its text on the left: a setting that is on or off.
+/// </summary>
 class CheckBox : System.Windows.Forms.CheckBox
 {
     [AllowNull] public override string Text { get => base.Text; set => base.Text = L.T(value); }
+
+    bool _switch, _over;
+
+    /// <summary>A switch at the right edge, the text left of it.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool Switch { get => _switch; set { _switch = value; Invalidate(); } }
+
+    public CheckBox() => SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+
+    float K => DeviceDpi / 96f;
+
+    /// <summary>Room the switch takes at the right, with the gap before it.</summary>
+    internal const int SwitchRoom = 56;
+
+    /// <summary>How wide the text may be.</summary>
+    public int TextWidth => Math.Max(1, Width - (int)Math.Round((_switch ? SwitchRoom : 19) * K));
+
+    public override Size GetPreferredSize(Size proposed)
+    {
+        var text = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPrefix);
+        return new Size(text.Width + (int)Math.Round((_switch ? SwitchRoom : 21) * K), Math.Max(text.Height + 4, (int)(_switch ? 24 * K : 17 * K)));
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { _over = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _over = false; Invalidate(); base.OnMouseLeave(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var back = BackColor.A == 255 ? BackColor : Parent?.BackColor ?? Dark.Back;
+        g.Clear(back);
+        float k = K;
+        var accent = Dark.Accent;
+        bool on = CheckState != CheckState.Unchecked, focus = Focused && ShowFocusCues;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Rectangle text;
+        if (_switch)
+        {
+            float w = 38 * k, h = 22 * k, x = Width - w - 1, y = (Height - h) / 2;
+            var track = new RectangleF(x, y, w, h);
+            using (var path = Shapes.Round(track, h / 2))
+            using (var fill = new SolidBrush(!Enabled ? Dark.Field : on ? accent : _over ? Color.FromArgb(60, 60, 68) : Color.FromArgb(52, 52, 60)))
+                g.FillPath(fill, path);
+            float d = h - 6 * k;
+            using (var knob = new SolidBrush(!Enabled ? Dark.Edge : on ? Dark.OnAccent : Dark.Dim))
+                g.FillEllipse(knob, on ? x + w - d - 3 * k : x + 3 * k, y + 3 * k, d, d);
+            if (focus)
+                using (var path = Shapes.Round(RectangleF.Inflate(track, 2 * k, 2 * k), h / 2 + 2 * k))
+                using (var pen = new Pen(accent, 1.2f * k))
+                    g.DrawPath(pen, path);
+            text = new Rectangle(0, 0, TextWidth, Height);
+        }
+        else
+        {
+            float s = 14 * k, x = 1 * k, y = CheckAlign is ContentAlignment.TopLeft ? 2 * k : (Height - s) / 2;
+            var box = new RectangleF(x, y, s, s);
+            using (var path = Shapes.Round(box, 3.5f * k))
+            {
+                using (var fill = new SolidBrush(on && Enabled ? accent : Dark.Field)) g.FillPath(fill, path);
+                using var edge = new Pen(focus ? accent : on && Enabled ? accent : _over ? Dark.Dim : Color.FromArgb(110, 110, 120), focus ? 1.6f * k : 1f * k);
+                g.DrawPath(edge, path);
+            }
+            if (CheckState == CheckState.Checked)
+            {
+                using var pen = new Pen(Enabled ? Dark.OnAccent : Dark.Dim, 1.8f * k) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+                g.DrawLines(pen, new[] { new PointF(x + s * .24f, y + s * .52f), new PointF(x + s * .43f, y + s * .71f), new PointF(x + s * .77f, y + s * .3f) });
+            }
+            else if (CheckState == CheckState.Indeterminate)
+                using (var pen = new Pen(Dark.OnAccent, 1.8f * k)) g.DrawLine(pen, x + s * .26f, y + s / 2, x + s * .74f, y + s / 2);
+            int from = (int)Math.Round(19 * k);
+            text = new Rectangle(from, 0, Math.Max(1, Width - from), Height);
+        }
+        // Windows centres only single lines; a text of two is centred here.
+        const TextFormatFlags flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+        int high = TextRenderer.MeasureText(g, Text, Font, new Size(text.Width, 9999), flags).Height;
+        if (!(CheckAlign is ContentAlignment.TopLeft && !_switch) && high < text.Height) text = new Rectangle(text.X, (text.Height - high) / 2, text.Width, high);
+        TextRenderer.DrawText(g, Text, Font, text, Enabled ? ForeColor : Dark.Dim, flags);
+    }
+}
+
+/// <summary>A slider in the accent of the theme: Windows finds the thumb and moves it, this one only draws.</summary>
+class TrackBar : System.Windows.Forms.TrackBar
+{
+    public TrackBar() => SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern nint SendMessageW(IntPtr h, int m, nint a, ref Box b);
+
+    protected override void OnValueChanged(EventArgs e) { base.OnValueChanged(e); Invalidate(); }
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (e.Button != MouseButtons.None) Invalidate(); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(BackColor.A == 255 ? BackColor : Parent?.BackColor ?? Dark.Back);
+        float k = DeviceDpi / 96f;
+        // Where Windows has its channel and thumb, so that a click goes where it is seen.
+        var channel = new Box(); var thumb = new Box();
+        if (IsHandleCreated) { SendMessageW(Handle, 0x400 + 26, 0, ref channel); SendMessageW(Handle, 0x400 + 25, 0, ref thumb); }
+        float left = channel.R > channel.L ? channel.L + (thumb.R - thumb.L) / 2f : 8 * k, right = channel.R > channel.L ? channel.R - (thumb.R - thumb.L) / 2f : Width - 8 * k;
+        float share = Maximum > Minimum ? (Value - Minimum) / (float)(Maximum - Minimum) : 0;
+        float x = thumb.R > thumb.L ? (thumb.L + thumb.R) / 2f : left + (right - left) * share, mid = Height / 2f;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        float t = 4 * k;
+        using (var path = Shapes.Round(new RectangleF(left, mid - t / 2, right - left, t), t / 2))
+        using (var rest = new SolidBrush(Color.FromArgb(52, 52, 60))) g.FillPath(rest, path);
+        if (x > left)
+            using (var path = Shapes.Round(new RectangleF(left, mid - t / 2, x - left, t), t / 2))
+            using (var done = new SolidBrush(Enabled ? Dark.Accent : Dark.Edge)) g.FillPath(done, path);
+        float d = 16 * k;
+        using (var knob = new SolidBrush(Enabled ? Dark.Text : Dark.Dim)) g.FillEllipse(knob, x - d / 2, mid - d / 2, d, d);
+        if (Focused && ShowFocusCues)
+            using (var pen = new Pen(Dark.Accent, 1.5f * k)) g.DrawEllipse(pen, x - d / 2 - 2 * k, mid - d / 2 - 2 * k, d + 4 * k, d + 4 * k);
+    }
+}
+
+/// <summary>Shapes the windows draw with.</summary>
+static class Shapes
+{
+    public static System.Drawing.Drawing2D.GraphicsPath Round(RectangleF r, float radius)
+    {
+        var p = new System.Drawing.Drawing2D.GraphicsPath();
+        float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
+        if (d <= 0) { p.AddRectangle(r); return p; }
+        p.AddArc(r.X, r.Y, d, d, 180, 90);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
 }
 
 class ToolStripMenuItem : System.Windows.Forms.ToolStripMenuItem

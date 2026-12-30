@@ -54,10 +54,10 @@ sealed class ChangesForm : Form
         _games.Items.AddRange(games.Cast<object>().ToArray());
         _games.SelectedIndex = games.Count > 0 ? 1 : 0; // the running game, or the one played last
         _since = new DatePicker { Left = 680, Top = 68, Width = 170, Format = DateTimePickerFormat.Custom, CustomFormat = "yyyy-MM-dd  HH:mm", MaxDate = DateTime.Now.AddDays(1) };
-        var add = Push("Add", 866);
+        var add = Dress.Primary(Push("Add", 866));
         add.Click += (_, _) => AddChange();
         AcceptButton = add;
-        _remove = Push("Remove", 972);
+        _remove = Dress.Danger(Push("Remove", 972));
         _remove.Enabled = false;
         _remove.Click += (_, _) => RemoveChange();
         _show = new ComboBox { Left = 1078, Top = 68, Width = 148, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text };
@@ -104,7 +104,7 @@ sealed class ChangesForm : Form
     Button Push(string text, int left)
     {
         var b = new Button { Text = text, Left = left, Top = 66, Width = 96, Height = 29, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text };
-        b.FlatAppearance.BorderColor = Color.FromArgb(70, 70, 76);
+        b.FlatAppearance.BorderColor = Dark.Edge;
         return b;
     }
 
@@ -156,7 +156,7 @@ sealed class ChangesForm : Form
         {
             var v = Changes.Judge(c, _all, changes);
             if (v.State >= 2 && !c.Told && !c.Found && _sample == null) Changes.MarkTold(c); // read here, so no pop-up later
-            _list.Items.Add(new ListViewItem(new[] { c.Text, c.Exe.Length == 0 ? "The whole PC" : c.Game, c.At.ToString("d MMM"), v.Text, v.Basis })
+            _list.Items.Add(new ListViewItem(new[] { c.Text, c.Exe.Length == 0 ? "The whole PC" : c.Game, Dark.Day(c.At), v.Text, v.Basis })
             {
                 Tag = c, ToolTipText = $"{c.Text}\n{v.Text}\n{v.Basis}",
                 ForeColor = v.State switch { 0 => Dark.Dim, 2 => Theme.Good, 3 or 4 => Theme.Warn, _ => Dark.Text },

@@ -867,7 +867,7 @@ sealed class SanityForm : Form
         };
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(10, 6, 0, 0), BackColor = Dark.Back };
-        _run = MakeButton("Run check");
+        _run = Dress.Primary(MakeButton("Run check"));
         _export = MakeButton("Export report…");
         _copy = MakeButton("Copy as text");
         _export.Enabled = _copy.Enabled = false;
@@ -893,7 +893,7 @@ sealed class SanityForm : Form
             Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, ScrollBars = ScrollBars.Vertical,
             BackColor = Dark.Field, ForeColor = Dark.Text, Text = "Select a finding to see what it means and how to fix it. Double-click to open its link.",
         };
-        _link = new LinkLabel { Dock = DockStyle.Bottom, Height = 24, LinkColor = Color.FromArgb(122, 167, 255), ActiveLinkColor = Color.White, Visible = false };
+        _link = new LinkLabel { Dock = DockStyle.Bottom, Height = 24, LinkColor = Dark.Link, ActiveLinkColor = Color.White, Visible = false };
         _link.LinkClicked += (_, _) => Open(_link.Tag as string);
         bottom.Controls.Add(_detail);
         bottom.Controls.Add(_link);

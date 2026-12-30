@@ -58,7 +58,7 @@ static class ShareTestMain
             foreach (Control x in box.Parent!.Controls)
                 if (x is Label or CheckBox)
                 {
-                    int w = x.Width - (x is CheckBox ? 22 : 0);
+                    int w = x is CheckBox tick ? tick.TextWidth : x.Width;
                     var need = TextRenderer.MeasureText(x.Text, x.Font, new Size(w, 9999), TextFormatFlags.WordBreak);
                     Is(need.Height <= x.Height + 2 && x.Bottom <= x.Parent!.Height, $"{lang} fits {need.Height}/{x.Height}: {x.Text}");
                     if (lang != "en" && x.Text.Length > 30)

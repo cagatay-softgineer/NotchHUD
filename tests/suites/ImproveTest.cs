@@ -365,7 +365,7 @@ static class ImproveTestMain
                 {
                     foreach (var x in Tree(top).Where(x => x is Label or Button or CheckBox && x.Text.Length > 0))
                     {
-                        int w = x.Width - (x is CheckBox ? 22 : x is Button ? 6 : 0);
+                        int w = x is CheckBox tick ? tick.TextWidth : x.Width - (x is Button ? 6 : 0);
                         var need = TextRenderer.MeasureText(x.Text, x.Font, new Size(w, 9999), x is Button ? TextFormatFlags.Default : TextFormatFlags.WordBreak);
                         Is(need.Height <= x.Height + 2 && need.Width <= w + 2, $"{lang} {where} {need.Width}×{need.Height} in {w}×{x.Height}: {x.Text}");
                     }
@@ -408,11 +408,11 @@ static class ImproveTestMain
                 };
                 sf.Show();
                 sf.Height = 1500;
-                sf.Open("Advanced");
+                sf.Open("Privacy and data");
                 Wait(80);
                 Fits(sf, "settings");
                 Shot(sf, "settings");
-                var box = Tree(sf).OfType<CheckBox>().ElementAt(2);
+                var box = Tree(sf).OfType<CheckBox>().ElementAt(0);
                 Is(!box.Checked, "unticked: " + box.Text);
                 k.ImproveAsked = false;
                 box.Checked = true;

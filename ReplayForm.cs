@@ -81,7 +81,7 @@ sealed class ReplayForm : Form
 
     sealed record Choice(SessionRecord Record)
     {
-        public override string ToString() => $"{Record.Game} · {Record.Start:yyyy-MM-dd HH:mm} · {Record.Stutters} stutters";
+        public override string ToString() => $"{Record.Game} · {Dark.When(Record.Start)} · {Record.Stutters} stutters";
     }
 
     static ListView Make(params (string name, int width)[] columns)

@@ -33,40 +33,104 @@ interface ISettingsHost
 }
 
 /// <summary>
-/// Settings, in pages: Appearance, Layout, Profiles, Behaviour, Alerts and Advanced.
+/// Settings, in five groups of pages: Look, Screens, Playing, Connections and System.
 /// Every change applies at once. Look and layout are saved into the profile in use.
 /// </summary>
 sealed class SettingsForm : Form
 {
     internal const string Coffee = "https://www.buymeacoffee.com/chato";
-    static readonly string[] Pages = { "Appearance", "Layout", "Profiles", "Cockpit", "Phone", "Connections", "Game mode", "Behaviour", "Alerts", "Performance", "Advanced" };
-    static readonly Color Side = Color.FromArgb(18, 18, 21);
-    static readonly Color Hover = Color.FromArgb(34, 34, 39);
+
+    /// <summary>The pages, in five groups. What was Advanced is three pages now: updates, hotkeys, and what leaves the PC.</summary>
+    static readonly (string Group, string[] Pages)[] Groups =
+    {
+        ("Look", new[] { "Appearance", "Layout", "Profiles" }),
+        ("Screens", new[] { "Cockpit", "Phone" }),
+        ("Playing", new[] { "Game mode", "Behaviour", "Alerts", "Performance" }),
+        ("Connections", new[] { "Connections" }),
+        ("System", new[] { "Updates and startup", "Hotkeys", "Privacy and data" }),
+    };
+    static readonly string[] Pages = Groups.SelectMany(g => g.Pages).ToArray();
+
+    /// <summary>One line under the title of each page: what it is for.</summary>
+    static readonly Dictionary<string, string> Leads = new()
+    {
+        ["Appearance"] = "Language, theme, and where the notch sits.",
+        ["Layout"] = "What the notch shows, and in what order.",
+        ["Profiles"] = "Sets of settings to switch between, also one for each game.",
+        ["Cockpit"] = "A full dashboard on a second screen.",
+        ["Phone"] = "The Cockpit on a phone or tablet in the same network.",
+        ["Game mode"] = "What changes while a game runs, and is put back after.",
+        ["Behaviour"] = "What NotchHUD does by itself.",
+        ["Alerts"] = "When NotchHUD speaks up, and from which numbers on.",
+        ["Performance"] = "How much NotchHUD itself may use.",
+        ["Connections"] = "Music, voice chat and streaming.",
+        ["Updates and startup"] = "Starting with Windows, and new versions.",
+        ["Hotkeys"] = "Shortcuts that work in every game.",
+        ["Privacy and data"] = "What leaves this PC, and the files that stay on it.",
+    };
+
+    static readonly Color Side = Color.FromArgb(22, 22, 26);
+    static readonly Color Hover = Color.FromArgb(34, 34, 40);
+    static readonly Color On = Color.FromArgb(40, 40, 48);
 
     readonly ISettingsHost _host;
-    const int NavWidth = 176;
+    const int NavWidth = 214;
     readonly Panel _nav = new() { Dock = DockStyle.Left, Width = NavWidth, BackColor = Side };
-    readonly Panel _content = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(0, 0, 0, 20) };
+    Panel _content = new Sheet { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(0, 0, 0, 20) };
     readonly List<Button> _navButtons = new();
-    string _page = "Appearance";
+    Panel? _list;
+    string _page = "Appearance", _query = "";
     int _y;
     Surface _surface = Surface.Game;
     string _selectedProfile = "";
 
+    /// <summary>The cards of the page: where each section begins and ends, in the numbers of the page.</summary>
+    readonly List<(int Top, int Bottom)> _cards = new();
+
     Config C => _host.Config;
-    static Color AccentOf(Config c) => Theme.Get(c.Accent).Light ? Theme.Get(c.Accent).Accent2 : Theme.Get(c.Accent).Accent;
+    static Color AccentOf(Config c) => Dark.Accent;
 
     public SettingsForm(ISettingsHost host)
     {
         _host = host;
-        Dark.Apply(this, "NotchHUD settings", new Size(780, 700));
+        Dark.Apply(this, "NotchHUD settings", new Size(844, 760));
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
         Controls.Add(_content);
         Controls.Add(_nav);
+        _content.Paint += PaintCards;
+        _content.Scroll += (_, _) => _content.Invalidate();
+        _content.MouseWheel += (_, _) => _content.Invalidate();
+        // A line between the menu and the page.
+        _nav.Paint += (_, e) => { using var p = new Pen(Dark.Line); e.Graphics.DrawLine(p, _nav.Width - 1, 0, _nav.Width - 1, _nav.Height); };
         BuildNav();
         ShowPage(_page);
         FormClosed += (_, _) => _host.ApplyHotkeys(); // in case it was closed while picking keys
+    }
+
+    /// <summary>The page: drawn without flicker, its cards behind what is on it.</summary>
+    sealed class Sheet : Panel
+    {
+        public Sheet() => SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+    }
+
+    void PaintCards(object? sender, PaintEventArgs e)
+    {
+        if (_cards.Count == 0) return;
+        float k = Dark.Grown(this);
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        int dy = _content.AutoScrollPosition.Y;
+        float right = _content.ClientSize.Width - 14 * k;
+        using var fill = new SolidBrush(Dark.Panel);
+        using var edge = new Pen(Color.FromArgb(40, 40, 46));
+        foreach (var (top, bottom) in _cards)
+        {
+            var r = new RectangleF(14 * k, top * k + dy, right - 14 * k, (bottom - top) * k);
+            using var path = Shapes.Round(r, 10 * k);
+            g.FillPath(fill, path);
+            g.DrawPath(edge, path);
+        }
     }
 
     /// <summary>Called when the profile in use changes from outside (tray, hotkey, a game starting).</summary>
@@ -80,57 +144,198 @@ sealed class SettingsForm : Form
 
     // ------------------------------------------------------------------ frame
 
+    /// <summary>
+    /// The menu at the side: the name and version, a search over every page, the pages in their groups, and at the
+    /// bottom the profile the changes go into and a way to say thanks.
+    /// </summary>
     void BuildNav()
     {
+        var old = _nav.Controls.Cast<Control>().ToList();
         _nav.Controls.Clear();
+        if (IsHandleCreated) BeginInvoke(() => { foreach (var c in old) c.Dispose(); }); else foreach (var c in old) c.Dispose();
         _navButtons.Clear();
-        _nav.Controls.Add(new Label
+
+        var list = _list = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Side };
+        var top = new Panel { Dock = DockStyle.Top, Height = 112, BackColor = Side };
+        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 100, BackColor = Side };
+        _nav.Controls.Add(list);
+        _nav.Controls.Add(top);
+        _nav.Controls.Add(bottom);
+
+        top.Controls.Add(new Label { Text = "NotchHUD", Left = 22, Top = 16, AutoSize = true, ForeColor = Dark.Text, Font = new Font("Segoe UI Semibold", 13f) });
+        top.Controls.Add(new Label { Text = "v" + Updater.CurrentText, Left = 23, Top = 42, AutoSize = true, ForeColor = Dark.Dim, Font = new Font("Segoe UI", 8.5f) });
+        // A field with round corners: the box itself has none, so it sits in one that is drawn.
+        var field = new Panel { Left = 12, Top = 68, Width = NavWidth - 24, Height = 32, BackColor = Side };
+        var search = new TextBox
         {
-            Text = "NotchHUD", Left = 20, Top = 20, AutoSize = true, ForeColor = Dark.Text,
-            Font = new Font("Segoe UI Semibold", 13f),
-        });
-        _nav.Controls.Add(new Label
+            Left = 30, Top = 8, Width = NavWidth - 24 - 40, BorderStyle = BorderStyle.None, BackColor = Dark.Field, ForeColor = Dark.Text,
+            PlaceholderText = "Search settings", Text = _query, Font = new Font("Segoe UI", 9.5f),
+        };
+        field.Paint += (_, e) =>
         {
-            Text = "v" + Updater.CurrentText, Left = 22, Top = 48, AutoSize = true, ForeColor = Dark.Dim,
-            Font = new Font("Segoe UI", 8.5f),
-        });
-        int y = 86;
-        foreach (string page in Pages)
-        {
-            var b = new Button
+            float k = field.DeviceDpi / 96f;
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = Shapes.Round(new RectangleF(.5f, .5f, field.Width - 1, field.Height - 1), 8 * k))
+            using (var fill = new SolidBrush(Dark.Field))
+            using (var pen = new Pen(search.Focused ? Dark.Accent : Dark.Edge))
             {
-                Text = "   " + page, Left = 0, Top = y, Width = NavWidth, Height = 38, FlatStyle = FlatStyle.Flat,
-                TextAlign = ContentAlignment.MiddleLeft, ForeColor = Dark.Text, BackColor = Side, Tag = page,
-                Font = new Font("Segoe UI", 10f), Cursor = Cursors.Hand,
-            };
-            b.FlatAppearance.BorderSize = 0;
-            b.FlatAppearance.MouseOverBackColor = Hover;
-            b.Click += (_, _) => ShowPage(page);
-            _nav.Controls.Add(b);
-            _navButtons.Add(b);
-            y += 40;
-        }
-
-        // A way to say thanks, on every page, above the profile.
-        var coffee = new Button
-        {
-            Text = "☕ " + L.T("Buy me a coffee"), Left = 14, Top = (int)(_nav.Height / Dark.Grown(this)) - 118, Width = NavWidth - 28, Height = 34,
-            Anchor = AnchorStyles.Left | AnchorStyles.Bottom, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Tag = "coffee",
-            BackColor = Color.FromArgb(255, 221, 0), ForeColor = Color.FromArgb(20, 20, 20), Font = new Font("Segoe UI Semibold", 9f),
+                g.FillPath(fill, path);
+                g.DrawPath(pen, path);
+            }
+            using var glass = new Pen(Dark.Dim, 1.5f * k);
+            g.DrawEllipse(glass, 11 * k, 9 * k, 10 * k, 10 * k);
+            g.DrawLine(glass, 19.5f * k, 17.5f * k, 24 * k, 22 * k);
         };
-        coffee.FlatAppearance.BorderSize = 0;
-        coffee.FlatAppearance.MouseOverBackColor = Color.FromArgb(255, 232, 70);
+        search.GotFocus += (_, _) => field.Invalidate();
+        search.LostFocus += (_, _) => field.Invalidate();
+        search.TextChanged += (_, _) => { _query = search.Text.Trim(); FillNav(); };
+        search.KeyDown += (_, e) =>
+        {
+            // Enter opens the first page that has it.
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            if (_navButtons.FirstOrDefault() is { Tag: string first }) ShowPage(first);
+        };
+        field.Controls.Add(search);
+        top.Controls.Add(field);
+
+        // Which profile the edits go into, and another one to edit.
+        bottom.Paint += (_, e) => { using var p = new Pen(Dark.Line); e.Graphics.DrawLine(p, 12, 0, bottom.Width - 12, 0); };
+        string edit = L.T("Editing profile") + (_host.ProfileByGame && _host.CurrentGame is { } g ? $" · {g.Name}" : "");
+        bottom.Controls.Add(new Label { Text = edit, Left = 14, Top = 10, Width = NavWidth - 28, Height = 18, ForeColor = Dark.Dim, Font = new Font("Segoe UI", 8.5f), AutoEllipsis = true });
+        var profile = new ComboBox
+        {
+            Left = 12, Top = 30, Width = NavWidth - 24, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat,
+            BackColor = Dark.Field, ForeColor = Dark.Text, MaxDropDownItems = 12,
+        };
+        DarkCombo(profile);
+        foreach (var p in C.Profiles) profile.Items.Add(p.Name);
+        if (profile.Items.Count == 0) profile.Items.Add(_host.ProfileInUse);
+        profile.SelectedIndex = Math.Max(0, C.Profiles.FindIndex(p => string.Equals(p.Name, _host.ProfileInUse, StringComparison.OrdinalIgnoreCase)));
+        profile.SelectionChangeCommitted += (_, _) =>
+        {
+            if (profile.SelectedItem is string name && !string.Equals(name, _host.ProfileInUse, StringComparison.OrdinalIgnoreCase))
+                BeginInvoke(() => _host.UseProfile(name, announce: true)); // the menu is built again from there
+        };
+        bottom.Controls.Add(profile);
+        // A way to say thanks, on every page: quiet, as a link.
+        var coffee = new Label
+        {
+            Text = "☕  " + L.T("Buy me a coffee"), Left = 14, Top = 68, AutoSize = true, ForeColor = Dark.Dim, Cursor = Cursors.Hand, Tag = "coffee",
+            Font = new Font("Segoe UI", 9f),
+        };
+        coffee.MouseEnter += (_, _) => coffee.ForeColor = Dark.Text;
+        coffee.MouseLeave += (_, _) => coffee.ForeColor = Dark.Dim;
         coffee.Click += (_, _) => { try { Process.Start(new ProcessStartInfo(Coffee) { UseShellExecute = true }); } catch { } };
-        _nav.Controls.Add(coffee);
+        bottom.Controls.Add(coffee);
 
-        // Which profile the edits go into.
-        var footer = new Label
-        {
-            Left = 16, Top = (int)(_nav.Height / Dark.Grown(this)) - 74, Anchor = AnchorStyles.Left | AnchorStyles.Bottom, Width = NavWidth - 24, Height = 64, ForeColor = Dark.Dim, Font = new Font("Segoe UI", 8.5f),
-            Text = "Editing profile\n" + _host.ProfileInUse + (_host.ProfileByGame && _host.CurrentGame is { } g ? $"\n(for {g.Name})" : ""),
-        };
-        _nav.Controls.Add(footer);
         Grow(_nav);
+        FillNav();
+    }
+
+    Dictionary<string, string>? _words;
+
+    /// <summary>The pages in their groups; while something is searched, only those that have it.</summary>
+    void FillNav()
+    {
+        if (_list is not { } list) return;
+        var shown = Pages.Where(p => _query.Length == 0 || Has(p, _query)).ToHashSet();
+        var old = list.Controls.Cast<Control>().ToList();
+        list.SuspendLayout();
+        list.Controls.Clear();
+        _navButtons.Clear();
+        int y = 2;
+        foreach (var (group, pages) in Groups)
+        {
+            if (!pages.Any(shown.Contains)) continue;
+            list.Controls.Add(new Label
+            {
+                Text = L.T(group).ToUpper(L.Dates), Left = 22, Top = y + 6, Width = NavWidth - 40, Height = 18, ForeColor = Color.FromArgb(143, 143, 153),
+                Font = new Font("Segoe UI Semibold", 7.5f),
+            });
+            y += 26;
+            foreach (string page in pages.Where(shown.Contains))
+            {
+                var b = Dress.Nav(new Button
+                {
+                    Text = page, Left = 10, Top = y, Width = NavWidth - 20, Height = 30, FlatStyle = FlatStyle.Flat, Padding = new Padding(8, 0, 0, 0),
+                    TextAlign = ContentAlignment.MiddleLeft, ForeColor = Dark.Text, BackColor = Side, Tag = page,
+                    Font = new Font("Segoe UI", 9.5f), Cursor = Cursors.Hand,
+                });
+                b.FlatAppearance.BorderSize = 0;
+                b.FlatAppearance.MouseOverBackColor = Hover;
+                b.Click += (_, _) => ShowPage(page);
+                list.Controls.Add(b);
+                _navButtons.Add(b);
+                y += 31;
+            }
+        }
+        if (shown.Count == 0)
+            list.Controls.Add(new Label { Text = "Nothing found", Left = 22, Top = y + 10, Width = NavWidth - 40, Height = 40, ForeColor = Dark.Dim });
+        Grow(list);
+        list.ResumeLayout();
+        if (IsHandleCreated) BeginInvoke(() => { foreach (var c in old) c.Dispose(); }); else foreach (var c in old) c.Dispose();
+        Mark();
+        // What was searched is on another page: that one opens.
+        if (_query.Length > 0 && shown.Count > 0 && !shown.Contains(_page)) ShowPage(Pages.First(shown.Contains));
+    }
+
+    /// <summary>Shows the chosen page in the menu.</summary>
+    void Mark()
+    {
+        foreach (var b in _navButtons)
+        {
+            bool on = (string)b.Tag! == _page;
+            b.BackColor = on ? On : Side;
+            b.ForeColor = on ? Color.White : Color.FromArgb(201, 201, 209);
+            b.Font = new Font(on ? "Segoe UI Semibold" : "Segoe UI", 9.5f);
+        }
+        BuildNavAccent();
+    }
+
+    /// <summary>Whether a page has the text, in its title, its group or anything written on it.</summary>
+    bool Has(string page, string text)
+    {
+        _words ??= Words();
+        return L.Dates.CompareInfo.IndexOf(_words[page], text, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+    }
+
+    /// <summary>Everything every page says, once: each is put together where it is not seen, read, and thrown away.</summary>
+    Dictionary<string, string> Words()
+    {
+        var words = new Dictionary<string, string>();
+        var (page, content, y, cards) = (_page, _content, _y, _cards.ToList());
+        try
+        {
+            foreach (string p in Pages)
+            {
+                using var scratch = new Panel();
+                _content = scratch;
+                _y = 0;
+                try { Build(p); } catch (Exception ex) { Log.Write($"Search in settings, {p}: {ex.Message}"); }
+                var sb = new System.Text.StringBuilder(L.T(p)).Append(' ').Append(L.T(Groups.First(g => g.Pages.Contains(p)).Group));
+                if (Leads.TryGetValue(p, out var lead)) sb.Append(' ').Append(L.T(lead));
+                void Read(Control c)
+                {
+                    foreach (Control x in c.Controls)
+                    {
+                        if (x is Label or ButtonBase) sb.Append(' ').Append(x.Text);
+                        if (x is ComboBox box) foreach (var i in box.Items) sb.Append(' ').Append(L.T(i?.ToString()));
+                        Read(x);
+                    }
+                }
+                Read(scratch);
+                words[p] = sb.ToString();
+            }
+        }
+        finally
+        {
+            (_page, _content, _y) = (page, content, y);
+            _cards.Clear();
+            _cards.AddRange(cards);
+        }
+        return words;
     }
 
     /// <summary>What is put together while the window is open comes after it was scaled, and has to catch up.</summary>
@@ -141,18 +346,14 @@ sealed class SettingsForm : Form
         foreach (Control c in parent.Controls) c.Scale(new SizeF(k, k));
     }
 
-    public void Open(string page) => ShowPage(page);
+    /// <summary>Opens a page. "Advanced", from before it was split, opens the first of its three.</summary>
+    public void Open(string page) => ShowPage(page == "Advanced" ? "Updates and startup" : page);
 
     void ShowPage(string page)
     {
+        if (!Pages.Contains(page)) page = Pages[0];
         _page = page;
-        foreach (var b in _navButtons)
-        {
-            bool on = (string)b.Tag! == page;
-            b.BackColor = on ? Hover : Side;
-            b.Font = new Font(on ? "Segoe UI Semibold" : "Segoe UI", 10f);
-        }
-        BuildNavAccent();
+        Mark();
         _content.SuspendLayout();
         // A drop-down list or button on this page may have asked for the new one and is still at work.
         // Destroying it now would crash inside Windows, so the old page goes once that is done.
@@ -161,8 +362,32 @@ sealed class SettingsForm : Form
         if (IsHandleCreated) BeginInvoke(() => { foreach (var c in old) c.Dispose(); });
         else foreach (var c in old) c.Dispose();
         _content.AutoScrollPosition = Point.Empty;
-        _y = 22;
+        _cards.Clear();
+        _y = 24;
         Title(page);
+        if (Leads.TryGetValue(page, out var lead))
+        {
+            _y -= 12;
+            Note(lead);
+            _y += 6;
+        }
+        Build(page);
+        EndCard();
+        _content.Controls.Add(new Label { Left = 0, Top = _y + 10, Width = 1, Height = 1 }); // bottom padding when scrolling
+        // What lies on a card has the colour of the card, round corners of buttons too.
+        foreach (Control c in _content.Controls)
+            if (_cards.Any(s => c.Top >= s.Top && c.Top < s.Bottom))
+            {
+                if (c is Label or CheckBox or TrackBar or QrBox || c.GetType() == typeof(Panel)) c.BackColor = Dark.Panel;
+                if (c is Button b) Dress.Behind(b, Dark.Panel);
+            }
+        Grow(_content);
+        _content.ResumeLayout();
+        _content.Invalidate();
+    }
+
+    void Build(string page)
+    {
         switch (page)
         {
             case "Appearance": AppearancePage(); break;
@@ -175,11 +400,10 @@ sealed class SettingsForm : Form
             case "Behaviour": BehaviourPage(); break;
             case "Alerts": AlertsPage(); break;
             case "Performance": PerformancePage(); break;
-            default: AdvancedPage(); break;
+            case "Hotkeys": HotkeysPage(); break;
+            case "Privacy and data": PrivacyPage(); break;
+            default: StartupPage(); break;
         }
-        _content.Controls.Add(new Label { Left = 0, Top = _y + 10, Width = 1, Height = 1 }); // bottom padding when scrolling
-        Grow(_content);
-        _content.ResumeLayout();
     }
 
     void Changed() => _host.Changed();
@@ -206,6 +430,7 @@ sealed class SettingsForm : Form
             about.Text = Theme.Get(v).About;
             swatch.Invalidate();
             BuildNavAccent();
+            BeginInvoke(() => Invalidate(true)); // switches, sliders and buttons take the new accent
         });
         swatch.Top = _y;
         swatch.Paint += (_, e) =>
@@ -383,7 +608,7 @@ sealed class SettingsForm : Form
                 else MessageBox.Show(this, "That name is empty or already used.", "Rename profile", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         });
-        Btn("Delete", bx, by + 160, 160, () =>
+        Dress.Danger(Btn("Delete", bx, by + 160, 160, () =>
         {
             if (Selected() is not { } p) return;
             if (C.Profiles.Count < 2) { MessageBox.Show(this, "Keep at least one profile.", "Delete profile"); return; }
@@ -392,7 +617,7 @@ sealed class SettingsForm : Form
             _host.DeleteProfile(p.Name);
             BuildNav();
             ShowPage("Profiles");
-        });
+        }));
         _y += 208;
         Btn("Export…", 28, _y, 110, () => ExportProfile(Selected()));
         Btn("Import…", 146, _y, 110, ImportProfile);
@@ -708,11 +933,11 @@ sealed class SettingsForm : Form
         Note("How often the Cockpit is drawn with new readings while you play. Without a game it follows the notch.");
     }
 
-    void AdvancedPage()
+    void StartupPage()
     {
         Header("SYSTEM");
         Check("Check GitHub for updates", C.CheckUpdates, v => C.CheckUpdates = v);
-        var auto = new CheckBox { Text = "Start with Windows", Left = 28, Top = _y, Width = 500, Checked = Autostart.IsEnabled() };
+        var auto = new CheckBox { Text = "Start with Windows", Left = 28, Top = _y, Width = Row - 28, Height = 30, Checked = Autostart.IsEnabled(), Switch = true };
         bool undoing = false;
         auto.CheckedChanged += (_, _) =>
         {
@@ -725,8 +950,11 @@ sealed class SettingsForm : Form
             MessageBox.Show(this, $"Windows did not change it: {error}.\n\nNotchHUD starts with Windows through the task scheduler. Check that NotchHUD runs as administrator and that the Task Scheduler service is running, then try again.", "Start with Windows");
         };
         _content.Controls.Add(auto);
-        _y += 32;
+        _y += 34;
+    }
 
+    void HotkeysPage()
+    {
         Header("HOTKEYS");
         Note("Click a box and press the new keys. Esc keeps the old ones, Backspace removes the shortcut.");
         var warnings = new Dictionary<string, Label>();
@@ -750,7 +978,7 @@ sealed class SettingsForm : Form
                 if (keys == command.Default) C.Hotkeys.Remove(command.Id); else C.Hotkeys[command.Id] = keys;
                 C.Save();
                 _host.ApplyHotkeys();
-                BeginInvoke(() => ShowPage("Advanced"));
+                BeginInvoke(() => ShowPage("Hotkeys"));
             };
             _content.Controls.Add(box);
             _content.Controls.Add(warning);
@@ -762,10 +990,13 @@ sealed class SettingsForm : Form
             C.Hotkeys.Clear();
             C.Save();
             _host.ApplyHotkeys();
-            ShowPage("Advanced");
+            ShowPage("Hotkeys");
         });
         _y += 48;
+    }
 
+    void PrivacyPage()
+    {
         Header("HELP IMPROVE NOTCHHUD");
         Note("Sends measurements of your parts and of games in NotchHUD's list to its developer, once a day at most: no name, no files, no times. A new report replaces the last one.");
         // Asked here means asked: the question does not come up any more.
@@ -777,16 +1008,16 @@ sealed class SettingsForm : Form
             var m = await Task.Run(() => _host.ImproveMessage(C.ImproveId));
             if (!IsDisposed) Community.Show(this, m);
         });
-        Btn("Delete what was sent", 196, _y, 210, async () =>
+        Dress.Danger(Btn("Delete what was sent", 196, _y, 210, async () =>
         {
             if (MessageBox.Show(this, "Switch this off and delete everything this PC has sent for improving NotchHUD?", "Delete what was sent", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             string trouble = await Improve.Delete(C);
             if (IsDisposed) return;
             MessageBox.Show(this, trouble.Length > 0 ? trouble : "Everything this PC sent is deleted", "Delete what was sent");
-            if (!IsDisposed && _page == "Advanced") ShowPage("Advanced");
-        });
+            if (!IsDisposed && _page == "Privacy and data") ShowPage("Privacy and data");
+        }));
         _y += 40;
-        if (C.ImproveSent != default) Note($"Last sent: {C.ImproveSent:yyyy-MM-dd}");
+        if (C.ImproveSent != default) Note($"Last sent: {Dark.Day(C.ImproveSent)}");
 
         Header("DATA");
         Btn("Open data folder", 28, _y, 160, () =>
@@ -794,13 +1025,13 @@ sealed class SettingsForm : Form
             try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), Log.Folder) { UseShellExecute = true }); } catch { }
         });
         Btn("Problems and fixes…", 28, _y + 40, 210, () => _host.ShowProblems());
-        Btn("Reset this profile's layout", 196, _y, 290, () =>
+        Dress.Danger(Btn("Reset this profile's layout", 196, _y, 290, () =>
         {
             if (MessageBox.Show(this, $"Put every layout of \"{_host.ProfileInUse}\" back to the default?", "Reset layout",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             C.Layout = new LayoutSet();
             Changed();
-        });
+        }));
         _y += 84;
     }
 
@@ -875,14 +1106,29 @@ sealed class SettingsForm : Form
         Note(text);
     }
 
+    /// <summary>Where a row of the page ends at the right: a switch or a button there lines up with the others.</summary>
+    const int Row = 560;
+
+    /// <summary>A new section: its name, small and quiet, on a card of its own that ends where the next one begins.</summary>
     void Header(string text)
     {
-        _y += 6;
+        EndCard();
+        _y += 10;
+        _cards.Add((_y, -1));
+        _y += 12;
         _content.Controls.Add(new Label
         {
-            Text = text, Left = 28, Top = _y, Width = 520, ForeColor = AccentOf(C), Font = new Font("Segoe UI Semibold", 8.5f),
+            Text = text, Left = 28, Top = _y, Width = 520, Height = 20, ForeColor = Dark.Dim, Font = new Font("Segoe UI Semibold", 8f),
         });
-        _y += 26;
+        _y += 28;
+    }
+
+    /// <summary>The card of the section ends here.</summary>
+    void EndCard()
+    {
+        if (_cards.Count == 0 || _cards[^1].Bottom >= 0) return;
+        _y += 8;
+        _cards[^1] = (_cards[^1].Top, _y);
     }
 
     void Note(string text)
@@ -929,12 +1175,16 @@ sealed class SettingsForm : Form
         _y += 40;
     }
 
+    /// <summary>A setting that is on or off: its text at the left, a switch at the right. A long text takes two lines.</summary>
     void Check(string label, bool value, Action<bool> set)
     {
-        var box = new CheckBox { Text = label, Left = 28, Top = _y, Width = 520, Checked = value };
+        var box = new CheckBox { Text = label, Left = 28, Top = _y, Width = Row - 28, Checked = value, Switch = true };
+        float k = DeviceDpi / 96f;
+        int high = TextRenderer.MeasureText(box.Text, box.Font, new Size((int)((box.Width - CheckBox.SwitchRoom) * k), 9999), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+        box.Height = Math.Max(30, (int)Math.Ceiling(high / k) + 10);
         box.CheckedChanged += (_, _) => { set(box.Checked); Changed(); };
         _content.Controls.Add(box);
-        _y += 30;
+        _y += box.Height + 4;
     }
 
     /// <summary>Two linked numbers: amber from, red from. The second is kept above the first.</summary>
@@ -991,8 +1241,8 @@ sealed class SettingsForm : Form
             Text = text, Left = x, Top = y, Width = w, Height = 32, FlatStyle = FlatStyle.Flat,
             BackColor = Dark.Field, ForeColor = Dark.Text, Cursor = Cursors.Hand,
         };
-        b.FlatAppearance.BorderColor = Color.FromArgb(70, 70, 78);
-        b.FlatAppearance.MouseOverBackColor = Color.FromArgb(58, 58, 64);
+        b.FlatAppearance.BorderColor = Dark.Edge;
+        b.FlatAppearance.MouseOverBackColor = Dark.Hover;
         b.Click += (_, _) => click();
         _content.Controls.Add(b);
         return b;

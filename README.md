@@ -128,7 +128,7 @@ NotchHUD asks once, in a quiet moment, whether it may send measurements to its d
 - **Only with a second tick,** *Also name games and apps NotchHUD doesn't know yet* (off unless you tick it): for games installed through Steam or Epic, their store name (and Steam number), and for apps signed by a publisher Windows trusts, the product and publisher name, each with its exe name, sessions, hours, average FPS, 1% low and what the limit was. So that support for them can be added. A program with neither, such as one you made yourself, is never named.
 - **Never sent:** your name, files, other programs, or when you played.
 - **What it is for:** parts and limits the lists lack, sensors that do not work on some hardware, better advice on settings, and fewer false warnings. It is not shown on the website.
-- *Settings → Advanced* has the switch, *What is sent?* with every letter of it, and *Delete what was sent*. Reports are kept under a random number of their own, apart from results you shared, and are deleted two years after the last one.
+- *Settings → Privacy and data* has the switch, *What is sent?* with every letter of it, and *Delete what was sent*. Reports are kept under a random number of their own, apart from results you shared, and are deleted two years after the last one.
 
 ### Languages
 English, Turkish, German and Spanish, for the whole app including spoken alerts (when Windows has a voice for the language). It follows the language of Windows; choose another under *Settings → Appearance*. A language is one file in [lang/](lang): `dotnet run --project tools/texts` lists what a file lacks.
@@ -312,28 +312,19 @@ Alerts drop out of the notch with a coloured glow and go away on their own. They
 | **Ctrl+Alt+F10** | Start / stop a benchmark |
 | **Ctrl+Alt+F11** | Details panel |
 
-Change or remove any of them under **Settings → Advanced**: click a box and press the new keys. It also tells you when another program already holds a shortcut.
+Change or remove any of them under **Settings → Hotkeys**: click a box and press the new keys. It also tells you when another program already holds a shortcut.
 
-From the tray icon menu you can also open:
-- *Games and settings*
-- *Stutter replay*
-- *Weekly report*
-- *Benchmark: this PC and others*
-- *What would an upgrade bring?*
-- *What is happening now*
-- *Problems and fixes* (bold when there is something new)
-- *Hardware health*
-- *Sanity check* (drivers, updates, crashes; exports a report)
-- *Last session report*
-- *What it has learned*
-- *Did it help? Note a change* (compares your sessions before and after it)
-- *Settings*
-- *History* (double-click a session there to open its report)
-- *Check for updates* (changes to *Install update* when a new version is out)
+The tray icon menu starts with the version and what NotchHUD sees now (the game, its FPS and the profile), then comes in groups, with the shortcuts in a column at the right:
+- **Show**: *Show notch*, *Wide detail bar*, *Details panel*, *Cockpit on the second screen*, *Always on: FPS for any app*
+- **Look**: *Theme* and *Profile*, to switch
+- **Games**: *Games and settings*, *Benchmark: this PC and others*, *Start / stop benchmark in a game*
+- **Reports** opens at the side: *History* (double-click a session there to open its report), *Last session report*, *Stutter replay*, *What is happening now*, *Weekly report*, *What it has learned*, *What would an upgrade bring?*, *Did it help? Note a change* (compares your sessions before and after it)
+- **Health** opens at the side, with a count when something new happened: *Problems and fixes*, *Hardware health*, *Sanity check* (drivers, updates, crashes; exports a report)
+- *Settings*, *Check for updates* (changes to *Install update* when a new version is out) and *Exit*
 
 ## Settings
 
-Double-click the tray icon to open **Settings**. Every change applies at once. It has ten pages:
+Double-click the tray icon to open **Settings**. Every change applies at once. Its thirteen pages are in five groups at the side: **Look** (Appearance, Layout, Profiles), **Screens** (Cockpit, Phone), **Playing** (Game mode, Behaviour, Alerts, Performance), **Connections**, and **System** (Updates and startup, Hotkeys, Privacy and data). *Search settings* above them finds a setting on any page; under them you pick the profile your changes go into. On or off settings are switches, and each window has one main button in the colour of your theme.
 
 | Page | What is on it |
 |---|---|
@@ -347,7 +338,9 @@ Double-click the tray icon to open **Settings**. Every change applies at once. I
 | **Behaviour** | Pre-flight scan, session summary, auto-optimizer, always-on, Minecraft fullscreen fix, recording for the replay, recognising apps, animations, theme motion |
 | **Alerts** | Which alerts to show, voice, how long alerts stay, and the temperature and ping levels where readings turn amber and red |
 | **Performance** | How hard NotchHUD works: Light, Balanced or Smooth, or each number on its own (see below) |
-| **Advanced** | Update checks, start with Windows, hotkeys, helping to improve NotchHUD, data folder, reset layout |
+| **Updates and startup** | Update checks and start with Windows |
+| **Hotkeys** | The shortcuts, and which ones another program holds |
+| **Privacy and data** | Helping to improve NotchHUD, what is sent and deleting it, the data folder, reset layout |
 
 ### Layout
 
@@ -522,7 +515,7 @@ Open **Problems and fixes** in the tray menu first. The full list is in [docs/TR
 - **No CPU temperature** (shows "–" or 0): the PawnIO driver is missing. Run the installer again and keep *Install the PawnIO sensor driver* ticked, or run `winget install namazso.PawnIO`, then restart NotchHUD.
 - **Missing temperatures**: some motherboards and laptops don't expose their sensors. NotchHUD shows "–" for those.
 - **Wrong drive temperature**: NotchHUD uses the drive's *Composite* reading, the same one Samsung Magician and CrystalDiskInfo show. If it still differs, open an issue with your drive model.
-- **Hotkeys do nothing**: another program may already be using them. **Settings → Advanced** shows which; pick other keys there.
+- **Hotkeys do nothing**: another program may already be using them. **Settings → Hotkeys** shows which; pick other keys there.
 
 ## Support
 

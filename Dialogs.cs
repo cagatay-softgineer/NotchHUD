@@ -2,10 +2,43 @@ namespace NotchHUD;
 
 static class Dark
 {
-    public static readonly Color Back = Color.FromArgb(24, 24, 27);
-    public static readonly Color Field = Color.FromArgb(44, 44, 48);
+    // One set of colours for every window, from the design of the menus: a window, the panels on it, the fields and
+    // lines in them, and two kinds of text. Warning, problem and link are the same in every theme; the accent is not.
+    public static readonly Color Back = Color.FromArgb(17, 17, 20);
+    public static readonly Color Panel = Color.FromArgb(24, 24, 28);
+    public static readonly Color Field = Color.FromArgb(35, 35, 41);
+    public static readonly Color Line = Color.FromArgb(46, 46, 53);
+    public static readonly Color Edge = Color.FromArgb(58, 58, 66);
+    public static readonly Color Hover = Color.FromArgb(42, 42, 49);
     public static readonly Color Text = Color.FromArgb(236, 236, 240);
-    public static readonly Color Dim = Color.FromArgb(150, 152, 160);
+    public static readonly Color Dim = Color.FromArgb(166, 166, 176);
+    public static readonly Color Warning = Color.FromArgb(245, 179, 66);
+    public static readonly Color Problem = Color.FromArgb(255, 107, 107);
+    public static readonly Color Link = Color.FromArgb(92, 200, 255);
+
+    /// <summary>
+    /// The one colour of the windows: the accent of the theme in use. A theme whose accent is nearly white or grey
+    /// (White, Stealth) gives its second one, so that what is chosen still stands out.
+    /// </summary>
+    public static Color Accent
+    {
+        get
+        {
+            var t = Theme.Current;
+            return t.Accent.GetSaturation() < .25f || t.Accent.GetBrightness() < .2f ? t.Accent2 : t.Accent;
+        }
+    }
+
+    /// <summary>Text that can be read on the accent: dark on a light one, white on a dark one.</summary>
+    public static Color OnAccent => Bright(Accent) > .55f ? Color.FromArgb(12, 18, 16) : Color.White;
+
+    static float Bright(Color c) => (.2126f * c.R + .7152f * c.G + .0722f * c.B) / 255f;
+
+    /// <summary>"19 Dec, 21:10": one way of writing a moment in every window, the year only when it is another one.</summary>
+    public static string When(DateTime t) => t.Year == DateTime.Now.Year ? t.ToString("d MMM, HH:mm", L.Dates) : t.ToString("d MMM yyyy, HH:mm", L.Dates);
+
+    /// <summary>"19 Dec", or "19 Dec 2025" in another year.</summary>
+    public static string Day(DateTime t) => t.Year == DateTime.Now.Year ? t.ToString("d MMM", L.Dates) : t.ToString("d MMM yyyy", L.Dates);
 
     // The exe's own icon, for the taskbar button of every window.
     static readonly Icon? AppIcon = LoadIcon();
@@ -143,7 +176,7 @@ sealed class HealthForm : Form
             _eventList.Items.Add(new ListViewItem(new[]
             {
                 e.Title + (e.Count > 1 ? $" (×{e.Count})" : ""),
-                e.Time.Date == DateTime.Today ? e.Time.ToString("HH:mm:ss") : e.Time.ToString("dd MMM HH:mm"),
+                e.Time.Date == DateTime.Today ? e.Time.ToString("HH:mm:ss") : Dark.When(e.Time),
                 e.Detail,
             }) { ForeColor = e.Severity >= 2 ? Theme.Hot : Theme.Warn, Tag = e.Help, ToolTipText = e.Why.Length > 0 ? e.Why : Guide.Find(e.Help)?.Why ?? "" });
         if (_eventList.Items.Count == 0)

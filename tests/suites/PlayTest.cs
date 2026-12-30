@@ -161,11 +161,11 @@ sealed partial class NotchWindow
             L.Use("en");
             // the menu in another language, and back
             win.BuildMenu();
-            string t1 = win._tray.ContextMenuStrip!.Items[0].Text!;
+            string t1 = win._tray.ContextMenuStrip!.Items.OfType<System.Windows.Forms.ToolStripMenuItem>().First().Text!;
             c.Language = "tr";
             L.Use("tr");
             win.Changed();
-            string t2 = win._tray.ContextMenuStrip!.Items[0].Text!;
+            string t2 = win._tray.ContextMenuStrip!.Items.OfType<System.Windows.Forms.ToolStripMenuItem>().First().Text!;
             Is(t1.StartsWith("Show notch") && t2.StartsWith("Çentiği"), "menu: " + t1 + " / " + t2);
             var seen = win._tray.ContextMenuStrip.Items.Cast<ToolStripItem>().Where(i => i is not ToolStripSeparator).Select(i => i.Text).ToList();
             Console.WriteLine("menu: " + string.Join(" | ", seen));

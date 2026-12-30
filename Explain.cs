@@ -234,7 +234,7 @@ static class Explain
         if (ex != null && TraceGone(ex)) ex = null;
         int code = ex == null ? 0 : ex.HResult & 0xFFFF;
         if (ex is UnauthorizedAccessException || code == 5)
-            return new("administrator rights are missing", "Windows lets only administrators read frame times.", new[] { "Close NotchHUD and start it with a right click, Run as administrator.", "Or turn on Start with Windows in Settings, Advanced: then it always starts with these rights." });
+            return new("administrator rights are missing", "Windows lets only administrators read frame times.", new[] { "Close NotchHUD and start it with a right click, Run as administrator.", "Or turn on Start with Windows in Settings, Updates and startup: then it always starts with these rights." });
         if (code == 1450)
             return new("too many traces are running", "Windows allows a limited number of event traces at a time, and all of them are in use by other programs.",
                 new[] { "Close other monitoring, FPS and tracing tools.", "Restart the PC: traces left behind by crashed programs go away then." });

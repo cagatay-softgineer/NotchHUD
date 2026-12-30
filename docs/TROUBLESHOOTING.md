@@ -679,7 +679,7 @@ Written by `NotchHUD.exe --guide docs/TROUBLESHOOTING.md` from `Guide.cs`. Chang
 
 **How to fix it:**
 
-1. Open Settings, Advanced and choose other keys.
+1. Open Settings, Hotkeys and choose other keys.
 2. Or close the other program, or change its shortcut. Graphics card software, recorders and chat programs often use such keys.
 
 ### NotchHUD does not start with Windows as it should
@@ -688,7 +688,7 @@ Written by `NotchHUD.exe --guide docs/TROUBLESHOOTING.md` from `Guide.cs`. Chang
 
 **How to fix it:**
 
-1. Open Settings, Advanced and turn Start with Windows off and on again.
+1. Open Settings, Updates and startup and turn Start with Windows off and on again.
 2. Do that again after you move the portable version to another folder.
 
 ### Alerts are not read out loud
@@ -757,6 +757,6 @@ Written by `NotchHUD.exe --guide docs/TROUBLESHOOTING.md` from `Guide.cs`. Chang
 **How to fix it:**
 
 1. Update NotchHUD if a newer version is available.
-2. Report it on GitHub with the file log.old.txt from the data folder (Settings, Advanced). Read it first: it names the programs and games that ran.
+2. Report it on GitHub with the file log.old.txt from the data folder (Settings, Privacy and data). Read it first: it names the programs and games that ran.
 
 [Report it on GitHub](https://github.com/cagatay-softgineer/NotchHUD/issues)

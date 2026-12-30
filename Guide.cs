@@ -232,10 +232,10 @@ static class Guide
             "https://github.com/cagatay-softgineer/NotchHUD/releases/latest", "Open the download page"),
         new("own-hotkey", Own, "A shortcut does nothing",
             "Another program registered the same keys first, and Windows gives them to one program only.",
-            new[] { "Open Settings, Advanced and choose other keys.", "Or close the other program, or change its shortcut. Graphics card software, recorders and chat programs often use such keys." }),
+            new[] { "Open Settings, Hotkeys and choose other keys.", "Or close the other program, or change its shortcut. Graphics card software, recorders and chat programs often use such keys." }),
         new("own-autostart", Own, "NotchHUD does not start with Windows as it should",
             "It starts through a scheduled task, and that task is missing, points to a place where NotchHUD no longer is, or could not be changed.",
-            new[] { "Open Settings, Advanced and turn Start with Windows off and on again.", "Do that again after you move the portable version to another folder." }),
+            new[] { "Open Settings, Updates and startup and turn Start with Windows off and on again.", "Do that again after you move the portable version to another folder." }),
         new("own-voice", Own, "Alerts are not read out loud",
             "Windows has no working voice, or no sound output.",
             new[] { "Add a voice under Settings, Time and language, Speech.", "Check that a speaker or headset is connected.", "Restart NotchHUD afterwards." },
@@ -257,7 +257,7 @@ static class Guide
             new[] { "Nothing needs fixing.", "Turn the optimizer off in Settings, Behaviour if you do not want it." }),
         new("own-crash", Own, "NotchHUD crashed or met an error",
             "That is a mistake in NotchHUD, not in your PC.",
-            new[] { "Update NotchHUD if a newer version is available.", "Report it on GitHub with the file log.old.txt from the data folder (Settings, Advanced). Read it first: it names the programs and games that ran." },
+            new[] { "Update NotchHUD if a newer version is available.", "Report it on GitHub with the file log.old.txt from the data folder (Settings, Privacy and data). Read it first: it names the programs and games that ran." },
             Issues, "Report it on GitHub"),
     };
 

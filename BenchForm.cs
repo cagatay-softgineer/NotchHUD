@@ -35,7 +35,7 @@ sealed class BenchForm : Form
             p.Controls.Add(b);
             return b;
         }
-        _run = Push(top, "Start the benchmark", 16, 14, 190, Run);
+        _run = Dress.Primary(Push(top, "Start the benchmark", 16, 14, 190, Run));
         _run.Font = new Font("Segoe UI Semibold", 10.5f);
         _status = new Label { Left = 222, Top = 12, Width = 930, Height = 40, Font = new Font("Segoe UI", 10.5f), TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top };
         _note = new Label { Left = 18, Top = 58, Width = 1140, Height = 34, ForeColor = Dark.Dim, Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top, Text = "The same work on every PC, about 20 seconds: processor, memory, graphics card and drive. It measures the parts, not a game. Close other programs first. 1000 points in every part is the PC NotchHUD was written on: Ryzen 7 9800X3D with a Radeon RX 570." };
@@ -53,7 +53,7 @@ sealed class BenchForm : Form
         foot.Controls.Add(new Label { Left = 522, Top = 8, Width = 636, Height = 38, ForeColor = Dark.Dim, TextAlign = ContentAlignment.MiddleLeft, Text = "Compare with friends: send them your result, copy theirs and add it. Choose a line in the list to see it next to yours." });
         _share = Push(foot, "Share my results", 16, 54, 170, Share);
         _what = Push(foot, "What is sent?", 196, 54, 140, What);
-        _forget = Push(foot, "Delete what I sent", 346, 54, 160, Forget);
+        _forget = Dress.Danger(Push(foot, "Delete what I sent", 346, 54, 160, Forget));
         _games = new CheckBox { Left = 522, Top = 48, Width = 620, Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right, AutoEllipsis = true, Checked = config.ShareGames, Text = "Also the average FPS of games in NotchHUD's list" };
         _games.CheckedChanged += (_, _) => { _config.ShareGames = _games.Checked; _config.Save(); };
         foot.Controls.Add(_games);
@@ -130,7 +130,7 @@ sealed class BenchForm : Form
             _old.Items.Add(new System.Windows.Forms.ListViewItem(new[] { f.Name, $"{r.Total}", Score(r.Graphics), Score(r.Single), Score(r.Multi), Score(r.Memory), Score(r.Drive), $"{r.Gpu} · {r.Cpu}" }) { Tag = f, ForeColor = Theme.Get("Ice").Accent2, ToolTipText = $"{r.Gpu}\n{r.Cpu}\n{r.RamGB} GB" });
         }
         foreach (var r in all.AsEnumerable().Reverse())
-            _old.Items.Add(new ListViewItem(new[] { r.At.ToString("yyyy-MM-dd HH:mm"), $"{r.Total}", r.Graphics > 0 ? $"{r.Graphics}" : "–", $"{r.Single}", $"{r.Multi}", $"{r.Memory}", r.Drive > 0 ? $"{r.Drive}" : "–", $"{r.Gpu} · {r.Cpu}" })
+            _old.Items.Add(new ListViewItem(new[] { Dark.When(r.At), $"{r.Total}", r.Graphics > 0 ? $"{r.Graphics}" : "–", $"{r.Single}", $"{r.Multi}", $"{r.Memory}", r.Drive > 0 ? $"{r.Drive}" : "–", $"{r.Gpu} · {r.Cpu}" })
             { ToolTipText = $"Copying {r.CopyGBs:0} GB/s · finding {r.LatencyNs:0} ns · reading {r.ReadMBs:0} MB/s · small pieces {r.RandomMBs:0} MB/s" + (r.Remark.Length > 0 ? "\n" + r.Remark : "") });
         if (all.Count == 0) _old.Items.Add(new ListViewItem(new[] { "No results yet", "", "", "", "", "", "", "" }) { ForeColor = Dark.Dim });
         _board.Show(all.LastOrDefault(), all.Count > 1 ? all[^2] : null, _all);

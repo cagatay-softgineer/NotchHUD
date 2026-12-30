@@ -3261,8 +3261,16 @@ sealed partial class NotchWindow : Form, ISettingsHost
         var exit = new ToolStripMenuItem("Exit");
         exit.Click += (_, _) => Close();
 
+        // Five groups instead of one long list; reports and the checks of health each open at the side.
+        var head = new MenuHead();
+        var reports = new ToolStripMenuItem("Reports");
+        reports.DropDownItems.AddRange(new ToolStripItem[] { history, report, replay, live, new ToolStripSeparator(), week, learned, upgrade, changes });
+        var health = new ToolStripMenuItem("Health");
+        health.DropDownItems.AddRange(new ToolStripItem[] { problems, hardware, sanity });
+
         menu.Opening += (_, _) =>
         {
+            head.Status = (_inGame && _session is { } now ? $"{now.Name} · {_fpsTo:0} FPS" : L.T("No game running")) + " · " + _profile;
             foreach (ToolStripMenuItem t in themes.DropDownItems) t.Checked = (string?)t.Tag == Theme.Current.Name;
             profiles.DropDownItems.Clear();
             foreach (var p in _config.Profiles)
@@ -3273,19 +3281,24 @@ sealed partial class NotchWindow : Form, ISettingsHost
                 profiles.DropDownItems.Add(item);
             }
             profiles.DropDownItems.Add(new ToolStripSeparator());
-            var next = new ToolStripMenuItem("Next profile" + Hotkeys.Hint(_config, "profile"));
+            var next = new ToolStripMenuItem("Next profile") { ShortcutKeyDisplayString = Hotkeys.For(_config, "profile") };
             next.Click += (_, _) => NextProfile();
             profiles.DropDownItems.Add(next);
-            show.Text = "Show notch" + Hotkeys.Hint(_config, "show");
-            panel.Text = "Details panel" + Hotkeys.Hint(_config, "panel");
-            wide.Text = "Wide detail bar" + Hotkeys.Hint(_config, "wide");
-            bench.Text = "Start / stop benchmark in a game" + Hotkeys.Hint(_config, "bench");
-            cockpit.Text = "Cockpit on the second screen" + Hotkeys.Hint(_config, "cockpit");
+            // Shortcuts in their own column at the right.
+            show.ShortcutKeyDisplayString = Hotkeys.For(_config, "show");
+            panel.ShortcutKeyDisplayString = Hotkeys.For(_config, "panel");
+            wide.ShortcutKeyDisplayString = Hotkeys.For(_config, "wide");
+            bench.ShortcutKeyDisplayString = Hotkeys.For(_config, "bench");
+            cockpit.ShortcutKeyDisplayString = Hotkeys.For(_config, "cockpit");
             cockpit.Checked = CockpitOpen;
             show.Checked = _shown; panel.Checked = _panel; wide.Checked = _config.Wide; always.Checked = _config.AlwaysOn;
             int unread = Problems.Unread;
             problems.Text = "Problems and fixes…" + (unread > 0 ? $"  ({unread} new)" : "");
             problems.Font = new Font(problems.Font, unread > 0 ? FontStyle.Bold : FontStyle.Regular);
+            // Something new to look at shows on the group as well, without opening it.
+            health.Text = L.T("Health") + (unread > 0 ? $"  ({unread})" : "");
+            health.ForeColor = unread > 0 ? Dark.Warning : Dark.Text;
+            health.Font = new Font(health.Font, unread > 0 ? FontStyle.Bold : FontStyle.Regular);
             update.Enabled = !_updater.Busy;
             update.Text = _updater.State == "downloading" ? "Downloading update…"
                 : _updater.Busy ? "Checking for updates…"
@@ -3294,7 +3307,15 @@ sealed partial class NotchWindow : Form, ISettingsHost
             update.Font = new Font(update.Font, _updater.Available ? FontStyle.Bold : FontStyle.Regular);
         };
         menu.Items.AddRange(new ToolStripItem[]
-            { show, wide, cockpit, always, panel, bench, new ToolStripSeparator(), profiles, themes, new ToolStripSeparator(), games, replay, report, history, week, new ToolStripSeparator(), live, problems, hardware, sanity, new ToolStripSeparator(), learned, changes, compare, upgrade, new ToolStripSeparator(), settings, update, exit });
+        {
+            head, new ToolStripSeparator(),
+            new MenuGroup("Show"), show, wide, panel, cockpit, always, new ToolStripSeparator(),
+            new MenuGroup("Look"), themes, profiles, new ToolStripSeparator(),
+            new MenuGroup("Games"), games, compare, bench, new ToolStripSeparator(),
+            reports, health, new ToolStripSeparator(),
+            settings, update, exit,
+        });
+        foreach (var d in new ToolStripDropDown[] { menu, themes.DropDown, profiles.DropDown, reports.DropDown, health.DropDown }) TrayLook.On(d);
 
         _tray.ContextMenuStrip = menu;
     }

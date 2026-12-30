@@ -419,7 +419,7 @@ sealed partial class NotchWindow
         sf.Location = new Point(-4000, -4000);
         sf.ShowInTaskbar = false;
         sf.Show();
-        typeof(SettingsForm).GetMethod("ShowPage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(sf, new object[] { "Advanced" });
+        typeof(SettingsForm).GetMethod("ShowPage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(sf, new object[] { "Hotkeys" });
         Application.DoEvents();
         List<HotkeyBox> Boxes()
         {

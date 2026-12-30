@@ -39,10 +39,10 @@ sealed class ProblemsForm : Form
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 330, Padding = new Padding(16, 12, 12, 8), BackColor = Dark.Field };
         _text = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Dark.Field, ForeColor = Dark.Text, DetectUrls = false, TabStop = false };
         var bar = new Panel { Dock = DockStyle.Bottom, Height = 36 };
-        _link = new LinkLabel { Left = 0, Top = 9, AutoSize = true, LinkColor = Color.FromArgb(122, 167, 255), ActiveLinkColor = Color.White, Visible = false };
+        _link = new LinkLabel { Left = 0, Top = 9, AutoSize = true, LinkColor = Dark.Link, ActiveLinkColor = Color.White, Visible = false };
         _link.LinkClicked += (_, _) => Open(_link.Tag as string);
         _copy = new Button { Text = "Copy", Width = 90, Height = 29, Top = 4, Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat, BackColor = Dark.Back, ForeColor = Dark.Text };
-        _copy.FlatAppearance.BorderColor = Color.FromArgb(70, 70, 76);
+        _copy.FlatAppearance.BorderColor = Dark.Edge;
         _copy.Click += (_, _) => CopyText();
         bar.Controls.Add(_link);
         bar.Controls.Add(_copy);
@@ -75,7 +75,7 @@ sealed class ProblemsForm : Form
         _list.Columns[1].Width = Math.Max(200, w - LogicalToDeviceUnits(400));
     }
 
-    static string When(DateTime t) => t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("d MMM HH:mm");
+    static string When(DateTime t) => t.Date == DateTime.Today ? t.ToString("HH:mm") : Dark.When(t);
 
     void Fill()
     {

@@ -2,6 +2,13 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.14.0 (2026-12-30)
+
+### New
+- **The tray menu in groups.** The 22 items in one long list are now five groups: *Show*, *Look* and *Games*, then *Reports* and *Health*, which open at the side. At the top the menu says the version and what NotchHUD sees now: the game, its FPS and the profile. Shortcuts stand in one column at the right, ticks are in the colour of your theme, and *Health* shows how many problems are new without opening it.
+- **Settings in five groups, with a search.** The pages are grouped as *Look*, *Screens*, *Playing*, *Connections* and *System*. *Advanced* is split into three pages: *Updates and startup*, *Hotkeys*, and *Privacy and data*. *Search settings* above the pages finds a setting on any page: only the pages that have it stay, and Enter opens the first. The profile your changes go into is picked from a list at the bottom. Each page says in one line what it is for, and its settings are on cards.
+- **One look for every window.** On or off settings are switches with the text at the left. Ticks and sliders are in the colour of your theme instead of Windows blue, and so are the bars of hours played in History. Each window has one main button in that colour (*Apply*, *Start the benchmark*, *Report*, *Run check*, *Yes, help*, *Add*), the others have a frame, and buttons that delete something are red and always ask first. Buttons have round corners. Dates are written the same way everywhere, as *19 Dec, 21:10*, with the year only when it is another one.
+
 ## 3.13.0 (2026-12-30)
 
 ### New

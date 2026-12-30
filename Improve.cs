@@ -250,7 +250,7 @@ sealed class ImproveForm : Form
         y += 26;
         Text("Only games from Steam or Epic, by their store name, and apps signed by their publisher, by product and publisher. Programs without either are never named. So that support for them can be added.", dim: true);
         Text("What it is for: parts and sensors NotchHUD does not know yet, better advice on settings, and fewer false warnings.");
-        Text("You can change this, or delete everything that was sent, in Settings, Advanced.", dim: true);
+        Text("You can change this, or delete everything that was sent, in Settings, Privacy and data.", dim: true);
         Button Push(string text, int x, int w, Action click)
         {
             var b = new Button { Text = text, Left = x, Top = y + 10, Width = w, Height = 36, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Text };
@@ -260,7 +260,7 @@ sealed class ImproveForm : Form
             return b;
         }
         ClientSize = new Size(560, y + 66);
-        Push("Yes, help", 22, 150, () => Answer(true, names.Checked));
+        Dress.Primary(Push("Yes, help", 22, 150, () => Answer(true, names.Checked)));
         Push("No, thanks", 182, 150, () => Answer(false, false));
         Push("What is sent?", 388, 150, () => Community.Show(this, message(config.ImproveId)));
         FormClosing += (_, e) => { if (!_later && e.CloseReason == CloseReason.UserClosing && !_config.ImproveAsked) { _config.ImproveAsked = true; _config.Save(); } };

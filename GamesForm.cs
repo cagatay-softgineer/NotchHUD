@@ -60,7 +60,7 @@ sealed class GamesForm : Form
         _copy.Click += (_, _) => { if ((Selected is { } r ? GameAdvisor.Text(r.Advice) : SelectedApp is { } a ? AppText(a) : "") is { Length: > 0 } text) try { Clipboard.SetText(text); _copy.Text = "Copied"; } catch { _copy.Text = "Clipboard is busy"; } };
         _open = Button("Show the file", 124);
         _open.Click += (_, _) => { if ((Selected?.Settings?.Files[0] ?? SelectedApp?.Obs?.File) is { } file) try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{file}\"") { UseShellExecute = true }); } catch { } };
-        _apply = Button("Apply", 106);
+        _apply = Dress.Primary(Button("Apply", 106));
         _apply.Click += (_, _) => Apply();
         _undo = Button("Undo", 92);
         _undo.Click += (_, _) => Undo();
@@ -210,7 +210,7 @@ sealed class GamesForm : Form
         var facts = a.Effects.Concat(a.Facts).ToList();
         if (_note.Length > 0) facts.Insert(0, _note);
         _note = "";
-        if (last != null) facts.Add($"Changed by NotchHUD on {last.At:yyyy-MM-dd HH:mm}: {last.Text}. Undo takes it back");
+        if (last != null) facts.Add($"Changed by NotchHUD on {Dark.When(last.At)}: {last.Text}. Undo takes it back");
         if (_refusal.Length > 0) facts.Add(_refusal);
         else if (_list.CheckBoxes) facts.Add("Apply changes what is ticked in the game's settings file. A copy of the file is kept, and Undo puts it back");
         _facts.Text = string.Join("\n", facts.Select(f => "•  " + f));
@@ -351,7 +351,7 @@ sealed class GamesForm : Form
         _verdict.ForeColor = found.Count > 0 ? Theme.Get("Ice").Warn : a.Used.Count > 0 ? Theme.Get("Ice").Good : Dark.Dim;
         int secs = a.Used.Sum(u => u.Seconds);
         string time = secs >= 3600 ? $"{secs / 3600.0:0.#} hours" : $"{Math.Max(1, secs / 60)} min";
-        _basis.Text = Apps.KindName(a.App.Kind) + " · " + (a.Used.Count == 1 ? $"once, {time} in front, on {a.Used[^1].Start:yyyy-MM-dd}" : a.Used.Count > 1 ? $"{a.Used.Count} times, {time} in front, last on {a.Used[^1].Start:yyyy-MM-dd}" : "NotchHUD measures it while it is in front");
+        _basis.Text = Apps.KindName(a.App.Kind) + " · " + (a.Used.Count == 1 ? $"once, {time} in front, on {Dark.Day(a.Used[^1].Start)}" : a.Used.Count > 1 ? $"{a.Used.Count} times, {time} in front, last on {Dark.Day(a.Used[^1].Start)}" : "NotchHUD measures it while it is in front");
         _copy.Text = "Copy the list";
         _copy.Enabled = found.Count > 0 || a.App.Tips.Count > 0;
         _open.Enabled = a.Obs != null;

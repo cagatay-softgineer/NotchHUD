@@ -106,12 +106,13 @@ sealed partial class NotchWindow
     void PreviewSettings(string dir)
     {
         _config.Accent = "Aurora";
+        Theme.Use(_config.Accent); // the windows take their accent from it
         _config.Layout = new LayoutSet();
         (_config.PhoneKey, _config.DiscordId, _config.Twitch) = ("", "", "");
         if (_config.Profiles.Count < 2) _config.Profiles.Add(Profile.From(_config, "Competitive"));
         using var form = new SettingsForm(this) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
         form.Show();
-        foreach (string page in new[] { "Appearance", "Layout", "Profiles", "Cockpit", "Phone", "Connections", "Game mode", "Behaviour", "Alerts", "Advanced" })
+        foreach (string page in new[] { "Appearance", "Layout", "Profiles", "Cockpit", "Phone", "Connections", "Game mode", "Behaviour", "Alerts", "Performance", "Updates and startup", "Hotkeys", "Privacy and data" })
         {
             form.Open(page);
             Application.DoEvents();
@@ -120,7 +121,37 @@ sealed partial class NotchWindow
             bmp.Save(Path.Combine(dir, "settings-" + page + ".png"), ImageFormat.Png);
         }
         form.Close();
+        PreviewTray(dir);
         PreviewHistory(dir);
+    }
+
+    /// <summary>The tray menu as it opens, with the reports and health beside it.</summary>
+    void PreviewTray(string dir)
+    {
+        Theme.Use("Aurora");
+        if (_tray.ContextMenuStrip == null) BuildMenu();
+        var menu = _tray.ContextMenuStrip!;
+        typeof(ToolStripDropDown).GetMethod("OnOpening", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(menu, new object[] { new System.ComponentModel.CancelEventArgs() });
+        static Bitmap Draw(ToolStripDropDown d)
+        {
+            d.CreateControl();
+            d.Size = d.GetPreferredSize(Size.Empty);
+            d.PerformLayout();
+            var bmp = new Bitmap(d.Width, d.Height);
+            d.DrawToBitmap(bmp, new Rectangle(0, 0, d.Width, d.Height));
+            return bmp;
+        }
+        using var main = Draw(menu);
+        var sides = menu.Items.OfType<System.Windows.Forms.ToolStripMenuItem>().Where(i => i.Text is "Reports" or "Health" || i.Text!.StartsWith("Health")).Select(i => (i, Draw(i.DropDown))).ToList();
+        using var sheet = new Bitmap(main.Width + 20 + sides.Sum(s => s.Item2.Width + 20), main.Height);
+        using (var g = Graphics.FromImage(sheet))
+        {
+            g.Clear(Color.FromArgb(11, 11, 13));
+            g.DrawImage(main, 0, 0);
+            int x = main.Width + 20;
+            foreach (var (item, side) in sides) { g.DrawImage(side, x, item.Bounds.Top); x += side.Width + 20; side.Dispose(); }
+        }
+        sheet.Save(Path.Combine(dir, "tray.png"), ImageFormat.Png);
     }
 
     /// <summary>The History window with made-up sessions: playtime, one game's trend, and a comparison.</summary>
