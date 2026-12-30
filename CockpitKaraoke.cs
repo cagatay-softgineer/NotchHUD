@@ -6,12 +6,13 @@ namespace NotchHUD;
 sealed partial class CockpitView
 {
     /// <summary>
-    /// Whether the main card sings: no game runs, a song with lyrics plays, and the card is on the screen. The clock
+    /// Whether the main card sings: a song with lyrics plays and the card is on the screen. In a game or an app the
+    /// frame rate goes small above the words; only a benchmark keeps the big numbers. The clock or the frame rate
     /// comes back when the music pauses, and a little after the last line.
     /// </summary>
     public bool Sings(CockpitData d)
     {
-        if (d.InGame || !d.Track.Playing || d.Lyrics is not { Lines.Count: > 0 } ly || !_cards.Any(c => c.Id == "hero")) return false;
+        if (d.Benching || !d.Track.Playing || d.Lyrics is not { Lines.Count: > 0 } ly || !_cards.Any(c => c.Id == "hero")) return false;
         return d.Track.PositionAt(NowOf(d)) < ly.EndOf(ly.Lines.Count - 1) + 2;
     }
 
@@ -61,6 +62,8 @@ sealed partial class CockpitView
     /// </summary>
     void HeroLyrics(RectangleF area, CockpitData d)
     {
+        float chip = SmallFps(area, d);
+        if (chip > 0) area = new RectangleF(area.X, area.Y + chip, area.Width, area.Height - chip);
         var ly = d.Lyrics!;
         float pos = d.Track.PositionAt(NowOf(d));
         int i = ly.Index(pos);
@@ -136,6 +139,21 @@ sealed partial class CockpitView
             using (var p = Round(new RectangleF(lx, lb + U(8), Math.Max(U(4), w * (Lively ? frac : 1)), U(5)), U(2.5f))) _g.FillPath(b, p);
             _g.Restore(st);
         }
+    }
+
+    /// <summary>
+    /// The frame rate, small at the upper right above the lyrics, while a game runs or an app draws. Returns the
+    /// height it takes, 0 when there is none.
+    /// </summary>
+    float SmallFps(RectangleF area, CockpitData d)
+    {
+        float fps = d.InGame ? d.Fps : d.AppFps;
+        if (!(fps > 0)) return 0;
+        float bl = area.Y + U(30);
+        float w = Say("FPS", Strong(15), T.Accent, area.Right, bl, 2);
+        float n = Say(Fps(fps), Num(32), T.Ink, area.Right - w - U(8), bl, 2);
+        if (d.InGame && d.Median > 0) Say($"{d.Median:0.0} ms", Body(15), T.Label, area.Right - w - n - U(22), bl, 2);
+        return U(44);
     }
 
     /// <summary>A number that changes with every picture while the main card's lyrics move, and only with the word when they rest.</summary>

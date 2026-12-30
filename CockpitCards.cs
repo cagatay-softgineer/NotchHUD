@@ -646,7 +646,12 @@ sealed partial class CockpitView
     void HeroCluster(RectangleF r, CockpitData d)
     {
         float foot = U(62), rad = Math.Min(r.Width / 2 - U(30), (r.Height - foot) / 2 - U(6)), cx = r.X + r.Width / 2, cy = r.Y + rad + U(6);
-        if (d.InGame)
+        if (Sings(d))
+        {
+            if (!d.InGame) _tach = 0;
+            HeroLyrics(new RectangleF(r.X + U(10), r.Y, r.Width - U(20), r.Height - U(72)), d);
+        }
+        else if (d.InGame)
         {
             // The scale grows with the game and never shrinks while it runs, so the needle means the same all along.
             float need = Math.Max(d.Avg, d.Fps) * 1.15f;
@@ -661,8 +666,7 @@ sealed partial class CockpitView
         else
         {
             _tach = 0;
-            if (Sings(d)) HeroLyrics(new RectangleF(r.X + U(10), r.Y, r.Width - U(20), r.Height - U(72)), d);
-            else Watch(cx, cy, rad, d.Now);
+            Watch(cx, cy, rad, d.Now);
         }
         var plate = new RectangleF(cx - r.Width * 0.46f, r.Bottom - U(62), r.Width * 0.92f, U(62));
         using (var p = Round(plate, U(16))) using (var b = new SolidBrush(A(Color.Black, 205))) _g.FillPath(b, p);

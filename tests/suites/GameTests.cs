@@ -391,13 +391,14 @@ static class GameTestsMain
         Is(Apps.Encoder(ini, "f") is { Name: "x264", Hardware: false }, "OBS in simple mode: x264 is the processor");
         Is(Apps.Encoder(ini.Replace("Mode=Simple", "Mode=Advanced"), "f") is { Name: "NVIDIA NVENC", Hardware: true }, "in advanced mode its own encoder counts");
         Is(Apps.Encoder("[Output]\nMode=Simple\n", "f") == null && Apps.Encoder(ini.Replace("x264", "something_new"), "f") is { Hardware: null }, "no encoder, or one not known, says nothing");
-        string obsDir = Path.Combine(Path.GetTempPath(), "NotchHUD-tests", "obs");
+        string obsDir = Path.Combine(Path.GetTempPath(), "NotchHUD-tests", "obs-" + Environment.ProcessId); // the game suites run side by side
         Directory.CreateDirectory(Path.Combine(obsDir, "basic", "profiles", "Main"));
         File.WriteAllText(Path.Combine(obsDir, "user.ini"), "[Basic]\nProfile=Main\nProfileDir=Main\n");
         File.WriteAllText(Path.Combine(obsDir, "basic", "profiles", "Main", "basic.ini"), ini);
         Is(Apps.Obs(obsDir) is { Name: "x264" }, "the profile OBS uses is found and read");
         File.WriteAllText(Path.Combine(obsDir, "user.ini"), "[Basic]\nProfileDir=..\\..\\x\n");
         Is(Apps.Obs(obsDir) == null, "and a profile name that climbs out is not followed");
+        try { Directory.Delete(obsDir, true); } catch { }
         var m = new Sensors();
         var blender = new AppWatch(known.AppOf("blender")!, "blender");
         (blender.Gpu, blender.Cpu, blender.Enc, blender.Dec, blender.VramMB) = (5, 85, 0, 0, 3000);
@@ -630,8 +631,9 @@ static class GameTestsMain
             Is(!f.Editing, "and the editor is closed");
             for (int i = 0; i < 3; i++) { f.Feed(data, "Glass", true, 20, i == 0, $"{plans}|"); Application.DoEvents(); }
             Is(view.Plan.ToString() == want, $"and shows it: {view.Plan}");
-            // Lyrics move on their own timer, which draws the music card alone; while a game runs, as without one the main card has them.
+            // Lyrics move on their own timer, which draws the music card alone; during a benchmark, as without one the main card has them.
             data.InGame = true;
+            data.Benching = true;
             var sing = Field<System.Windows.Forms.Timer>(f, "_sing");
             data.Lyrics = Lyrics.Parse("[00:00.00]A line long enough that it never fits into the music card, not even on a wide screen like this one\n[00:30.00]next");
             data.Track = data.Track with { Position = 1, At = DateTime.Now, Playing = true };
@@ -665,8 +667,22 @@ static class GameTestsMain
             Console.WriteLine($"music card alone: {each:0.0} ms a picture");
             Is(each < 12, $"and that costs little: {each:0.0} ms");
 
-            // Without a game the main card sings them in place of the clock, and the music card leaves them out.
+            // Without a benchmark the main card sings them in place of the clock or the frame rate, and the music card leaves them out.
+            data.Benching = false;
+            Is(view.Sings(data), "in a game the main card keeps singing");
+            data.Fps = 143.6f; data.Median = 6.9f;
+            using (var pic = new Bitmap(1920, 1080, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+            {
+                view.Moment = DateTime.Now;
+                view.Draw(pic, data, true, true, 0);
+                data.Fps = 98;
+                view.Moment = DateTime.Now;
+                Is(view.Draw(pic, data, false, false, 0, "hero").Count == 1, "and a new frame rate is drawn small above the words");
+            }
             data.InGame = false;
+            data.AppFps = 60;
+            Is(view.Sings(data), "as with an app in front");
+            data.AppFps = float.NaN;
             f.Feed(data, "Glass", true, 20, true, $"{plans}|");
             Is(view.Sings(data) && sing.Enabled, "without a game the main card sings");
             data.Track = data.Track with { Position = 40, At = DateTime.Now };
@@ -707,7 +723,9 @@ static class GameTestsMain
             Is(!view.Sings(data), "a pause gives the clock back");
             data.Track = data.Track with { Playing = true };
             data.InGame = true;
-            Is(!view.Sings(data), "and a game the frame rate");
+            data.Benching = true;
+            Is(!view.Sings(data), "and a benchmark its big numbers");
+            data.Benching = false;
             data.Lyrics = Lyrics.Parse("[00:00.00]A line long enough that it never fits into the music card, not even on a wide screen like this one\n[00:30.00]next");
             data.Track = data.Track with { Position = 1, At = DateTime.Now };
             f.Feed(data, "Glass", true, 20, true, $"{plans}|");

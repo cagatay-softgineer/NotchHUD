@@ -2,6 +2,14 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.9.0 (2026-12-30)
+
+### Changed
+- **Lyrics stay on in games and apps.** The Cockpit's main card keeps singing the same lyrics while a game runs or an app is in front; the frame rate goes small at the upper right, with the time a frame takes, and the average and lows stay below. Only a benchmark brings the big numbers back. In a game the words move at half the Cockpit's frame rate, as before.
+
+### Fixed
+- The three game test runs no longer share one made-up OBS folder, which could make two of them fail when run side by side.
+
 ## 3.8.0 (2026-12-27)
 
 ### New

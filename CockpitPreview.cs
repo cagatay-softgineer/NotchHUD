@@ -106,8 +106,9 @@ static class CockpitPreview
         float[] at = { 13.9f, 14.05f, 14.15f, 14.3f, 14.5f, 15.4f, 16.5f, 18f, 19.5f, 21.5f };
         foreach (var (name, lrc, plan, theme) in kinds)
         {
-            // While a game runs, so that the music card shows them and not the main card.
+            // During a benchmark, so that the music card shows them and not the main card.
             var d = Social(Sample(true));
+            d.Benching = true;
             d.Lyrics = Lyrics.Parse(lrc);
             using var view = new CockpitView();
             view.Setup(new Size(2560, 1440), theme, d.InGame, plan == null ? null : _ => plan, d.Extra);
@@ -152,6 +153,30 @@ static class CockpitPreview
                 g.DrawString($"{when[k]:0.00} s", label, Brushes.White, to.X + 6, to.Y + 6);
             }
             strip.Save(Path.Combine(dir, $"cockpit-karaoke-{theme}.png"), ImageFormat.Png);
+        }
+        // In a game they stay, the frame rate small above them: the main card of one theme of every style.
+        {
+            string[] themes = { "Cyberpunk", "Glass", "Matrix", "Synthwave", "Aurora", "Nord" };
+            Bitmap? all = null;
+            for (int k = 0; k < themes.Length; k++)
+            {
+                var d = Social(Sample(true));
+                d.Lyrics = Lyrics.Parse(karaoke);
+                d.Track = d.Track with { Position = 15.2f, At = d.Now, Playing = true };
+                using var view = new CockpitView();
+                view.Setup(new Size(2560, 1440), themes[k], true, null, d.Extra);
+                using var bmp = new Bitmap(2560, 1440, PixelFormat.Format32bppPArgb);
+                var card = Rectangle.Ceiling(view.Boxes().First(b => b.id == "hero").r);
+                const int cw = 900, ch = 560;
+                all ??= new Bitmap(cw * 2, ch * 3, PixelFormat.Format32bppArgb);
+                view.Draw(bmp, d, all: true, slow: true, time: view.T.Animated ? 8.4f : 0);
+                using var g = Graphics.FromImage(all);
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                float fit = Math.Min((float)cw / card.Width, (float)ch / card.Height);
+                g.DrawImage(bmp, new Rectangle(k % 2 * cw, k / 2 * ch, (int)(card.Width * fit), (int)(card.Height * fit)), card, GraphicsUnit.Pixel);
+            }
+            all!.Save(Path.Combine(dir, "cockpit-karaoke-game.png"), ImageFormat.Png);
+            all.Dispose();
         }
     }
 

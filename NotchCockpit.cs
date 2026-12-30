@@ -239,7 +239,8 @@ sealed partial class NotchWindow
             d.Advice = s.Advice;
             foreach (string i in _advisor.Insights) d.Insights.Add((i, 0));
         }
-        else if ((_lastRecord ?? History.All().LastOrDefault(r => r.Kind == "session")) is { } last) d.Events = last.Events;
+        else if (_inApp && _appFps > 0) d.AppFps = _appFps;
+        if (s == null && (_lastRecord ?? History.All().LastOrDefault(r => r.Kind == "session")) is { } last) d.Events = last.Events;
         foreach (var p in Problems.Snapshot().Where(p => p.Open && (p.Lasting || DateTime.Now - p.Last < TimeSpan.FromHours(s != null ? 1 : 24))).OrderByDescending(p => p.Level).ThenByDescending(p => p.Last).Take(5)) d.Insights.Add((p.What, p.Level));
 
         var all = History.All();
