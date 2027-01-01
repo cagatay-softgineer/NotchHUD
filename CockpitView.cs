@@ -543,6 +543,7 @@ sealed partial class CockpitView : IDisposable
         _still?.Dispose();
         _air?.Dispose();
         foreach (var h in _halos) h.Path.Dispose();
+        DisposeMusic();
         foreach (var f in _fonts.Values) f.Dispose();
         _line.Dispose();
         _lineBmp?.Dispose();

@@ -30,7 +30,7 @@ sealed class CockpitForm : Form
     public string GameName = "";
     public bool Inflate = true;                 // how the word sung now moves
     public float BeatStrength = 1;              // how much the Cockpit moves with the music: 0 not at all, 1 fully
-    public Func<(string Name, bool Bluetooth), int>? DelayFor; // how late the flashes come for an output device
+    public Func<(string Name, bool Bluetooth), int>? DelayFor; // how late the effects come for an output device
     /// <summary>The output device the music is heard on, once the Cockpit listens.</summary>
     public (string Name, bool Bluetooth) Output => _ear?.Device ?? ("", false);
     public bool OwnForGame;

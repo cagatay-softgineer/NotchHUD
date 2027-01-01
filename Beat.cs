@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace NotchHUD;
 
 /// <summary>What the music is doing at one moment, for the Cockpit to move with it. All values are 0 to 1.</summary>
-public readonly record struct Pulse(float Level, float Bass, float High, float Kick, int Beats, float[] Bands, double SinceBeat)
+public readonly record struct Pulse(float Level, float Bass, float High, float Kick, int Beats, float[] Bands, double SinceBeat, double Period = 0)
 {
     public static readonly Pulse None = new(0, 0, 0, 0, 0, new float[Beat.BandCount], 99);
     public bool Quiet => Level < 0.02f && Kick < 0.02f;
@@ -261,7 +261,7 @@ public sealed class Beat
     {
         double since = _clock - _lastBeat + later;
         float kick = since < 0 ? 0 : _power * (float)Math.Exp(-since / 0.16);
-        return new Pulse(_level, _bass, _high, kick, _beats, (float[])_shown.Clone(), since);
+        return new Pulse(_level, _bass, _high, kick, _beats, (float[])_shown.Clone(), since, _period);
     }
 
     /// <summary>In place, radix 2. The length is a power of two.</summary>

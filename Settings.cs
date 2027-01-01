@@ -760,7 +760,7 @@ sealed class SettingsForm : Form
 
         Header("MOVING WITH THE MUSIC");
         Combo("Move with the music", new[] { "Lively", "Soft", "Off" }, C.CockpitBeat, v => C.CockpitBeat = v);
-        Note("While music or a video plays, the edges of the cards flash with the beat, a wave runs across the screen from the music card, and the sound shows as bars along the bottom. The cards and their numbers stay as they are.");
+        Note("While music or a video plays, soft light drifts behind the cards and their edges glow with the bass, a light runs around each card, rings spread from the music card and sparks rise on each beat, and the sound shows as a wave along the bottom. The cards and their numbers stay as they are.");
         Note("To find the beat, NotchHUD listens to what your speakers play, as a recording program would. It only measures how loud it is: nothing is recorded, kept or sent. It needs Show what is playing (Connections) and Theme motion (Appearance).");
         MusicSync();
 

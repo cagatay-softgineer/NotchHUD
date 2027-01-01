@@ -2,6 +2,11 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.17.0 (2027-01-01)
+
+### Changed
+- **New music effects in the Cockpit, in place of the flashes.** While something plays, six effects move at once in the room around the cards, chosen on a design canvas: *Aurora*, soft light drifting behind the cards that breathes with the bass; *Glow*, the edges of the cards in the theme's two colours; *Orbit*, a light with a tail running around each card, one lap a bar; *Rings* spreading from the music card on every beat; *Embers*, sparks rising through the gaps with a burst on each kick; and *Horizon*, the sound as a glowing wave along the bottom with its reflection. The whole room no longer flashes on the beat. *Soft* makes all of them quieter, *Off* turns them off.
+
 ## 3.16.1 (2027-01-01)
 
 ### Changed
