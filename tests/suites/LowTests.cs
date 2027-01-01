@@ -79,18 +79,30 @@ static class LowTestsMain
         IntPtr block = System.Runtime.InteropServices.Marshal.AllocHGlobal(MB << 20);
         new Span<byte>((void*)block, MB << 20).Fill(7);
         float before = LowMemory.Size();
-        uint normal = LowMemory.Priority();
+        uint start = LowMemory.Priority(); // GitHub starts its programs with a low one, as Windows does with those that start with it
+        LowMemory.SetPriority(5);
         var m = new LowMemory();
         m.Look("Always", 0, 0, 0);
         m.Apply(Environment.TickCount64);
         float after = before;
         for (int i = 0; i < 100 && after > before - MB * 0.9f; i++) { Thread.Sleep(50); after = LowMemory.Size(); }
         Is(after < before - MB * 0.9f, $"gives back what is not in use: {before:0} MB, then {after:0}");
-        Is(normal == 5 && LowMemory.Priority() == 2, $"Windows may take it first: priority {normal}, then {LowMemory.Priority()}");
+        Is(LowMemory.Priority() == 2, $"Windows may take it first: priority {LowMemory.Priority()}");
         Is(new Span<byte>((void*)block, MB << 20).IndexOfAnyExcept((byte)7) < 0, "and nothing in it is lost");
         m.Look("Off", 0, 0, 0);
         m.Apply(Environment.TickCount64);
         Is(LowMemory.Priority() == 5, $"back to normal: {LowMemory.Priority()}");
+        foreach (uint usual in new uint[] { 1, 2, 4 })
+        {
+            LowMemory.SetPriority(usual);
+            m.Look("Always", 0, 0, 0);
+            m.Apply(Environment.TickCount64);
+            uint during = LowMemory.Priority();
+            m.Look("Off", 0, 0, 0);
+            m.Apply(Environment.TickCount64);
+            Is(during == Math.Min(usual, 2) && LowMemory.Priority() == usual, $"started with {usual}: {during} while memory is short, then {LowMemory.Priority()}");
+        }
+        LowMemory.SetPriority(start);
         System.Runtime.InteropServices.Marshal.FreeHGlobal(block);
     }
 }

@@ -20,6 +20,7 @@ sealed class LowMemory
     int _short, _roomy;
     long _gaveAt = long.MinValue / 2, _sizeAt = long.MaxValue;
     float _small;
+    uint _usual; // the memory priority from before the mode: started with Windows, NotchHUD has a low one already
 
     /// <summary>Less free memory than this is short, in GB: a tenth of it all, 1 GB at least and 2 at most.</summary>
     internal static float Line(float totalGB) => Math.Clamp(totalGB * 0.1f, 1, 2);
@@ -48,7 +49,12 @@ sealed class LowMemory
     /// <summary>Makes NotchHUD small, or lets it be as large as it likes again. Call when <see cref="Look"/> said so.</summary>
     public void Apply(long now)
     {
-        Yield(On);
+        if (On)
+        {
+            if (_usual == 0) _usual = Priority();
+            SetPriority(Math.Min(_usual == 0 ? 5 : _usual, 2)); // MEMORY_PRIORITY_LOW: Windows takes these pages first when it needs room
+        }
+        else if (_usual != 0) { SetPriority(_usual); _usual = 0; }
         (_small, _sizeAt) = (0, long.MaxValue);
         if (On) GiveBack(now);
     }
@@ -83,10 +89,9 @@ sealed class LowMemory
         });
     }
 
-    /// <summary>Windows takes pages of low priority first when it needs room.</summary>
-    static void Yield(bool low)
+    /// <summary>1 is the lowest, 5 is normal.</summary>
+    internal static void SetPriority(uint priority)
     {
-        uint priority = low ? 2u : 5u; // MEMORY_PRIORITY_LOW, MEMORY_PRIORITY_NORMAL
         if (!SetProcessInformation(GetCurrentProcess(), 0 /* ProcessMemoryPriority */, ref priority, sizeof(uint)))
             Log.Write("low memory mode: memory priority not set, error " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture));
     }
@@ -98,7 +103,7 @@ sealed class LowMemory
         return me.WorkingSet64 / 1048576f;
     }
 
-    /// <summary>5 is normal. For the tests.</summary>
+    /// <summary>5 is normal, 0 when Windows does not say.</summary>
     internal static uint Priority()
     {
         uint p = 0;

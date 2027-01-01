@@ -19,9 +19,21 @@ static class UpdateTestsMain
     /// <summary>The script starts the program at its end, so the file may be in use for a moment.</summary>
     static void Put(string from, string to)
     {
-        for (int i = 0; ; i++)
-            try { File.Copy(from, to, true); return; }
-            catch (IOException) when (i < 50) { Thread.Sleep(100); }
+        // On GitHub it once took longer than five seconds: said, with what runs from there.
+        var since = Stopwatch.StartNew();
+        for (bool told = false; ; Thread.Sleep(100))
+            try
+            {
+                File.Copy(from, to, true);
+                if (told) Console.WriteLine($"  free after {since.Elapsed.TotalSeconds:0.0} s");
+                return;
+            }
+            catch (IOException) when (since.Elapsed.TotalSeconds < 40)
+            {
+                if (told || since.Elapsed.TotalSeconds < 5) continue;
+                told = true;
+                Console.WriteLine($"  still in use after 5 s: {to}; programs called NotchHUD: {string.Join(", ", Process.GetProcessesByName("NotchHUD").Select(p => p.Id))}");
+            }
     }
 
     static void Run(string script, string text)

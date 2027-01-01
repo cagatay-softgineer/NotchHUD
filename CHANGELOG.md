@@ -2,6 +2,14 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+### Fixed
+- After low memory mode, NotchHUD's memory got normal priority even if it had started with a low one, as it does when it starts with Windows. It goes back to what it was.
+
+### Development
+- Suite `low` passes where programs start with a low memory priority, as on GitHub. Suite `update` waits up to 40 seconds for a file that is still in use, and says what runs from it.
+
 ## 3.18.0 (2027-01-01)
 
 ### New
