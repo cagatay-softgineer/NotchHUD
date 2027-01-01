@@ -2,6 +2,21 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.17.1 (2027-01-01)
+
+### Changed
+- **Games come first.** A game takes over from any app opened before it, and no app takes the place of a game that is still running: not with *Always on*, and not a program NotchHUD does not know whose window is maximised. Only another game does, or a program that covers the whole screen.
+
+### Fixed
+- With *Always on*, a game with a slow loading screen was taken for an app and stayed one, without history or optimizer. It becomes a game as soon as it runs.
+- A game that lost its place while it was in the background was not measured again until NotchHUD was restarted.
+- The crash reporter that opens from a game's folder (Unreal Engine, Unity) was taken for a game and given high priority.
+- Games from NotchHUD's list are recognised in a small window outside the usual game folders too.
+- A browser in full screen was made one pixel taller every two seconds, over and over. Only games are, so that the notch stays visible.
+
+### Development
+- Suite `first`: who is measured when apps and games take turns in front.
+
 ## 3.17.0 (2027-01-01)
 
 ### Changed

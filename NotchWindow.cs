@@ -33,6 +33,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         public string Name = "", Exe = "";
         public string Key = "";       // history key: usually Exe, "Minecraft" for Java Minecraft (whose Exe is javaw)
         public bool Casual;           // tracked only because of always-on mode: no history, optimizer or pre-flight
+        public bool Sure;             // a game without doubt (see SureGame): only another one of those takes its place
         public AppInfo? App;          // a known app such as Blender: casual, with readings of its own (see Apps.cs)
         public Bitmap? Icon;
         public DateTime Start;
@@ -429,8 +430,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
                       $"hog={_sensors.HogName}:{_sensors.HogPct:0.0} tag={_advisor.Tag} tip={_advisor.Insights.FirstOrDefault()} events={_frames.EventsSeen} err={_frames.Error}");
 
         IntPtr fgWnd = GetForegroundWindow();
-        GetWindowThreadProcessId(fgWnd, out uint fgRaw);
-        int fg = (int)fgRaw;
+        int fg = GetForegroundPid();
 
         if (_session != null && second && !Alive(_session.Pid)) EndSession();
         // An app tracked only by always-on mode is dropped as soon as you leave it. A known app stays until it closes
@@ -439,7 +439,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (_session is { App: { } on } && (!_config.Apps || !_config.AppBrowsers && Everyday(on))) EndSession();
 
         // The notch must stay above whatever just came to the front (borderless and fullscreen games too).
-        if (second && _config.FullscreenFix && _session != null && fg == _session.Pid) FixExclusiveFullscreen(fgWnd);
+        if (second && _config.FullscreenFix && _session is { App: null } && fg == _session.Pid) FixExclusiveFullscreen(fgWnd);
         if (fgWnd != _lastFgWnd)
         {
             _lastFgWnd = fgWnd;
@@ -448,18 +448,22 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
         // A new game: something that keeps presenting frames in the foreground.
         // In always-on mode any app that is drawing frames counts.
-        bool candidate = false, isGame = false;
+        // Games come first: one takes the place of an app, and an app never takes the place of a game.
+        bool candidate = false, isGame = false, sure = false;
         // A known app counts as soon as it is in front, drawing or not: Blender rendering shows nothing new for minutes.
         // A game you left for a moment keeps its session: an app never takes it over.
         // And a known app is never taken for a game, even from a game's folder (Blender from Steam).
         AppInfo? known = fg != 0 && fg != Environment.ProcessId ? AppOf(fg) : null;
         AppInfo? app = known != null && (_session == null || _session.Casual && fg != _session.Pid) ? known : null;
         if (app != null) candidate = true;
-        else if (known == null && fg != 0 && fg != Environment.ProcessId && (_session == null || fg != _session.Pid)
+        // A program measured as an app may turn out to be a game: in always-on mode a slow loading screen looks like one.
+        else if (known == null && fg != 0 && fg != Environment.ProcessId && (_session == null || fg != _session.Pid || _session.Casual)
             && _frames.TryGet(fg, _scratch, false, out var cand) && cand.AgeMs < 1500)
         {
             isGame = cand.FramesLastSec >= 20 && LooksLikeGame(fg, fgWnd);
-            candidate = isGame || (_config.AlwaysOn && cand.FramesLastSec >= 5 && !IsShell(fg));
+            sure = isGame && SureGame(fg, fgWnd);
+            bool same = _session?.Pid == fg;
+            candidate = sure || _session is not { Casual: false, Sure: true } && !same && (isGame || _config.AlwaysOn && cand.FramesLastSec >= 5 && !IsShell(fg));
         }
         if (candidate)
         {
@@ -469,6 +473,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             {
                 if (_session != null) EndSession();
                 StartSession(fg, fgWnd, casual: !isGame, app);
+                _session!.Sure = sure;
             }
         }
         else _candPid = 0;
@@ -722,6 +727,9 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
     static int GetForegroundPid()
     {
+#if TESTS
+        if (FrontPid != 0) return FrontPid;
+#endif
         GetWindowThreadProcessId(GetForegroundWindow(), out uint pid);
         return (int)pid;
     }
@@ -816,6 +824,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         "ApplicationFrameHost", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost", "Taskmgr",
         "NZXT CAM", "FanControl", "TeamSpeak", "CurseForge", "Modrinth App", "Photos", "mspaint", "notepad",
         "cheatengine-x86_64-SSE4-AVX2", "SnailText", "MeetApp", "Battle.net", "GalaxyClient", "upc", "EADesktop",
+        "CrashReportClient", "UnityCrashHandler64", "UnityCrashHandler32", "crashpad_handler", // come from a game's own folder when it crashes
         "MinecraftLauncher", "PrismLauncher", "MultiMC", "ATLauncher", "GDLauncher", "Lunar Client", "Feather Launcher",
     };
 
@@ -850,7 +859,8 @@ sealed partial class NotchWindow : Form, ISettingsHost
     /// hides every overlay, the notch included. Making the window one pixel taller
     /// keeps the game looking identical (the extra row is off-screen) but has it
     /// drawn through the desktop compositor, so the notch shows on top.
-    /// DirectX games are left alone: they choose their own fullscreen mode.
+    /// DirectX games are left alone: they choose their own fullscreen mode. So are known apps: a browser sets its
+    /// window back each time, and the two would go on for as long as the video plays.
     /// </summary>
     void FixExclusiveFullscreen(IntPtr wnd)
     {
@@ -925,6 +935,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
         foreach (string f in GameFolders)
             if (path.Contains(f, StringComparison.OrdinalIgnoreCase)) { _knownGames.Add(pid); return true; }
+        if (GameList.Current.ByExe(name) != null) { _knownGames.Add(pid); return true; }
 
         // Minecraft and other Java games (LWJGL/GLFW windows) from any launcher, and Minecraft Bedrock.
         if ((IsJava(name) && WindowClass(wnd).StartsWith("GLFW", StringComparison.OrdinalIgnoreCase))
@@ -939,6 +950,16 @@ sealed partial class NotchWindow : Form, ISettingsHost
         Rectangle screen = Screen.FromHandle(wnd).Bounds;
         long area = (long)Math.Max(0, r.Right - r.Left) * Math.Max(0, r.Bottom - r.Top);
         return area >= (long)screen.Width * screen.Height * 8 / 10;
+    }
+
+    /// <summary>
+    /// For what <see cref="LooksLikeGame"/> took for a game: true when its folder, its kind or the list of games says so,
+    /// or when it covers the whole screen. A window that is only maximised may just as well be an editor.
+    /// </summary>
+    bool SureGame(int pid, IntPtr wnd)
+    {
+        if (_knownGames.Contains(pid)) return true;
+        return !IsZoomed(wnd) && GetWindowRect(wnd, out RECT r) && Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom).Contains(Screen.FromHandle(wnd).Bounds);
     }
 
     // ------------------------------------------------------------ sessions
@@ -3604,12 +3625,14 @@ sealed partial class NotchWindow : Form, ISettingsHost
 #if TESTS
     [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")] static extern IntPtr RealForeground();
     internal static IntPtr Front;  // the window that passes for the one in front
+    internal static int FrontPid;  // the program that passes for the owner of that window
     internal static int Pushed;    // pictures shown
     static IntPtr GetForegroundWindow() => Front != 0 ? Front : RealForeground();
 #else
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
 #endif
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int index);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hWnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);

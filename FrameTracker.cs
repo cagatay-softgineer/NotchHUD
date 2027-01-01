@@ -632,7 +632,7 @@ public sealed class FrameTracker : IDisposable
     public void EndSession(int pid)
     {
         lock (_gate)
-            if (_procs.TryGetValue(pid, out var p)) { p.Pinned = false; p.Session = null; p.Bench = null; }
+            if (_procs.TryGetValue(pid, out var p)) { p.Pinned = false; p.Session = null; p.Bench = null; p.MuteUntil = 0; } // muted while it was behind, it would never be seen again
     }
 
     /// <summary>Frames of this process are not recorded until the given tick (TickCount64).</summary>

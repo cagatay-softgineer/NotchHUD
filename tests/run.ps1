@@ -27,7 +27,7 @@ $exe = Join-Path $PSScriptRoot 'bin\Release\net10.0-windows\win-x64\NotchHUD.Tes
 # The long ones first, so that nothing long is left for the end.
 $suites = [ordered]@{
     game1 = @($root, '1/3'); game2 = @($root, '2/3'); game3 = @($root, '3/3'); combo = @(); three = @($root); fix = @($root); improve = @((Join-Path $root 'server\notchhud_server.py'), (Join-Path $out 'improve.db'), $out)
-    link = @(); lyrics = @(); music = @(); learn = @(); play = @(); new = @(); apply = @(); friend = @(); dress = @(); fit = @(); fit2 = @('64'); update = @(); share = @($out); tests = @((Join-Path $root 'hardware.json'), $Real)
+    link = @(); lyrics = @(); music = @(); learn = @(); play = @(); first = @(); new = @(); apply = @(); friend = @(); dress = @(); fit = @(); fit2 = @('64'); update = @(); share = @($out); tests = @((Join-Path $root 'hardware.json'), $Real)
 }
 if ($Online) { $suites.patch = @('https://notchhud.dreamywizards.com'); $suites.lyrics = @('online') }
 if ($Java) { $suites.replay = @($Java[-1]); $suites.java = @((Join-Path $PSScriptRoot 'data'), $(if ($Tape) { $Tape } else { '-' })) + $Java }
