@@ -22,7 +22,7 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <DebugType>none</DebugType>
-    <Version>3.17.1</Version>
+    <Version>3.17.2</Version>
     <!-- What Windows shows in the file's Properties and what search and store listings read. -->
     <Product>NotchHUD</Product>
     <AssemblyTitle>NotchHUD</AssemblyTitle>

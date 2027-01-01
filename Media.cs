@@ -174,6 +174,16 @@ sealed class MediaWatch : IDisposable
 
     delegate int ReadBytes(IntPtr self, [Out] byte[] buffer, int count, out int read);
 
+    /// <summary>Is this the program whose music or video Windows shows, playing or paused?</summary>
+    internal bool From(string process) => Now.App is { Length: > 0 } app && app.Equals(App(process + ".exe"), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Music players by the name of their process: never a game, and never slowed down, or the sound would crackle.</summary>
+    internal static readonly string[] MusicPlayers =
+    {
+        "Spotify", "spotifast", "foobar2000", "AIMP", "winamp", "MusicBee", "MediaMonkey", "TIDAL", "Deezer", "iTunes", "AppleMusic",
+        "Cider", "Amazon Music", "YouTube Music", "Plexamp",
+    };
+
     /// <summary>"Spotify.exe" and "Microsoft.ZuneMusic_8wekyb3d8bbwe!App" as people know them.</summary>
     internal static string App(string id)
     {

@@ -42,6 +42,12 @@ sealed partial class NotchWindow
             File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), exe, true);
             var p = Process.Start(new ProcessStartInfo(exe, "-n 300 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
             running.Add(p);
+            // In its first millisecond a process may show ntdll.dll of Windows as its own file. A real one has a window by the time it is looked at.
+            for (int i = 0; i < 200; i++)
+            {
+                try { if (exe.Equals(p.MainModule?.FileName, StringComparison.OrdinalIgnoreCase)) break; } catch { }
+                Thread.Sleep(10);
+            }
             return p;
         }
         Form Window(Rectangle r)
@@ -141,6 +147,56 @@ sealed partial class NotchWindow
             var vulkan = Run(@"Games\Vulkan", "Vulkan");
             Play(vulkan, full2, 60, 8, runtime: false);
             Is(Game(vulkan) && full2.Height == screen.Height + 1, $"a Vulkan game gets one row more: {full2.Height}, {Now()}");
+
+            // Music players draw as fast as a game and are often maximised.
+            Track Song(string app) => new("A song", "Somebody", app, true, 200, 10, DateTime.Now);
+            var spotifast = Run("apps", "spotifast");
+            var player = Run("apps", "HomePlayer");
+            var web = Run("apps", "WebGame");
+            var radio = Run(@"Games\Radio Town", "RadioTown");
+            foreach (bool always in new[] { false, true })
+            {
+                string how = always ? " (always on)" : "";
+                c.AlwaysOn = always;
+                win._media.Now = Track.None;
+                Empty();
+                Play(spotifast, maximised, 60);
+                Is(!Game(spotifast) && App(spotifast) == always, "a music player known by name is no game" + how + ": " + Now());
+                Play(spotifast, full, 60);
+                Is(!Game(spotifast), "not in full screen either" + how + ": " + Now());
+                Empty();
+                win._media.Now = Song("HomePlayer");
+                Play(player, maximised, 60);
+                Is(!Game(player) && App(player) == always, "nor is one without a known name while it plays" + how + ": " + Now());
+                win._media.Now = Song("Chrome");
+                Play(player, maximised, 60);
+                Is(!Game(player), "nor once a browser plays instead" + how + ": " + Now());
+                Empty();
+                Play(unlisted, maximised, 60);
+                Is(Game(unlisted), "another maximised program still counts while music plays elsewhere" + how + ": " + Now());
+                win._media.Now = Song("WebGame");
+                Play(web, full, 60);
+                Is(Game(web), "a game with music that covers the screen stays a game" + how + ": " + Now());
+                win._media.Now = Song("RadioTown");
+                Play(radio, maximised, 60);
+                Is(Game(radio), "so does one from a game's folder" + how + ": " + Now());
+                Play(spotifast, maximised, 60);
+                Is(Game(radio), "and a music player leaves it its place" + how + ": " + Now());
+            }
+
+            // A player that plays nothing yet is taken for a game, until it plays. That leaves nothing in the history.
+            c.AlwaysOn = false;
+            Empty();
+            win._media.Now = Track.None;
+            var late = Run("apps", "LatePlayer");
+            int sessions = History.Snapshot().Count;
+            Play(late, maximised, 60, 70);
+            Is(Game(late), "before the first song it looks like a game: " + Now());
+            win._media.Now = Song("LatePlayer");
+            Play(late, maximised, 60);
+            Is(win._session == null, "with the first song it is none any more: " + Now());
+            Is(History.Snapshot().Count == sessions, $"no session in the history: {History.Snapshot().Count - sessions}");
+            win._media.Now = Track.None;
 
             // The game closes: the app may have the place again.
             vulkan.Kill();

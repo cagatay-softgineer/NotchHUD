@@ -2,6 +2,15 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.17.2 (2027-01-01)
+
+### Fixed
+- Music players were taken for games when their window was maximised: they got high priority, pushed other programs into efficiency mode and could end up in the history. Spotifast, foobar2000, AIMP, MusicBee, TIDAL, Deezer, Apple Music and other players are now known by name, and any other program stops counting as a game once Windows shows music or a video of it, unless it comes from a game's folder, is on NotchHUD's list or covers the whole screen.
+- The optimizer leaves those music players alone while you play, as it did with Spotify, so that the sound does not crackle.
+
+### Development
+- Suite `first`: players with and without a known name, maximised and in full screen.
+
 ## 3.17.1 (2027-01-01)
 
 ### Changed

@@ -26,9 +26,9 @@ sealed class Optimizer
 
     // Never touched, even when busy: voice and music (audio would crackle),
     // capture, cooling control, anti-cheat, and Windows itself.
-    static readonly HashSet<string> Untouchable = new(StringComparer.OrdinalIgnoreCase)
+    static readonly HashSet<string> Untouchable = new(MediaWatch.MusicPlayers, StringComparer.OrdinalIgnoreCase)
     {
-        "Discord", "TeamSpeak", "Spotify", "obs64", "steam", "explorer", "svchost", "lsass", "services", "wininit",
+        "Discord", "TeamSpeak", "obs64", "steam", "explorer", "svchost", "lsass", "services", "wininit",
         "winlogon", "MsMpEng", "FanControl", "NZXT CAM", "audiodg", "vgc", "EasyAntiCheat", "BEService", "claude",
     };
 

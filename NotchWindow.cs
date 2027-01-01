@@ -124,6 +124,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     int _exclusiveSeen;
     readonly HashSet<int> _notGames = new();
     readonly HashSet<int> _knownGames = new();
+    readonly HashSet<int> _players = new(); // programs Windows showed music or a video of
     SessionRecord? _lastRecord;
 
     // transient views
@@ -437,6 +438,15 @@ sealed partial class NotchWindow : Form, ISettingsHost
         // or something else starts: you come back to it.
         if (_session is { Casual: true, App: null } && fg != _session.Pid && fg != Environment.ProcessId) EndSession();
         if (_session is { App: { } on } && (!_config.Apps || !_config.AppBrowsers && Everyday(on))) EndSession();
+
+        // Taken for a game only because its window is large, and now it plays music: a player NotchHUD does not know.
+        if (second && _session is { Casual: false, Sure: false, Benching: false } guess && fg == guess.Pid && PlaysMedia(fg, guess.Exe) && !SureGame(fg, fgWnd))
+        {
+            Log.Write($"not a game: {guess.Name} plays music or a video");
+            guess.Casual = true; // leaves no history
+            EndSession();
+            History.ClearUnfinished();
+        }
 
         // The notch must stay above whatever just came to the front (borderless and fullscreen games too).
         if (second && _config.FullscreenFix && _session is { App: null } && fg == _session.Pid) FixExclusiveFullscreen(fgWnd);
@@ -816,10 +826,11 @@ sealed partial class NotchWindow : Form, ISettingsHost
 
     // ------------------------------------------------------ game detection
 
-    static readonly HashSet<string> NotGameNames = new(StringComparer.OrdinalIgnoreCase)
+    static readonly HashSet<string> NotGameNames = new(MediaWatch.MusicPlayers, StringComparer.OrdinalIgnoreCase)
     {
         "explorer", "dwm", "chrome", "msedge", "firefox", "brave", "opera", "msedgewebview2", "mpv", "vlc",
-        "obs64", "Code", "devenv", "WindowsTerminal", "claude", "Discord", "Spotify", "steam", "steamwebhelper",
+        "wmplayer", "Microsoft.Media.Player", "mpc-hc", "mpc-hc64", "mpc-be", "mpc-be64", "PotPlayerMini", "PotPlayerMini64",
+        "obs64", "Code", "devenv", "WindowsTerminal", "claude", "Discord", "steam", "steamwebhelper",
         "EpicGamesLauncher", "RiotClientUx", "RiotClientServices", "Launcher", "LauncherPatcher", "SocialClubHelper",
         "ApplicationFrameHost", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost", "Taskmgr",
         "NZXT CAM", "FanControl", "TeamSpeak", "CurseForge", "Modrinth App", "Photos", "mspaint", "notepad",
@@ -945,11 +956,17 @@ sealed partial class NotchWindow : Form, ISettingsHost
             return true;
         }
 
-        // Anything else counts when it fills the screen.
-        if (!GetWindowRect(wnd, out RECT r)) return false;
-        Rectangle screen = Screen.FromHandle(wnd).Bounds;
-        long area = (long)Math.Max(0, r.Right - r.Left) * Math.Max(0, r.Bottom - r.Top);
-        return area >= (long)screen.Width * screen.Height * 8 / 10;
+        // Anything else counts when it fills the screen. A player does only when it covers all of it.
+        return FillsScreen(wnd) && (!PlaysMedia(pid, name) || SureGame(pid, wnd));
+    }
+
+    /// <summary>Has Windows shown music or a video of this program? Remembered, as another player may have its turn later.</summary>
+    bool PlaysMedia(int pid, string process)
+    {
+        if (_players.Contains(pid)) return true;
+        if (!_media.From(process)) return false;
+        if (_players.Count > 256) _players.Clear();
+        return _players.Add(pid);
     }
 
     /// <summary>
