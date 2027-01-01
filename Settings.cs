@@ -106,6 +106,38 @@ sealed class SettingsForm : Form
         BuildNav();
         ShowPage(_page);
         FormClosed += (_, _) => _host.ApplyHotkeys(); // in case it was closed while picking keys
+        // A shortcut, the tray menu or a game can change settings while this is open: the page shows them then.
+        _seen = Seen();
+        _watch.Tick += (_, _) => Watch();
+        _watch.Start();
+        FormClosed += (_, _) => { _watch.Dispose(); StopTestBeat(); };
+    }
+
+    readonly System.Windows.Forms.Timer _watch = new() { Interval = 700 };
+    string _seen = "";
+
+    string Seen() => JsonSerializer.Serialize(C) + "|" + _host.ProfileInUse;
+
+    /// <summary>Shows settings changed elsewhere, unless something on the page is being used just now.</summary>
+    void Watch()
+    {
+        if (IsDisposed || _syncing) return;
+        string now = Seen();
+        if (now == _seen) return;
+        if (MouseButtons != MouseButtons.None) return;
+        if (_content.ContainsFocus && ActiveControl is TextBoxBase or NumericUpDown) return; // typing on the page; the search box is fine
+        if (_content.Controls.OfType<ComboBox>().Any(b => b.DroppedDown)) return;
+        _seen = now;
+        BuildNav();
+        Rebuild(_page);
+    }
+
+    /// <summary>The page built again where it was scrolled to.</summary>
+    void Rebuild(string page)
+    {
+        var at = _content.AutoScrollPosition;
+        ShowPage(page);
+        if (page == _page) _content.AutoScrollPosition = new Point(-at.X, -at.Y);
     }
 
     /// <summary>The page: drawn without flicker, its cards behind what is on it.</summary>
@@ -138,8 +170,9 @@ sealed class SettingsForm : Form
     {
         if (IsDisposed) return;
         if (InvokeRequired) { BeginInvoke((Action)Reload); return; }
+        _seen = Seen();
         BuildNav();
-        ShowPage(_page);
+        Rebuild(_page);
     }
 
     // ------------------------------------------------------------------ frame
@@ -352,6 +385,7 @@ sealed class SettingsForm : Form
     void ShowPage(string page)
     {
         if (!Pages.Contains(page)) page = Pages[0];
+        if (page != "Cockpit") StopTestBeat();
         _page = page;
         Mark();
         _content.SuspendLayout();
@@ -406,7 +440,7 @@ sealed class SettingsForm : Form
         }
     }
 
-    void Changed() => _host.Changed();
+    void Changed() { _host.Changed(); _seen = Seen(); }
 
     // ------------------------------------------------------------------ pages
 
@@ -740,25 +774,75 @@ sealed class SettingsForm : Form
 
     string _syncSaid = "";
     bool _syncing;
+    string _syncOut = "", _syncMic = "";                  // chosen on the page: the output to set, the microphone to measure with
+    (int Ms, int Was, string Mic, string Device)? _offer;  // a measured delay, waiting for Use or Keep
+    Metronome? _testBeat;
+
+    void StopTestBeat() { _testBeat?.Dispose(); _testBeat = null; }
 
     /// <summary>
-    /// The delay of the flashes for the output in use: Bluetooth headphones and speakers play the sound later than
-    /// Windows sends it. Each output keeps its own, and a microphone can measure it.
+    /// The delay of the flashes for one output: Bluetooth headphones and speakers play the sound later than Windows
+    /// sends it. Each output keeps its own. A test beat shows it by ear and eye, and a microphone can measure it;
+    /// a measured delay is only used once it is accepted.
     /// </summary>
     void MusicSync()
     {
-        var (device, bluetooth) = Listener.Output();
-        if (device.Length == 0) { Note("No sound output was found."); return; }
-        Note(bluetooth ? $"Sound goes to {device}, over Bluetooth. Bluetooth plays it later than Windows sends it, so the flashes wait for it." : $"Sound goes to {device}.");
-        Slider("Delay the flashes", 0, 500, C.MusicDelayFor(device, bluetooth), v => C.MusicDelay[device] = v, v => $"{v} ms");
-        Note($"Each output keeps its own delay and it is used as soon as you switch to it. A Bluetooth device starts at {Config.BluetoothStart} ms until you set or measure it.");
+        var outs = Sync.Devices(false);
+        if (outs.Count == 0) { Note("No sound output was found."); return; }
+        var output = outs.FirstOrDefault(o => o.Id == _syncOut) ?? outs[0];
+        if (output.Id != _syncOut) { StopTestBeat(); _offer = null; }
+        _syncOut = output.Id;
+        string device = output.Name;
+        bool bluetooth = output.Bluetooth;
+        var names = outs.Select((o, i) => i == 0 ? L.T("{0} (in use)").Replace("{0}", o.Name) : o.Name).ToArray();
+        Combo("Sound output", names, names[outs.IndexOf(output)], v =>
+        {
+            _syncOut = outs[Math.Max(0, Array.IndexOf(names, v))].Id;
+            BeginInvoke(() => Rebuild("Cockpit"));
+        }, apply: false);
+        Note(bluetooth ? "Bluetooth plays the sound later than Windows sends it, so the effects wait for it. Each output keeps its own delay, used as soon as you switch to it."
+                       : "Each output keeps its own delay, used as soon as you switch to it. Wired and built-in outputs need little or none.");
+
+        int saved = C.MusicDelayFor(device, bluetooth);
+        int shown = _offer is { } o1 && o1.Device == device ? o1.Ms : saved;
+        void Nudge(int by)
+        {
+            int to = Math.Clamp(shown + by, 0, 500);
+            if (_offer is { } o2 && o2.Device == device) _offer = o2 with { Ms = to };
+            else { C.MusicDelay[device] = to; Changed(); }
+            Rebuild("Cockpit");
+        }
+        _content.Controls.Add(new Label { Text = _offer != null ? "New delay" : "Delay", Left = 28, Top = _y + 8, Width = 170 });
+        Btn("− 10 ms", 202, _y + 2, 84, () => Nudge(-10));
+        _content.Controls.Add(new Label { Text = $"{shown} ms", Left = 292, Top = _y + 2, Width = 80, Height = 32, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Semibold", 13f) });
+        Btn("+ 10 ms", 378, _y + 2, 84, () => Nudge(10));
+        var dot = new SyncDot { Left = 486, Top = _y, Width = 36, Height = 36, BackColor = Dark.Panel };
+        dot.Light = () => _testBeat?.Flash(_offer is { } o3 && o3.Device == device ? o3.Ms : C.MusicDelayFor(device, bluetooth)) ?? 0;
+        _content.Controls.Add(dot);
+        _y += 46;
+        Btn(_testBeat != null ? "Stop the test beat" : "Play a test beat", 28, _y, 200, () =>
+        {
+            if (_testBeat != null) StopTestBeat(); else _testBeat = new Metronome(_syncOut);
+            Rebuild("Cockpit");
+        });
+        _y += 40;
+        Note(_testBeat is { Trouble.Length: > 0 } tb ? tb.Trouble
+            : "The test beat clicks on this output and the dot lights up with each click, as late as the delay says. Light first: press + 10 ms. Light after the click: press − 10 ms. Pause your music first, as it would be taken for clicks.");
+
+        var mics = Sync.Devices(true).Where(m => !m.Bluetooth).ToList();
+        var micNames = mics.Select(m => m.Name).Prepend(L.T("Automatic")).ToArray();
+        int micAt = mics.FindIndex(m => m.Id == _syncMic);
+        Combo("Microphone", micNames, micNames[micAt + 1], v => { int i = Array.IndexOf(micNames, v) - 1; _syncMic = i >= 0 ? mics[i].Id : ""; }, apply: false);
         var measure = Btn(_syncing ? "Listening…" : "Measure with the microphone", 28, _y, 240, () =>
         {
             if (_syncing) return;
+            StopTestBeat();
             _syncing = true;
             _syncSaid = "";
-            ShowPage("Cockpit");
-            Task.Run(() => Sync.Measure()).ContinueWith(t =>
+            _offer = null;
+            Rebuild("Cockpit");
+            string outId = _syncOut, micId = _syncMic;
+            Task.Run(() => Sync.Measure(outId, micId)).ContinueWith(t =>
             {
                 var r = t.IsCompletedSuccessfully ? t.Result : new SyncResult(0, false, "The measurement failed.", "");
                 if (IsDisposed || !IsHandleCreated) return;
@@ -767,20 +851,65 @@ sealed class SettingsForm : Form
                     _syncing = false;
                     if (r.Sure)
                     {
-                        C.MusicDelay[device] = Math.Clamp(r.Ms, 0, 500);
-                        _syncSaid = $"Measured with {r.Mic}: {r.Ms} ms. The flashes now wait that long for {device}.";
+                        _offer = (Math.Clamp(r.Ms, 0, 500), C.MusicDelayFor(device, bluetooth), r.Mic, device);
+                        if (_page == "Cockpit") _testBeat = new Metronome(outId); // heard and seen before choosing
                     }
                     else _syncSaid = r.Problem;
-                    Again("Cockpit");
+                    Rebuild("Cockpit");
                 });
             });
         });
-        measure.Enabled = !_syncing;
+        measure.Enabled = !_syncing && mics.Count > 0;
         _y += 40;
-        Note(_syncing ? "Eight clicks are playing. Keep it quiet for four seconds." : _syncSaid.Length > 0 ? _syncSaid
-            : "Plays eight clicks and hears them through a microphone, as long as they take to arrive. Hold the headphones to the microphone, or turn the speakers towards it. A headset's own microphone is not used, as it changes how Bluetooth plays. The microphone is used only for these four seconds and nothing is kept.");
+        if (_offer is { } offer && offer.Device == device)
+        {
+            Note($"Measured with {offer.Mic}: the sound comes {offer.Ms} ms after Windows sends it. Now it is set to {offer.Was} ms.");
+            Note("The test beat plays with the new delay, so you can check it before you choose. Adjust it with + and − if it is not quite right.");
+            Btn($"Use {offer.Ms} ms", 28, _y, 160, () =>
+            {
+                C.MusicDelay[device] = offer.Ms;
+                Changed();
+                _syncSaid = $"The effects now wait {offer.Ms} ms for {device}.";
+                _offer = null;
+                StopTestBeat();
+                Rebuild("Cockpit");
+            });
+            Btn($"Keep {offer.Was} ms", 196, _y, 160, () => { _offer = null; _syncSaid = ""; StopTestBeat(); Rebuild("Cockpit"); });
+            _y += 44;
+        }
+        else
+            Note(_syncing ? "Eight clicks are playing. Keep it quiet for four seconds." : _syncSaid.Length > 0 ? _syncSaid
+                : mics.Count == 0 ? "No microphone was found apart from one in a Bluetooth headset, which would change how the headset plays. Plug in or switch on another microphone, such as a webcam's, and open this page again."
+                : "Plays eight clicks on this output and hears them through the microphone, to measure how late they arrive. Hold the headphones to the microphone, or turn the speakers towards it. The microphone is used only for these four seconds and nothing is kept. You choose whether to use what it finds.");
         var others = C.MusicDelay.Where(p => p.Key != device).OrderBy(p => p.Key).Select(p => $"{p.Key}: {p.Value} ms").ToList();
         if (others.Count > 0) Note("Kept for your other outputs: " + string.Join(", ", others) + ".");
+    }
+
+    /// <summary>A round light that flashes with the test beat, as late as the delay says.</summary>
+    sealed class SyncDot : Control
+    {
+        readonly System.Windows.Forms.Timer _clock = new() { Interval = 15 };
+        public Func<float> Light = () => 0;
+
+        public SyncDot()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            _clock.Tick += (_, _) => Invalidate();
+            _clock.Start();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float v = Math.Clamp(Light(), 0, 1), k = DeviceDpi / 96f;
+            var r = new RectangleF(3 * k, 3 * k, Width - 6 * k, Height - 6 * k);
+            using (var fill = new SolidBrush(Color.FromArgb((int)(30 + 225 * v), Dark.Accent))) g.FillEllipse(fill, r);
+            using (var pen = new Pen(Dark.Edge, 1.5f * k)) g.DrawEllipse(pen, r);
+        }
+
+        protected override void Dispose(bool disposing) { if (disposing) _clock.Dispose(); base.Dispose(disposing); }
     }
 
     void PhonePage()

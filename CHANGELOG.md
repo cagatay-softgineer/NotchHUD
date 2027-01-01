@@ -2,6 +2,19 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.16.1 (2027-01-01)
+
+### Changed
+- **Set the delay by ear and eye.** The slider for the delay is gone. *Settings → Cockpit* has *− 10 ms* and *+ 10 ms* with the delay between them, and *Play a test beat*: it clicks on the output and a dot lights up with each click, as late as the delay says, so you can move it until the two come together.
+- **Choose the output and the microphone.** *Sound output* sets the delay of any output Windows has switched on, not only the one in use, and the test beat and the measurement play on it. *Microphone* picks which one measures; microphones of Bluetooth headsets are not offered.
+- **A measured delay waits for your yes.** After *Measure with the microphone* the page says what it found and what is set now, the test beat plays with the new delay, and *Use … ms* or *Keep … ms* decides. It can be adjusted with + and − first.
+
+### Fixed
+- Settings shows changes made while it is open, for example with a shortcut, from the tray menu or by a game switching the profile. Before, the page kept showing the old value until it was opened again.
+
+### Development
+- Suite `music`: the delay page as a user sets it (outputs, microphones, + and −, each output its own), and Settings following a change made elsewhere. Times of the drawing are shown, not checked, on GitHub, whose machines have no graphics card. `music live` lists this PC's outputs and microphones.
+
 ## 3.16.0 (2027-01-01)
 
 ### New
