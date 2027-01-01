@@ -35,6 +35,7 @@ public sealed class Sensors : IDisposable
     public volatile float CpuLoad = float.NaN;
     public volatile float CpuMaxThread = float.NaN;
     public volatile float RamUsedGB, RamTotalGB;
+    public volatile float CommitFreeGB = float.MaxValue; // what Windows can still hand out, page file included
 
     // Throttling and health. Clocks are in MHz.
     public volatile float CpuClockMHz = float.NaN;
@@ -436,6 +437,7 @@ public sealed class Sensors : IDisposable
             {
                 RamTotalGB = mem.ullTotalPhys / 1073741824f;
                 RamUsedGB = (mem.ullTotalPhys - mem.ullAvailPhys) / 1073741824f;
+                CommitFreeGB = mem.ullAvailPageFile / 1073741824f;
             }
 
             if (_polls % 5 == 0) SampleProcesses();

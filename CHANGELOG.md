@@ -2,6 +2,15 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.18.0 (2027-01-01)
+
+### New
+- **Low memory mode.** When the PC runs short of memory, NotchHUD makes itself smaller: it gives back what it does not use, lets Windows take its memory before the game's, rests moving themes and the Cockpit's music effects, reads the sensors every 2 seconds and draws less often. In a test without the overlay on screen it went from 124 to 41 MB, and from 18 to 5 ms of processor time a second. FPS, frame times and stutters are measured the same, and your settings are left alone. It starts after 5 seconds with less than a tenth of the memory free (1 GB at least, 2 GB at most), or when Windows can hand out less than 1 GB more, page file included, and ends after a minute with room again. *Settings → Performance → Low memory mode*: *Automatic* (the default), *Always* or *Off*.
+
+### Development
+- Suite `low`: when the mode starts and ends, what it holds back and what it leaves alone, and that memory really goes back. `NotchHUD.Tests.exe memory` measures what each part keeps and what the mode saves.
+- The *Problems and fixes* window stops its timer when it is thrown away without being closed. Only the tests do that, and suite `fix` could crash on it.
+
 ## 3.17.2 (2027-01-01)
 
 ### Fixed

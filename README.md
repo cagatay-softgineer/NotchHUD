@@ -339,7 +339,7 @@ Double-click the tray icon to open **Settings**. Every change applies at once. I
 | **Game mode** | Power plan, refresh rate, sound output and Cockpit theme while a game runs |
 | **Behaviour** | Pre-flight scan, session summary, auto-optimizer, always-on, Minecraft fullscreen fix, recording for the replay, recognising apps, animations, theme motion |
 | **Alerts** | Which alerts to show, voice, how long alerts stay, and the temperature and ping levels where readings turn amber and red |
-| **Performance** | How hard NotchHUD works: Light, Balanced or Smooth, or each number on its own (see below) |
+| **Performance** | How hard NotchHUD works: Light, Balanced or Smooth, or each number on its own, and the low memory mode (see below) |
 | **Updates and startup** | Update checks and start with Windows |
 | **Hotkeys** | The shortcuts, and which ones another program holds |
 | **Privacy and data** | Helping to improve NotchHUD, what is sent and deleting it, the data folder, reset layout |

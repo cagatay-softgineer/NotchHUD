@@ -613,6 +613,16 @@ Written by `NotchHUD.exe --guide docs/TROUBLESHOOTING.md` from `Guide.cs`. Chang
 2. Close other FPS and tracing tools (PresentMon, CapFrameX, Windows Performance Recorder).
 3. Restart the PC: a trace left behind by a crashed program goes away then.
 
+### NotchHUD is in low memory mode
+
+**Why:** The PC has little free memory left, so NotchHUD made itself smaller: moving themes and music effects rest, and it reads and draws less often. FPS, frame times and stutters are measured the same.
+
+**How to fix it:**
+
+1. Close browsers and other large programs. The mode ends by itself after a minute with enough free memory.
+2. Settings, Performance, Low memory mode switches it off or keeps it on.
+3. If the PC is often short of memory, more memory helps games more than any setting.
+
 ### No FPS for this game
 
 **Why:** The game fills the screen, but Windows reports no frames from it. Some anti-cheat systems hide them, and a few games draw through another program.

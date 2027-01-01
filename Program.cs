@@ -261,6 +261,7 @@ sealed class Config
     /// <summary>How long the flashes wait for this output: its own setting, or a start for Bluetooth, which plays late.</summary>
     public int MusicDelayFor(string device, bool bluetooth) => device.Length > 0 && MusicDelay.TryGetValue(device, out int ms) ? ms : bluetooth ? BluetoothStart : 0;
     public const int BluetoothStart = 200;
+    public string LowMemory { get; set; } = "Automatic"; // NotchHUD makes itself smaller: Automatic (while the PC is short of memory), Always or Off
     public int CockpitGameRate { get; set; } = 4;    // the Cockpit drawn with new readings 1, 2 or 4 times a second while a game runs
 
     /// <summary>The choices of the Performance page, each a whole set of the numbers above.</summary>
@@ -424,6 +425,7 @@ sealed class Config
         if (SensorSec is not (1 or 2 or 5)) SensorSec = 1;
         if (CockpitGameRate is not (1 or 2 or 4)) CockpitGameRate = 4;
         if (CockpitBeat is not ("Lively" or "Soft" or "Off")) CockpitBeat = "Lively";
+        if (LowMemory is not ("Automatic" or "Always" or "Off")) LowMemory = "Automatic";
         AnimFps = Math.Clamp(AnimFps, 15, 60);
         // Before 3.10 the lyrics of each choice ran at half these rates, and in a game at half again.
         if (Speeds.FirstOrDefault(x => x.Name == Speed) is { Name: not null } was && (was.Update, was.Sensor, was.Anim, was.Motion, was.Game) == (UpdateRate, SensorSec, AnimFps, MotionFps, CockpitGameRate)

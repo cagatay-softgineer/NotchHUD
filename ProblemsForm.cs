@@ -63,7 +63,8 @@ sealed class ProblemsForm : Form
         _timer.Tick += (_, _) => Fill();
         _timer.Start();
         Activated += (_, _) => { if (_sample == null) Problems.MarkRead(); };
-        FormClosed += (_, _) => { _timer.Dispose(); if (_sample == null) Problems.MarkRead(); };
+        FormClosed += (_, _) => { if (_sample == null) Problems.MarkRead(); };
+        Disposed += (_, _) => _timer.Dispose(); // also when it is thrown away without being closed
     }
 
     void Fit()

@@ -1106,6 +1106,10 @@ sealed class SettingsForm : Form
         Combo("Read the sensors", reads, ReadText(C.SensorSec), v => Own(() => C.SensorSec = v == "every second" ? 1 : v[6] - '0'));
         Note("Temperatures, clocks, loads and power. Reading them less often saves processor time; alerts for heat and slowing down then come a little later.");
 
+        Header("MEMORY");
+        Combo("Low memory mode", new[] { "Automatic", "Always", "Off" }, C.LowMemory, v => C.LowMemory = v);
+        Note("When the PC is short of memory, NotchHUD gives back what it does not use, lets Windows take its memory before the game's, and rests moving themes and music effects. It reads the sensors every 2 seconds and draws less often. FPS, frame times and stutters are measured the same. Automatic starts it below 1 to 2 GB of free memory, depending on the PC, and ends it after a minute with room again.");
+
         Header("THE COCKPIT");
         Slider("Moving lyrics", 10, 144, C.CockpitFps, v => Own(() => C.CockpitFps = v), v => $"{v} fps");
         Note("The top frame rate of the lyrics while they move, in a game too. Never more than the screen shows.");

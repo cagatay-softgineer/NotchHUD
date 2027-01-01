@@ -196,12 +196,12 @@ sealed partial class NotchWindow
         if (phone && second) _phone!.Feed(data, Theme.Get(theme));
         if (!CockpitOpen) return;
         _cockpit!.GameName = game;
-        _cockpit.SingFps = _config.CockpitFps;
+        _cockpit.SingFps = LyricsRate;
         _cockpit.Inflate = _config.LyricWord == "Inflate";
         _cockpit.BeatStrength = _config.CockpitBeat switch { "Off" => 0, "Soft" => 0.55f, _ => 1 };
         _cockpit.DelayFor ??= o => _config.MusicDelayFor(o.Name, o.Bluetooth);
         _cockpit.OwnForGame = new[] { "wide", "small", "tall" }.Any(k => game.Length > 0 && _config.CockpitPlans.ContainsKey(PlanKey(k, true)));
-        _cockpit.Feed(data, theme, _config.Motion && _config.Animate, _config.MotionFps, second, $"{_plans}|{game}");
+        _cockpit.Feed(data, theme, Moving, _config.MotionFps, second, $"{_plans}|{game}");
     }
 
     /// <summary>Everything the Cockpit shows, from what is already known. Nothing here waits.</summary>

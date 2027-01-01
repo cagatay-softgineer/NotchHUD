@@ -658,6 +658,15 @@ static class FixTestsMain
             Is(f.Reading.Contains("listed here"), "empty window says what it is for");
         }
 
+        {
+            // Thrown away without being closed: its timer must not go on filling a list that is gone.
+            var f = new ProblemsForm();
+            var timer = (System.Windows.Forms.Timer)typeof(ProblemsForm).GetField("_timer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(f)!;
+            bool ran = timer.Enabled;
+            f.Dispose();
+            Is(ran && !timer.Enabled, "a window thrown away stops looking for problems");
+        }
+
         // ---- real events on this PC
         using (var we = new WinEvents())
         {

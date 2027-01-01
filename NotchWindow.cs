@@ -217,7 +217,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
         catch { }
         _frames.Start();
-        _sensors.Every = _config.SensorSec;
+        _sensors.Every = SensorEvery;
         _sensors.Start();
         _events.Start();
         _net.Start();
@@ -575,6 +575,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         _frames.Live = _session != null;
         if (second) { Housekeeping(now); WatchGame(fg, fgWnd, now); }
         _media.Enabled = _config.NowPlaying;
+        if (second) LookAtMemory(now);
         _sensors.WatchMusic = _config.NowPlaying && !_media.Works; // the title of Spotify's window, when Windows itself does not say what plays
         if (_media.Works) _sensors.NowPlaying = _config.NowPlaying && _media.Now is { Playing: true } playing2 ? playing2.Line : "";
 
@@ -722,7 +723,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         if (second) Trends();
         CoverNotch(steady: true);
         // How often new readings are drawn is chosen in Settings, Performance; they are measured four times a second all the same.
-        if (_tick % (4 / Math.Clamp(_inGame ? _config.CockpitGameRate : _config.UpdateRate, 1, 4)) == 0) FeedCockpit(second);
+        if (_tick % (4 / CockpitRate) == 0) FeedCockpit(second);
         if (!OnScreen)
         {
             // Nothing is drawn that would take an old alert down, and while one stands no other can follow.
@@ -731,7 +732,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
         }
         UpdateLayout(now);
         if (_tick % 240 == 0) _drawn = 0; // once a minute regardless, should anything have disturbed the window
-        if (_tick % (4 / Math.Clamp(_config.UpdateRate, 1, 4)) == 0 || _alert != null) Render();
+        if (_tick % (4 / ReadingsRate) == 0 || _alert != null) Render();
         if (second) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
@@ -1347,14 +1348,14 @@ sealed partial class NotchWindow : Form, ISettingsHost
     const float Ear = 7;
     int AmbientMs => 1000 / Math.Clamp(_config.MotionFps, 5, 60);
     /// <summary>Between pictures while the notch opens, closes or counts: the top frame rate of Settings, Performance.</summary>
-    int AnimMs => Math.Max(15, 1000 / Math.Clamp(_config.AnimFps, 15, 60));
+    int AnimMs => Math.Max(15, 1000 / Math.Clamp(AnimRate, 15, 60));
 
     /// <summary>The screen chosen in Settings, or the primary one.</summary>
     Screen TargetScreen =>
         Screen.AllScreens.FirstOrDefault(x => x.DeviceName == _config.Monitor) ?? Screen.PrimaryScreen ?? Screen.AllScreens[0];
 
     /// <summary>The theme moves on its own (aurora, shimmer, scanlines) and motion is allowed.</summary>
-    bool Ambient => OnScreen && _config.Motion && _config.Animate && Theme.Current.Animated;
+    bool Ambient => OnScreen && Moving && Theme.Current.Animated;
 
     float Dpi => DeviceDpi / 96f * (float)Math.Clamp(_config.Scale, 0.7, 1.8);
     float S(float v) => v * Dpi;
@@ -3090,8 +3091,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             // Surface: texture, then a glass highlight.
             var inside = g.Save();
             g.SetClip(path);
-            bool moving = _config.Motion && _config.Animate;
-            DrawTexture(g, theme, w, h, moving ? time : 0f);
+            DrawTexture(g, theme, w, h, Moving ? time : 0f);
             if (theme.Sheen)
             {
                 float sh = Math.Min(h * 0.55f, S(26));
@@ -3105,7 +3105,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
             Color e1 = pulse > 0 ? Theme.Warn : alertView ? _alert!.Color : accent;
             Color e2 = pulse > 0 ? Theme.Warn : alertView ? _alert!.Color : accent2;
             bool special = pulse > 0 || alertView;
-            DrawEdge(g, theme, path, w, h, ear, r, margin, e1, e2, special, moving ? time : 0f);
+            DrawEdge(g, theme, path, w, h, ear, r, margin, e1, e2, special, Moving ? time : 0f);
 
             g.SetClip(path);
 
@@ -3427,7 +3427,7 @@ sealed partial class NotchWindow : Form, ISettingsHost
     {
         Persist();
         Learner.Enabled = _config.Learn;
-        _sensors.Every = _config.SensorSec;
+        _sensors.Every = SensorEvery;
         UseLinks();
         _drawn = 0;
         if (_speaks != L.Code)
