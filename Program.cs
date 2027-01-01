@@ -255,6 +255,12 @@ sealed class Config
     public int AnimFps { get; set; } = 60;           // top frame rate of the notch opening, closing and counting
     public int CockpitFps { get; set; } = 60;        // top frame rate of the Cockpit's moving lyrics, in a game too; at most the screen's
     public string LyricWord { get; set; } = "Inflate"; // how the word sung now moves on the Cockpit's main card: Inflate or Grow
+    public string CockpitBeat { get; set; } = "Lively"; // the Cockpit moving with the music: Lively, Soft or Off
+    public Dictionary<string, int> MusicDelay { get; set; } = new(); // output device's name -> ms the flashes wait, for Bluetooth and the like
+
+    /// <summary>How long the flashes wait for this output: its own setting, or a start for Bluetooth, which plays late.</summary>
+    public int MusicDelayFor(string device, bool bluetooth) => device.Length > 0 && MusicDelay.TryGetValue(device, out int ms) ? ms : bluetooth ? BluetoothStart : 0;
+    public const int BluetoothStart = 200;
     public int CockpitGameRate { get; set; } = 4;    // the Cockpit drawn with new readings 1, 2 or 4 times a second while a game runs
 
     /// <summary>The choices of the Performance page, each a whole set of the numbers above.</summary>
@@ -395,6 +401,7 @@ sealed class Config
         Mode ??= new();
         GameModes ??= new();
         CockpitPlans ??= new();
+        MusicDelay = (MusicDelay ?? new()).Where(p => p.Key.Length > 0).ToDictionary(p => p.Key, p => Math.Clamp(p.Value, 0, 500));
         (CommunityUrl, ShareId, ImproveId, ImproveMark) = (CommunityUrl ?? "", ShareId ?? "", ImproveId ?? "", ImproveMark ?? "");
         (TeamSpeakKey, DiscordId, DiscordSecret, DiscordToken, ObsPassword, Twitch, PhoneKey) = (TeamSpeakKey ?? "", DiscordId ?? "", DiscordSecret ?? "", DiscordToken ?? "", ObsPassword ?? "", Twitch ?? "", PhoneKey ?? "");
         if (ObsPort is < 1 or > 65535) ObsPort = 4455;
@@ -416,6 +423,7 @@ sealed class Config
         if (UpdateRate is not (1 or 2 or 4)) UpdateRate = 4;
         if (SensorSec is not (1 or 2 or 5)) SensorSec = 1;
         if (CockpitGameRate is not (1 or 2 or 4)) CockpitGameRate = 4;
+        if (CockpitBeat is not ("Lively" or "Soft" or "Off")) CockpitBeat = "Lively";
         AnimFps = Math.Clamp(AnimFps, 15, 60);
         // Before 3.10 the lyrics of each choice ran at half these rates, and in a game at half again.
         if (Speeds.FirstOrDefault(x => x.Name == Speed) is { Name: not null } was && (was.Update, was.Sensor, was.Anim, was.Motion, was.Game) == (UpdateRate, SensorSec, AnimFps, MotionFps, CockpitGameRate)

@@ -2,6 +2,19 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
+## 3.16.0 (2027-01-01)
+
+### New
+- **The Cockpit moves with the music.** While music or a video plays, the edges of the cards flash with the beat, a wave runs across the screen from the music card on every beat, the low end lights the edges of the screen, and the sound shows as bars along the bottom. Only the room around the cards moves: no card is drawn again for it, so their numbers stay as they are, and it costs 2 to 4 ms a picture at 2560×1440. *Settings → Cockpit → Move with the music*: *Lively* (the default), *Soft* or *Off*. It follows *Theme motion*, and in a game it moves at most 30 times a second.
+- **It keeps to the beat, not to every sound.** NotchHUD finds the tempo from how the low end rises again and again over the last six seconds and keeps the flashes on it, so they stay even where the kick is quiet, at any volume and from 60 to 190 beats a minute. Music without a steady beat only glows, and flashes on hits that stand out clearly.
+- **A delay for Bluetooth, for each output.** Bluetooth headphones and speakers play the sound 100 to 300 ms later than Windows sends it. *Delay the flashes* (0 to 500 ms) is kept for each output separately and used as soon as you switch to it; a Bluetooth device starts at 200 ms until you set it.
+- **Measure the delay with a microphone.** *Measure with the microphone* plays eight clicks and hears them, once as they leave Windows and once through a microphone, on Windows' own time stamps, and sets the delay it finds. A Bluetooth headset's own microphone is not used, as it switches the headset into its call mode.
+- Sound is only measured, never recorded: what the speakers play is listened to only while something plays, the microphone only for the four seconds of a measurement, and only loudness is kept in memory. Nothing of either is saved or sent.
+
+### Development
+- Suite `music`: beats in made-up songs at 96 to 174 beats a minute, very quiet, with swing, over a loud bass line and at 44.1, 48 and 96 kHz; none in noise, a steady tone or silence; the drawing stays off every card in every theme and size and puts the room back exactly; the delay, the delay for each output, and measuring the shift in clicks with noise, echo and a lost first click. `music live` also listens to this PC's speakers, `music tune` and `music tunelive` compare settings of the beat finder, `music pictures <folder>` draws the Cockpit at a beat in six themes.
+- Settings pages in the tests show made-up sound outputs (`Listener.Pretend`), the same on every PC: *fit* failed on PCs whose sound devices have English names, such as *Headphones*. Suites `music` and `link` still use the real ones.
+
 ## 3.15.0 (2026-12-31)
 
 ### New

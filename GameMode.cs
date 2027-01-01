@@ -235,6 +235,9 @@ static class Sound
     public static List<(string Id, string Name)> Outputs()
     {
         var list = new List<(string, string)>();
+#if TESTS
+        if (Listener.Pretend != null) return new() { ("{0.0.0.00000000}.{sonix}", "Sonix Z7"), ("{0.0.0.00000000}.{vela}", "Vela 5") }; // the same on every PC
+#endif
         try
         {
             if (((IMMDeviceEnumerator)new Enumerator()).EnumAudioEndpoints(0, 1, out var all) != 0 || all.GetCount(out int n) != 0) return list;

@@ -335,7 +335,7 @@ sealed partial class CockpitView
         r.Width -= 1; r.Height -= 1;
         bool hero = c.Id == "hero";
         string title = TitleOf(c.Id);
-        if (Style == Look.Cluster && c.Id is "cpu" or "gpu" || hero && Style is Look.Cluster or Look.Orbit)
+        if (Bare(c))
         {
             // Dials and rings stand free, on a pool of shade that keeps them readable.
             if (Style == Look.Orbit || T.Name == "Synthwave") Glow(r.X + r.Width / 2, r.Y + r.Height * 0.46f, Math.Min(r.Width, r.Height) * 0.75f, Mix(T.BodyBottom, Color.Black, 0.4f), 150);

@@ -185,6 +185,7 @@ sealed partial class CockpitView : IDisposable
         Backdrop();
         foreach (var c in _cards) Frame(c);
         HeadStill();
+        SetupMusic();
     }
 
     float _edge, _gap;
@@ -540,6 +541,8 @@ sealed partial class CockpitView : IDisposable
     public void Dispose()
     {
         _still?.Dispose();
+        _air?.Dispose();
+        foreach (var h in _halos) h.Path.Dispose();
         foreach (var f in _fonts.Values) f.Dispose();
         _line.Dispose();
         _lineBmp?.Dispose();

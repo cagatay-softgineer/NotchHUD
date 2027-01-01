@@ -724,12 +724,63 @@ sealed class SettingsForm : Form
         _y += 40;
         Note("Or press the four tiles at the top right of the Cockpit. Move, resize and hide cards, for everything or only for the running game.");
 
+        Header("MOVING WITH THE MUSIC");
+        Combo("Move with the music", new[] { "Lively", "Soft", "Off" }, C.CockpitBeat, v => C.CockpitBeat = v);
+        Note("While music or a video plays, the edges of the cards flash with the beat, a wave runs across the screen from the music card, and the sound shows as bars along the bottom. The cards and their numbers stay as they are.");
+        Note("To find the beat, NotchHUD listens to what your speakers play, as a recording program would. It only measures how loud it is: nothing is recorded, kept or sent. It needs Show what is playing (Connections) and Theme motion (Appearance).");
+        MusicSync();
+
         Header("GAME SETTINGS");
         Note("NotchHUD reads the settings of games it knows and works out what suits this PC, first from what the publisher asks for, then from your own sessions. It changes a game's file only when you press Apply.");
         Combo("Goal for your games", GameAdvisor.Goals, C.Goal, v => C.Goal = v);
         Note("Automatic aims at your screen's refresh rate in competitive games and at 90 FPS in the others. A game can have its own goal in Games and settings.");
         Btn("Games and settings…", 28, _y, 180, () => _host.OpenGames());
         _y += 44;
+    }
+
+    string _syncSaid = "";
+    bool _syncing;
+
+    /// <summary>
+    /// The delay of the flashes for the output in use: Bluetooth headphones and speakers play the sound later than
+    /// Windows sends it. Each output keeps its own, and a microphone can measure it.
+    /// </summary>
+    void MusicSync()
+    {
+        var (device, bluetooth) = Listener.Output();
+        if (device.Length == 0) { Note("No sound output was found."); return; }
+        Note(bluetooth ? $"Sound goes to {device}, over Bluetooth. Bluetooth plays it later than Windows sends it, so the flashes wait for it." : $"Sound goes to {device}.");
+        Slider("Delay the flashes", 0, 500, C.MusicDelayFor(device, bluetooth), v => C.MusicDelay[device] = v, v => $"{v} ms");
+        Note($"Each output keeps its own delay and it is used as soon as you switch to it. A Bluetooth device starts at {Config.BluetoothStart} ms until you set or measure it.");
+        var measure = Btn(_syncing ? "Listening…" : "Measure with the microphone", 28, _y, 240, () =>
+        {
+            if (_syncing) return;
+            _syncing = true;
+            _syncSaid = "";
+            ShowPage("Cockpit");
+            Task.Run(() => Sync.Measure()).ContinueWith(t =>
+            {
+                var r = t.IsCompletedSuccessfully ? t.Result : new SyncResult(0, false, "The measurement failed.", "");
+                if (IsDisposed || !IsHandleCreated) return;
+                BeginInvoke(() =>
+                {
+                    _syncing = false;
+                    if (r.Sure)
+                    {
+                        C.MusicDelay[device] = Math.Clamp(r.Ms, 0, 500);
+                        _syncSaid = $"Measured with {r.Mic}: {r.Ms} ms. The flashes now wait that long for {device}.";
+                    }
+                    else _syncSaid = r.Problem;
+                    Again("Cockpit");
+                });
+            });
+        });
+        measure.Enabled = !_syncing;
+        _y += 40;
+        Note(_syncing ? "Eight clicks are playing. Keep it quiet for four seconds." : _syncSaid.Length > 0 ? _syncSaid
+            : "Plays eight clicks and hears them through a microphone, as long as they take to arrive. Hold the headphones to the microphone, or turn the speakers towards it. A headset's own microphone is not used, as it changes how Bluetooth plays. The microphone is used only for these four seconds and nothing is kept.");
+        var others = C.MusicDelay.Where(p => p.Key != device).OrderBy(p => p.Key).Select(p => $"{p.Key}: {p.Value} ms").ToList();
+        if (others.Count > 0) Note("Kept for your other outputs: " + string.Join(", ", others) + ".");
     }
 
     void PhonePage()

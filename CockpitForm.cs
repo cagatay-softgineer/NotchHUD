@@ -12,12 +12,13 @@ sealed class CockpitForm : Form
     readonly CockpitView _view = new();
     readonly Canvas _canvas = new();
     readonly System.Windows.Forms.Timer _motion = new() { Interval = 100 };
-    readonly Pacer _sing;                // only the card with the lyrics, while they move
+    readonly Pacer _sing;                // the card with the lyrics while they move, and the music around the cards
+    Listener? _ear;                      // what the speakers play, while the Cockpit moves with it
     readonly Action<string> _open;
     readonly long _start = Environment.TickCount64;
     CockpitData _data = new();
     string _theme = "";
-    bool _all = true, _move, _game, _lively = true;
+    bool _all = true, _move, _game, _lively = true, _singing, _beat;
     CockpitEditor? _editor;
     Bitmap? _behind;                 // the Cockpit as it was when arranging began
     string _layoutKey = "", _extra = "";
@@ -28,6 +29,10 @@ sealed class CockpitForm : Form
     public int SingFps = 60;                    // top frame rate of moving lyrics, from Settings, Performance; at most the screen's
     public string GameName = "";
     public bool Inflate = true;                 // how the word sung now moves
+    public float BeatStrength = 1;              // how much the Cockpit moves with the music: 0 not at all, 1 fully
+    public Func<(string Name, bool Bluetooth), int>? DelayFor; // how late the flashes come for an output device
+    /// <summary>The output device the music is heard on, once the Cockpit listens.</summary>
+    public (string Name, bool Bluetooth) Output => _ear?.Device ?? ("", false);
     public bool OwnForGame;
     public bool Editing => _editor != null;
 
@@ -46,7 +51,7 @@ sealed class CockpitForm : Form
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true);
         PlaceOn(screen);
         _motion.Tick += (_, _) => { if (_move && Visible) Render(slow: false); };
-        _sing = new Pacer(this, () => { if (Visible && _editor == null) Render(slow: false, only: _view.Sings(_data) ? "hero" : "media"); });
+        _sing = new Pacer(this, Tick);
     }
 
     public void PlaceOn(Screen screen)
@@ -109,9 +114,34 @@ sealed class CockpitForm : Form
         else _motion.Stop();
         // Lyrics move smoothly on their own clock, which draws their card alone, in a game too.
         _lively = motion;
-        if (motion && d.Lyrics != null && d.Track.Playing) _sing.Start(Math.Clamp(SingFps, 10, 240), ScreenHz);
+        _singing = motion && d.Lyrics != null && d.Track.Playing;
+        // The music around the cards, while something plays. It listens to the speakers only then.
+        _beat = motion && BeatStrength > 0 && d.Track.Playing;
+        if (_beat) { (_ear ??= new Listener()).Wanted = true; _ear.DelayMs = DelayFor?.Invoke(_ear.Device) ?? 0; }
+        else if (_ear != null) _ear.Wanted = false;
+        // In a game the music moves at most 30 times a second, unless the lyrics want more anyway.
+        float rate = _singing ? SingFps : d.InGame ? Math.Min(SingFps, 30) : SingFps;
+        if (_singing || _beat) _sing.Start(Math.Clamp(rate, 10, 240), ScreenHz);
         else _sing.Stop();
         Render(slow, motion);
+        if (!_beat && _view.MusicShown) Music(); // the music stopped: the room around the cards as it was
+    }
+
+    void Tick()
+    {
+        if (!Visible || _editor != null) return;
+        if (_singing) Render(slow: false, only: _view.Sings(_data) ? "hero" : "media");
+        if (_beat || _view.MusicShown) Music();
+    }
+
+    void Music()
+    {
+        if (!_view.Ready || !IsHandleCreated || _editor != null) return;
+        var bmp = _canvas.Ensure(_view.Size.Width, _view.Size.Height);
+        var pulse = _beat && _ear != null ? _ear.Now() : Pulse.None;
+        if (!_view.DrawMusic(bmp, pulse, _beat ? BeatStrength : 0) || _view.Air == null) return;
+        Invalidate(_view.Air);
+        Update();
     }
 
     void Render(bool slow, bool motion = true, string? only = null)
@@ -156,6 +186,7 @@ sealed class CockpitForm : Form
         if (_editor != null || !_view.Ready || _canvas.Bitmap == null) return;
         _motion.Stop();
         _sing.Stop();
+        if (_ear != null) _ear.Wanted = false;
         _behind = new Bitmap(_view.Size.Width, _view.Size.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(_behind)) g.DrawImageUnscaled(_canvas.Bitmap, 0, 0);
         _editor = new CockpitEditor(_view, _game ? GameName : "", OwnForGame, ShowEditor);
@@ -197,7 +228,7 @@ sealed class CockpitForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _motion.Dispose(); _sing.Dispose(); _editor?.Dispose(); _behind?.Dispose(); _view.Dispose(); _canvas.Dispose(); }
+        if (disposing) { _motion.Dispose(); _sing.Dispose(); _ear?.Dispose(); _editor?.Dispose(); _behind?.Dispose(); _view.Dispose(); _canvas.Dispose(); }
         base.Dispose(disposing);
     }
 

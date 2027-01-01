@@ -24,7 +24,7 @@ static class TestRunner
     static readonly Dictionary<string, Func<string[], int>> Suites = new(StringComparer.OrdinalIgnoreCase)
     {
         ["apply"] = ApplyTestsMain.Main, ["cause"] = CauseTestsMain.Main, ["dress"] = DressTestsMain.Main, ["fit"] = FitTestsMain.Main, ["update"] = UpdateTestsMain.Main, ["words"] = WordsTestsMain.Main, ["cost"] = WordCostMain.Main, ["combo"] = ComboMain.Main, ["fix"] = FixTestsMain.Main, ["friend"] = FriendTestMain.Main, ["game"] = GameTestsMain.Main,
-        ["improve"] = ImproveTestMain.Main, ["java"] = JavaTestsMain.Main, ["learn"] = LearnTestsMain.Main, ["link"] = LinkTestsMain.Main, ["lyrics"] = LyricsTestsMain.Main, ["new"] = NewTestsMain.Main,
+        ["improve"] = ImproveTestMain.Main, ["java"] = JavaTestsMain.Main, ["learn"] = LearnTestsMain.Main, ["link"] = LinkTestsMain.Main, ["lyrics"] = LyricsTestsMain.Main, ["music"] = MusicTestsMain.Main, ["new"] = NewTestsMain.Main,
         ["patch"] = PatchTestMain.Main, ["play"] = PlayTestMain.Main, ["replay"] = ReplayTestsMain.Main, ["share"] = ShareTestMain.Main, ["tests"] = TestsMain.Main,
         ["three"] = ThreeTestsMain.Main, ["live"] = LiveTryMain.Main, ["soak"] = SoakMain.Main, ["events"] = EventTextsMain.Main, ["perf"] = a => { PerfMain.Main(a); return 0; },
     };
@@ -33,6 +33,8 @@ static class TestRunner
     static int Main(string[] args)
     {
         if (args.Length == 0 || !Suites.TryGetValue(args[0].TrimEnd('1', '2', '3'), out var run)) { Console.WriteLine("suites: " + string.Join(" ", Suites.Keys)); return 2; }
+        // Pages that show sound outputs show the same made-up ones on every PC. Music and link try the real ones.
+        if (args[0].ToLowerInvariant() is not ("music" or "link")) Listener.Pretend = ("Sonix Z7", true);
         Suite = args[0]; // "game2" is another run of "game", with a folder of its own
         Hidden = Suite is "live" or "soak";
         Folder = Path.Combine(Path.GetTempPath(), "NotchHUD-tests", Suite);
