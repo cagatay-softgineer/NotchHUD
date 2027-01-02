@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
 using System.Management;
 using System.Net;
 using System.Runtime.InteropServices;
@@ -16,7 +17,11 @@ namespace NotchHUD;
 public sealed record Finding(string Category, string Title, string Detail, int Level, string Fix = "", string Link = "", string LinkText = "");
 
 /// <summary>One installed driver, for the inventory at the end of the report.</summary>
-public sealed record DriverInfo(string Device, string Class, string Provider, string Version, DateTime? Date, bool Signed, string Inf);
+/// <param name="Date">Null when the maker wrote a symbolic one: Intel dates its chipset files 18 July 1968.</param>
+public sealed record DriverInfo(string Device, string Class, string Provider, string Version, DateTime? Date, bool Signed, string Inf, string DeviceId = "", string[]? Ids = null);
+
+/// <summary>A driver Windows Update would install.</summary>
+public sealed record DriverOffer(string Title, string Id, string Class, string Provider, DateTime? Date);
 
 public sealed class SanityReport
 {
@@ -25,6 +30,10 @@ public sealed class SanityReport
     public List<Finding> Findings { get; } = new();
     public List<DriverInfo> Drivers { get; } = new();
     public List<string> Skipped { get; } = new();
+    /// <summary>Where the drivers, the BIOS and the manual of this PC are.</summary>
+    public List<(string Name, string Url)> Links { get; } = new();
+    /// <summary>What Windows Update would install. Null when it was not asked or did not answer.</summary>
+    internal List<DriverOffer>? Offers { get; set; }
     public TimeSpan Took { get; set; }
 
     public int Count(int level) => Findings.Count(f => f.Level == level);
@@ -41,6 +50,12 @@ public sealed class SanityReport
         var sb = new StringBuilder();
         sb.AppendLine($"NotchHUD sanity check  {When:yyyy-MM-dd HH:mm}  (v{Updater.CurrentText}, took {Took.TotalSeconds:0} s)");
         sb.AppendLine(Verdict);
+        if (Links.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("== Drivers and downloads for this PC");
+            foreach (var (n, url) in Links) sb.AppendLine($"{n}: {url}");
+        }
         sb.AppendLine();
         sb.AppendLine("== System");
         foreach (var (n, v) in System) sb.AppendLine($"{n,-18} {v}");
@@ -93,11 +108,19 @@ th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);verti
 .f{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:8px;padding:10px 14px;margin:8px 0}
 .f.l2{border-left-color:var(--bad)}.f.l1{border-left-color:var(--warn)}.f .t{font-weight:600}.f .c{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 .f .d{color:var(--dim)}.f .x{margin-top:4px}a{color:var(--link)}.uns{color:var(--bad);font-weight:600}
+.go{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0}.go a{display:block;padding:8px 14px;border-radius:8px;background:var(--card);border:1px solid var(--line);text-decoration:none;font-weight:600}
 details summary{cursor:pointer;color:var(--dim);margin:8px 0}footer{margin-top:40px;color:var(--dim);font-size:13px}
 </style></head><body><main>
 """.Replace("LANGUAGE", L.Code).Replace("TITLE", H("Sanity check")));
         sb.Append($"<h1>{H("Sanity check")}</h1><div class=\"sub\">{H(When.ToString("dddd d MMMM yyyy, HH:mm", L.Dates))} · NotchHUD v{H(Updater.CurrentText)} · {H($"took {Took.TotalSeconds:0} s")}</div>");
         sb.Append($"<div class=\"verdict\">{H(Verdict)}<div class=\"counts\"><span class=\"pill p2\">{H($"{Count(2)} to fix")}</span><span class=\"pill p1\">{H($"{Count(1)} to look at")}</span><span class=\"pill p0\">{H($"{Count(0)} fine")}</span></div></div>");
+
+        if (Links.Count > 0)
+        {
+            sb.Append($"<h2>{H("Drivers and downloads for this PC")}</h2><ul class=\"go\">");
+            foreach (var (n, url) in Links) sb.Append($"<li><a href=\"{As(url)}\" target=\"_blank\" rel=\"noopener\">{H(n)}</a></li>");
+            sb.Append("</ul>");
+        }
 
         sb.Append($"<h2>{H("System")}</h2><table>");
         foreach (var (n, v) in System) sb.Append($"<tr><th style=\"width:180px\">{H(n)}</th><td>{H(v)}</td></tr>");
@@ -153,7 +176,7 @@ static class SanityCheck
     const string DeviceErrors = "https://learn.microsoft.com/en-us/windows-hardware/drivers/install/device-manager-error-messages";
     const string VcRedist = "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist";
     const string DirectXRuntime = "https://www.microsoft.com/en-us/download/details.aspx?id=35";
-    const string Nvidia = "https://www.nvidia.com/Download/index.aspx";
+    const string NvidiaSite = "https://www.nvidia.com/Download/index.aspx";
     const string Amd = "https://www.amd.com/en/support/download/drivers.html";
     const string Intel = "https://www.intel.com/content/www/us/en/support/detect.html";
 
@@ -180,6 +203,7 @@ static class SanityCheck
         Step("Graphics driver", GraphicsDriver);
         Step("Windows Update", WindowsUpdate);
         if (online) Step("Driver updates on Windows Update", PendingUpdates);
+        Step("Age of the drivers", OldDrivers);
         Step("Crashes and hardware errors", EventLogs);
         Step("Program crashes", AppCrashes);
         Step("Disks", Disks);
@@ -226,9 +250,9 @@ static class SanityCheck
         try { return Registry.GetValue(path, name, null); } catch { return null; }
     }
 
-    static string Age(DateTime d)
+    static string Age(DateTime d, DateTime? today = null)
     {
-        var days = (DateTime.Now - d).TotalDays;
+        var days = ((today ?? DateTime.Now) - d).TotalDays;
         return days < 60 ? $"{days:0} days old" : days < 730 ? $"{days / 30.4:0} months old" : $"{days / 365.25:0.#} years old";
     }
 
@@ -269,11 +293,11 @@ static class SanityCheck
                 (Hardware.IsIntegrated(S(gpu, "Name")) ? " · integrated" : " · " + Hardware.Gpu(S(gpu, "Name"), float.NaN).Describe())));
         foreach (var b in Wmi("SELECT Manufacturer, Product FROM Win32_BaseBoard"))
             r.System.Add(("Motherboard", $"{S(b, "Manufacturer")} {S(b, "Product")}"));
-        foreach (var cs in Wmi("SELECT Manufacturer, Model FROM Win32_ComputerSystem"))
-        {
-            string pc = $"{S(cs, "Manufacturer")} {S(cs, "Model")}";
-            if (r.System.All(x => x.Value != pc)) r.System.Add(("Computer", pc));
-        }
+        var pc = PcModel.This;
+        if (pc.Full.Length > 0 && !pc.Built) r.System.Add(("Computer", pc.Full + (pc.Kind.Length == 0 ? "" : " · " + pc.Kind))); // one built from parts is its motherboard, which is there already
+        r.Links.Add((pc.SupportText, pc.Support));
+        if (pc.BiosPage.Length > 0) r.Links.Add(("BIOS versions", pc.BiosPage));
+        if (pc.ManualPage.Length > 0) r.Links.Add(("Manual", pc.ManualPage));
     }
 
     static readonly Dictionary<int, (string Meaning, string Fix)> ErrorCodes = new()
@@ -295,7 +319,7 @@ static class SanityCheck
         [39] = ("driver is corrupted or missing", "Reinstall the driver; if it keeps happening, check the disk."),
         [40] = ("driver registry entry is wrong", "Reinstall the driver."),
         [41] = ("driver loaded but cannot find the hardware", "Reseat the device and reinstall the driver."),
-        [43] = ("Windows stopped it after it reported problems", "Reconnect it on another port, update the driver; for a GPU check power cables."),
+        [43] = ("Windows stopped it after it reported problems", "Update the driver; for a GPU check power cables."),
         [48] = ("driver blocked for known problems", "Get a newer driver from the maker."),
         [52] = ("driver signature cannot be verified", "Install a signed driver from the maker."),
     };
@@ -311,6 +335,14 @@ static class SanityCheck
             string id = (d["HardwareID"] as string[])?.FirstOrDefault() ?? S(d, "PNPDeviceID");
             if (name.Length == 0) name = id;
             var (meaning, fix) = ErrorCodes.TryGetValue(code, out var m) ? m : ("has a problem", "Update or reinstall the driver.");
+            if (id.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase) && code == 43)
+            {
+                // It did not even say what it is, so there is no driver to look for.
+                r.Findings.Add(new Finding("Devices", $"{name}: {meaning}", $"Device Manager code {code} · {id}", 2,
+                    "Unplug it, or try another port and cable. If nothing is plugged in, it is a part inside the PC, such as a laptop's camera or fingerprint reader: shut down, wait a minute and start again. A part that stays like this is usually loose or broken, and can be disabled in Device Manager.", DeviceErrors, "What device error codes mean"));
+                bad++;
+                continue;
+            }
             int level = code is 22 or 14 or 21 ? 1 : 2;
             r.Findings.Add(new Finding("Devices", $"{name}: {meaning}", $"Device Manager code {code} · {id}", level, fix,
                 code == 22 ? DeviceErrors : Search($"{id} driver"), code == 22 ? "What device error codes mean" : "Search for this device's driver"));
@@ -321,38 +353,66 @@ static class SanityCheck
 
     static void Drivers(SanityReport r)
     {
-        foreach (var d in Wmi("SELECT DeviceName, DeviceClass, DriverProviderName, DriverVersion, DriverDate, IsSigned, InfName FROM Win32_PnPSignedDriver"))
+        foreach (var d in Wmi("SELECT DeviceName, DeviceClass, DriverProviderName, DriverVersion, DriverDate, IsSigned, InfName, DeviceID FROM Win32_PnPSignedDriver"))
         {
-            string name = S(d, "DeviceName");
+            string name = S(d, "DeviceName"), inf = S(d, "InfName"), id = S(d, "DeviceID");
             if (name.Length == 0) continue;
-            bool signed = d["IsSigned"] is not bool b || b;
-            r.Drivers.Add(new DriverInfo(name, S(d, "DeviceClass"), S(d, "DriverProviderName"), S(d, "DriverVersion"), WmiDate(d, "DriverDate"), signed, S(d, "InfName")));
+            var (date, ids) = Installed(id);
+            r.Drivers.Add(new DriverInfo(name, S(d, "DeviceClass"), S(d, "DriverProviderName"), S(d, "DriverVersion"), RealDate(date ?? WmiDate(d, "DriverDate")),
+                d["IsSigned"] is not bool b || b || Signature.Of(inf) != false, inf, id, ids));
         }
 
         // Unsigned drivers are rare on modern Windows and a common cause of blue screens.
         foreach (var d in r.Drivers.Where(d => !d.Signed).GroupBy(d => d.Inf + d.Version).Select(g => g.First()))
             r.Findings.Add(new Finding("Drivers", $"Unsigned driver: {d.Device}", $"{d.Provider} {d.Version} ({d.Inf})", 2,
                 "Replace it with a signed driver from the maker, or remove the program that installed it.", Search($"{d.Device} driver download")));
+        if (r.Drivers.All(d => d.Signed)) r.Findings.Add(new Finding("Drivers", "Every driver is signed", $"{r.Drivers.Count} drivers checked.", 0));
 
-        // Third-party drivers for the parts that matter most, years old.
+        int third = r.Drivers.Count(d => !Microsofts(d.Provider));
+        r.System.Add(("Drivers", $"{r.Drivers.Count} installed, {third} from other makers than Microsoft"));
+    }
+
+    static bool Microsofts(string provider) => provider.Contains("Microsoft", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The date of the driver of a device, and the numbers the device goes by. Windows keeps the date as a number here; the list of
+    /// drivers it gives to programs swaps day and month on some PCs (7 December for a driver of 12 July).
+    /// </summary>
+    static (DateTime?, string[]?) Installed(string deviceId)
+    {
+        try
+        {
+            using var device = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Enum\{deviceId}");
+            var ids = (device?.GetValue("HardwareID") as string[] ?? Array.Empty<string>()).Concat(device?.GetValue("CompatibleIDs") as string[] ?? Array.Empty<string>()).ToArray();
+            using var driver = device?.GetValue("Driver") is string key ? Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Control\Class\{key}") : null;
+            return (driver?.GetValue("DriverDateData") is byte[] { Length: 8 } raw ? DateTime.FromFileTimeUtc(BitConverter.ToInt64(raw)).Date : null, ids);
+        }
+        catch { return (null, null); }
+    }
+
+    /// <summary>Null for a date that says nothing about age. Intel writes 18 July 1968, the day it was founded, so that its own files never win over others.</summary>
+    internal static DateTime? RealDate(DateTime? d) => d is { Year: >= 2000 } ? d : null;
+
+    /// <summary>
+    /// Third-party drivers for the parts that matter most, years old. Age alone is no fault: PC makers often stay with one version for the
+    /// life of a model. So they are one line, and only worth a look when nothing could be compared.
+    /// </summary>
+    internal static void OldDrivers(SanityReport r)
+    {
         var important = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "NET", "MEDIA", "SCSIADAPTER", "HDC", "BLUETOOTH", "SYSTEM", "USB" };
         var old = r.Drivers
-            .Where(d => important.Contains(d.Class) && d.Date is DateTime dt && (DateTime.Now - dt).TotalDays > 3 * 365
-                        && !d.Provider.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) && d.Provider.Length > 0)
-            .GroupBy(d => d.Provider + "|" + d.Version)
-            .Select(g => g.First())
-            .ToList();
-        foreach (var d in old.Take(12))
-            r.Findings.Add(new Finding("Drivers", $"Old {ClassName(d.Class)} driver: {d.Device}", $"{d.Provider} {d.Version}, {Age(d.Date!.Value)}", 1,
-                "Check the support page of your PC or motherboard (or the chip maker) for a newer version. Old chipset, network and audio drivers cause stutter and dropouts.",
-                Search($"{d.Device} {d.Provider} latest driver")));
-        if (old.Count > 12)
-            r.Findings.Add(new Finding("Drivers", $"{old.Count - 12} more drivers over 3 years old", "See the driver list at the end of the report.", 1));
-
-        int third = r.Drivers.Count(d => !d.Provider.Contains("Microsoft", StringComparison.OrdinalIgnoreCase));
-        r.System.Add(("Drivers", $"{r.Drivers.Count} installed, {third} from other makers than Microsoft"));
-        if (old.Count == 0 && !r.Drivers.Any(d => !d.Signed))
-            r.Findings.Add(new Finding("Drivers", "Drivers are signed and reasonably current", $"{r.Drivers.Count} drivers checked.", 0));
+            .Where(d => important.Contains(d.Class) && d.Date is DateTime dt && (r.When - dt).TotalDays > 3 * 365 && !Microsofts(d.Provider) && d.Provider.Length > 0)
+            .GroupBy(d => d.Provider + "|" + d.Version).Select(g => g.First()).OrderBy(d => d.Date).ToList();
+        if (old.Count == 0)
+        {
+            if (r.Drivers.Count > 0) r.Findings.Add(new Finding("Drivers", "No important driver is over 3 years old", "Network, audio, storage, chipset and USB.", 0));
+            return;
+        }
+        string names = string.Join(" · ", old.Take(12).Select(d => $"{d.Device} {d.Version} ({d.Date:yyyy-MM})")) + (old.Count > 12 ? " …" : "");
+        string title = $"{old.Count} driver{(old.Count == 1 ? " is" : "s are")} over 3 years old";
+        r.Findings.Add(r.Offers != null
+            ? new Finding("Drivers", $"{title}, and Windows Update has nothing newer", names, 0, "Nothing to do while sound, network and sleep work. Otherwise compare them with the page for this PC.", PcModel.This.Support, PcModel.This.SupportText)
+            : new Finding("Drivers", title, names, 1, "Age alone is no fault. Compare the versions with the page for this PC; a newer one is worth it when there is stutter, crackling sound or a network that drops.", PcModel.This.Support, PcModel.This.SupportText));
     }
 
     static string ClassName(string c) => c.ToUpperInvariant() switch
@@ -379,28 +439,46 @@ static class SanityCheck
 
             (string link, string site) = Vendor(name + " " + vendor) switch
             {
-                "nvidia" => (Nvidia, "NVIDIA driver downloads"),
+                "nvidia" => (NvidiaSite, "NVIDIA driver downloads"),
                 "amd" => (Amd, "AMD driver downloads"),
                 "intel" => (Intel, "Intel Driver & Support Assistant"),
                 _ => (Search($"{name} driver"), "Search for this card's driver"),
             };
-            var date = WmiDate(g, "DriverDate");
-            string ver = S(g, "DriverVersion");
-            string detail = $"Driver {ver}{(date is DateTime dd ? $", {dd:yyyy-MM-dd} ({Age(dd)})" : "")}.";
-            double days = date is DateTime d2 ? (DateTime.Now - d2).TotalDays : 0;
-            var part = Hardware.Gpu(name, float.NaN);
-            bool legacy = part.Known is { LegacyDriver: true };
-            bool laptopIgpu = Hardware.IsIntegrated(name);
-            if (legacy && days <= 730)
-                r.Findings.Add(new Finding("Graphics", $"{name}: driver is fine for this card", detail +
-                    $" {part.Known!.Family} cards only get occasional fixes now, no tuning for new games, so an older date is normal.", 0, "", link, site));
-            else if (days > (laptopIgpu ? 730 : 270))
-                r.Findings.Add(new Finding("Graphics", $"{name}: driver is {Age(date!.Value)}", detail +
-                    " New games are tuned for recent drivers, and old ones miss bug and crash fixes.", 1,
-                    "Download the newest driver from the maker; for a laptop, the PC maker's page may carry the tested one.", link, site));
-            else
-                r.Findings.Add(new Finding("Graphics", $"{name}: driver is current", detail, 0, "", link, site));
+            var date = RealDate(Installed(pnp).Item1 ?? WmiDate(g, "DriverDate"));
+            r.Findings.Add(JudgeGraphics(name, S(g, "DriverVersion"), date, r.When, link, site));
+            if (r.Links.All(l => l.Url != link)) r.Links.Add((site, link));
         }
+    }
+
+    /// <summary>What to say about a graphics driver: against the newest one known for the card, otherwise by its age.</summary>
+    internal static Finding JudgeGraphics(string name, string version, DateTime? date, DateTime today, string link, string site)
+    {
+        string own = Nvidia(version) is { Length: > 0 } number && name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ? number : "";
+        string detail = $"Driver {(own.Length > 0 ? own : version)}{(date is DateTime dd ? $", {dd:yyyy-MM-dd} ({Age(dd, today)})" : "")}.";
+        double days = date is DateTime d2 ? (today - d2).TotalDays : 0;
+        var part = Hardware.Gpu(name, float.NaN);
+        const string Get = "Download the newest driver from the maker; for a laptop, the PC maker's page may carry the tested one.";
+
+        if (own.Length > 0 && ComputerList.Current.Driver(name) is { } known && Version.TryParse(own, out var have) && Version.TryParse(known.Version, out var newest))
+        {
+            if (have >= newest) return new Finding("Graphics", $"{name}: driver is up to date", detail, 0, "", link, site);
+            bool far = date is not DateTime mine || !DateTime.TryParse(known.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var theirs) || (theirs - mine).TotalDays > 90;
+            return new Finding("Graphics", $"{name}: a newer driver is out, {known.Version}", detail + $" The newer one is from {known.Date}.", far ? 1 : 0, far ? Get : "", link, site);
+        }
+        if (part.Known is { LegacyDriver: true } && days <= 730)
+            return new Finding("Graphics", $"{name}: driver is fine for this card", detail + $" {part.Known!.Family} cards only get occasional fixes now, no tuning for new games, so an older date is normal.", 0, "", link, site);
+        if (days > (Hardware.IsIntegrated(name) ? 730 : 270))
+            return new Finding("Graphics", $"{name}: driver is {Age(date!.Value, today)}", detail + " New games are tuned for recent drivers, and old ones miss bug and crash fixes.", 1, Get, link, site);
+        // Without a list of versions nobody can say "current": only that it is not old.
+        return new Finding("Graphics", date == null ? $"{name}: driver installed" : days <= 90 ? $"{name}: driver is recent" : $"{name}: driver is {Age(date.Value, today)}",
+            detail + (days > 90 ? " There may be a newer one. It is worth a look when a new game misbehaves." : ""), 0, "", link, site);
+    }
+
+    /// <summary>"610.78" for 32.0.16.1078: NVIDIA's own number is in the last five digits.</summary>
+    internal static string Nvidia(string version)
+    {
+        string digits = version.Count(c => c == '.') == 3 ? version.Replace(".", "") : "";
+        return digits.Length >= 5 && digits.All(char.IsDigit) ? $"{digits[^5..^2]}.{digits[^2..]}" : "";
     }
 
     static string Vendor(string s) =>
@@ -439,7 +517,7 @@ static class SanityCheck
     /// <summary>Asks Windows Update which updates (drivers included) are waiting. Contacts Microsoft's update service.</summary>
     static void PendingUpdates(SanityReport r)
     {
-        var found = new List<(string Title, bool Driver)>();
+        var found = new List<(string Title, DriverOffer? Driver)>();
         Exception? error = null;
         var t = new Thread(() =>
         {
@@ -454,7 +532,12 @@ static class SanityCheck
                 for (int i = 0; i < n; i++)
                 {
                     dynamic u = result.Updates.Item(i);
-                    found.Add(((string)u.Title, (int)u.Type == 2));
+                    string title = (string)u.Title;
+                    DriverOffer? offer = null;
+                    if ((int)u.Type == 2)
+                        try { offer = new DriverOffer(title, (string)(u.DriverHardwareID ?? ""), (string)(u.DriverClass ?? ""), (string)(u.DriverProvider ?? ""), (DateTime?)u.DriverVerDate); }
+                        catch { offer = new DriverOffer(title, "", "", "", null); }
+                    found.Add((title, offer));
                 }
             }
             catch (Exception ex) { error = ex; }
@@ -464,19 +547,81 @@ static class SanityCheck
         if (!t.Join(TimeSpan.FromSeconds(120))) throw new TimeoutException("Windows Update did not answer within 2 minutes");
         if (error != null) throw error;
 
-        var drivers = found.Where(f => f.Driver).ToList();
+        r.Offers = found.Where(f => f.Driver != null).Select(f => f.Driver!).ToList();
         // Defender signature updates install themselves several times a day; not worth a line.
-        var other = found.Where(f => !f.Driver && !f.Title.Contains("Security Intelligence Update", StringComparison.OrdinalIgnoreCase)).ToList();
-        foreach (var d in drivers.Take(15))
-            r.Findings.Add(new Finding("Driver updates", $"Driver update available: {d.Title}", "Offered by Windows Update.", 1,
-                "Settings › Windows Update › Advanced options › Optional updates › Driver updates. Prefer the maker's own driver for graphics cards.",
-                "ms-settings:windowsupdate-optionalupdates", "Open optional updates"));
+        var other = found.Where(f => f.Driver == null && !f.Title.Contains("Security Intelligence Update", StringComparison.OrdinalIgnoreCase)).ToList();
+        string bios = "";
+        DateTime? biosDate = null;
+        foreach (var b in Wmi("SELECT SMBIOSBIOSVersion, ReleaseDate FROM Win32_BIOS")) (bios, biosDate) = (S(b, "SMBIOSBIOSVersion"), WmiDate(b, "ReleaseDate"));
+        r.Findings.AddRange(JudgeOffers(r.Offers, r.Drivers, bios, biosDate, SystemFirmware()));
         if (other.Count > 0)
             r.Findings.Add(new Finding("Windows", $"{other.Count} Windows update{(other.Count == 1 ? "" : "s")} not installed yet",
                 string.Join(" · ", other.Take(5).Select(o => o.Title)) + (other.Count > 5 ? " …" : ""), 1,
                 "Install them from Windows Update.", "ms-settings:windowsupdate", "Open Windows Update"));
         if (found.Count == 0)
             r.Findings.Add(new Finding("Driver updates", "Windows Update has nothing waiting", "No pending Windows or driver updates.", 0));
+    }
+
+    /// <summary>The number the PC's own firmware goes by, as opposed to that of a dock or a drive.</summary>
+    static string SystemFirmware()
+    {
+        try
+        {
+            using var all = Registry.LocalMachine.OpenSubKey(@"HARDWARE\UEFI\ESRT");
+            foreach (string id in all?.GetSubKeyNames() ?? Array.Empty<string>())
+            {
+                using var one = all!.OpenSubKey(id);
+                if (one?.GetValue("Type") is int and 1 && id.Trim('{', '}', '0', '-').Length > 0) return id;
+            }
+        }
+        catch { }
+        return "";
+    }
+
+    /// <summary>What Windows Update offers, against what is installed. It also offers versions that are older than the installed one, and a BIOS that is in use already.</summary>
+    internal static List<Finding> JudgeOffers(List<DriverOffer> offers, List<DriverInfo> installed, string bios, DateTime? biosDate, string systemFirmware)
+    {
+        const string How = "Settings › Windows Update › Advanced options › Optional updates › Driver updates. Prefer the maker's own driver for graphics cards.";
+        const string Page = "ms-settings:windowsupdate-optionalupdates", PageText = "Open optional updates";
+        var list = new List<Finding>();
+        var useless = new List<string>();
+        foreach (var o in offers)
+        {
+            var (newer, have) = Compare(o, installed, bios, biosDate, systemFirmware);
+            if (newer == false) useless.Add($"{o.Title}: {have}");
+            else if (list.Count >= 15) continue;
+            else if (newer == true) list.Add(new Finding("Driver updates", $"Driver update available: {o.Title}", have.Length > 0 ? $"Offered by Windows Update. Installed is {have}." : "Offered by Windows Update.", 1, How, Page, PageText));
+            else if (o.Class.Equals("Firmware", StringComparison.OrdinalIgnoreCase))
+                list.Add(new Finding("Driver updates", $"Windows Update offers firmware: {o.Title}", $"NotchHUD cannot tell whether it is newer than what is installed.{(bios.Length > 0 ? $" The BIOS in use is {bios}{(biosDate is DateTime d ? $" from {d:yyyy-MM-dd}" : "")}." : "")}", 1,
+                    "Compare it with the page for this PC first, and install firmware only with the charger plugged in.", PcModel.This.Support, PcModel.This.SupportText));
+            else list.Add(new Finding("Driver updates", $"Windows Update offers a driver: {o.Title}", "NotchHUD could not compare it with what is installed.", 1, "Install it only when the device gives trouble. " + How, Page, PageText));
+        }
+        if (useless.Count > 0)
+            list.Add(new Finding("Driver updates", $"{useless.Count} offer{(useless.Count == 1 ? "" : "s")} of Windows Update {(useless.Count == 1 ? "is" : "are")} not needed", string.Join(" · ", useless), 0,
+                "Leave them out: what is installed is the same or newer.", Page, PageText));
+        return list;
+    }
+
+    /// <summary>True when the offer is newer, false when it is not, null when nobody can tell. With what is installed, in words.</summary>
+    internal static (bool? Newer, string Have) Compare(DriverOffer o, List<DriverInfo> installed, string bios, DateTime? biosDate, string systemFirmware)
+    {
+        string number = System.Text.RegularExpressions.Regex.Matches(o.Title, @"\d+(\.\d+){1,3}").LastOrDefault()?.Value ?? "";
+        if (o.Class.Equals("Firmware", StringComparison.OrdinalIgnoreCase))
+        {
+            // MSI writes BIOS E15K1IMS.114 as 1.0.1.4, Dell 1.23.0 as 0.1.23.0: the same digits once the zeros between them are gone.
+            string tail = bios.All(c => char.IsDigit(c) || c == '.') ? bios : bios[(bios.LastIndexOf('.') + 1)..];
+            static string Bare(string v) => string.Concat(v.Split('.').Select(p => p.TrimStart('0')));
+            string now = $"BIOS {bios}{(biosDate is DateTime d ? $" from {d:yyyy-MM-dd}" : "")} is installed";
+            if (Bare(tail).Length >= 2 && tail.All(c => char.IsDigit(c) || c == '.') && Bare(number) == Bare(tail)) return (false, now);
+            bool own = systemFirmware.Length > 0 && o.Id.Contains(systemFirmware, StringComparison.OrdinalIgnoreCase);
+            return own && o.Date is DateTime offered && biosDate is DateTime has && offered <= has ? (false, now) : (null, "");
+        }
+        static string Maker(string p) => p.Split(' ', ',', '(')[0];
+        // Only the same kind of package for the same device from the same maker counts up the same way.
+        var same = installed.Where(d => o.Id.Length > 0 && d.Class.Equals(o.Class, StringComparison.OrdinalIgnoreCase) && Maker(d.Provider).Equals(Maker(o.Provider), StringComparison.OrdinalIgnoreCase)
+            && d.Ids?.Contains(o.Id, StringComparer.OrdinalIgnoreCase) == true).Select(d => Version.TryParse(d.Version, out var v) ? v : null).Where(v => v != null).ToList();
+        if (same.Count == 0 || !Version.TryParse(number, out var offer)) return (null, "");
+        return offer > same.Min() ? (true, same.Min()!.ToString()) : (false, $"{same.Min()} is installed");
     }
 
     static void EventLogs(SanityReport r)
@@ -561,6 +706,16 @@ static class SanityCheck
 
     static string? DriverModule(string m) => Explain.DriverOf(m);
 
+    /// <summary>
+    /// 2 when a drive is about to cause trouble, 1 when it is time to tidy up. By space as well as by share: 15% of a small drive is gone
+    /// with one game, 15% of a large one is not.
+    /// </summary>
+    internal static int Full(double free, double total, bool system)
+    {
+        double share = free / total;
+        return share < .05 || system && free < 20e9 ? 2 : share < .10 || share < .20 && free < 75e9 ? 1 : 0;
+    }
+
     static void Disks(SanityReport r)
     {
         foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
@@ -568,11 +723,12 @@ static class SanityCheck
             double freePct = 100.0 * d.AvailableFreeSpace / d.TotalSize;
             string detail = $"{d.AvailableFreeSpace / 1e9:0} GB free of {d.TotalSize / 1e9:0} GB ({freePct:0}%).";
             bool system = d.Name.StartsWith(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:", StringComparison.OrdinalIgnoreCase);
-            if (freePct < 10 || (system && d.AvailableFreeSpace < 20e9))
+            int full = Full(d.AvailableFreeSpace, d.TotalSize, system);
+            if (full == 2)
                 r.Findings.Add(new Finding("Disks", $"Drive {d.Name} is almost full", detail + (system ? " Windows needs room for updates, the page file and shader caches." : " Games patch badly and SSDs slow down when full."), 2,
                     "Free space with Storage Sense / Disk Cleanup (incl. system files), uninstall unused games, clear old shader caches.", "ms-settings:storagesense", "Open Storage settings"));
-            else if (freePct < 20)
-                r.Findings.Add(new Finding("Disks", $"Drive {d.Name} is getting full", detail, 1, "Keep at least 15–20% free on SSDs.", "ms-settings:storagesense", "Open Storage settings"));
+            else if (full == 1)
+                r.Findings.Add(new Finding("Disks", $"Drive {d.Name} is getting full", detail, 1, "Keep at least 10% free, and room for the next big game or update.", "ms-settings:storagesense", "Open Storage settings"));
             else
                 r.Findings.Add(new Finding("Disks", $"Drive {d.Name} has room", detail, 0));
         }
@@ -786,15 +942,14 @@ static class SanityCheck
             var date = WmiDate(b, "ReleaseDate");
             string ver = S(b, "SMBIOSBIOSVersion");
             r.System.Add(("BIOS", $"{S(b, "Manufacturer")} {ver}{(date is DateTime d ? $" ({d:yyyy-MM-dd})" : "")}"));
-            string board = r.System.FirstOrDefault(s => s.Name == "Motherboard").Value ?? "";
-            string computer = r.System.FirstOrDefault(s => s.Name == "Computer").Value ?? board;
-            string model = board.Length > 0 && !board.Contains("To be filled", StringComparison.OrdinalIgnoreCase) ? board : computer;
+            var pc = PcModel.This;
+            var (page, text) = pc.BiosPage.Length > 0 ? (pc.BiosPage, $"BIOS versions for {pc.Full}") : (pc.Support, pc.SupportText);
             if (date is DateTime dd && (DateTime.Now - dd).TotalDays > 3 * 365)
                 r.Findings.Add(new Finding("BIOS", $"BIOS is {Age(dd)}", $"Version {ver}. BIOS updates fix memory compatibility, CPU microcode bugs and stability.", 1,
                     "Check the support page of your motherboard/PC for a newer BIOS; read its notes first and never update during a storm or on battery.",
-                    Search($"{model} BIOS download"), "Find the BIOS for this board"));
+                    page, text));
             else
-                r.Findings.Add(new Finding("BIOS", "BIOS is reasonably recent", $"Version {ver}.", 0, "", Search($"{model} BIOS download"), "Check for a newer BIOS"));
+                r.Findings.Add(new Finding("BIOS", "BIOS is reasonably recent", $"Version {ver}.", 0, "", page, text));
         }
     }
 
@@ -838,8 +993,51 @@ static class SanityCheck
     static void SensorHealth(SanityReport r, Sensors sensors)
     {
         foreach (var h in sensors.Health.Where(h => h.Group != "This PC")) // the parts are in the summary already
-            r.Findings.Add(new Finding("Sensors", $"{h.Group} · {h.Name}", $"{h.Value}{(h.Advice.Length > 0 ? " · " + h.Advice : "")}", h.Level));
+            r.Findings.Add(new Finding("Sensors", $"{h.Group} · {h.Name}", $"{h.Value}{(h.Level > 0 && h.Advice.Length > 0 ? " · " + h.Advice : "")}", h.Level)); // a good value needs no advice
     }
+}
+
+/// <summary>Who signed a driver package, asked the way Windows' own pnputil does.</summary>
+static class Signature
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Signer
+    {
+        public int Size;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Catalog;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Version;
+        public int Score;
+    }
+
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool SetupVerifyInfFile(string inf, nint platform, ref Signer signer);
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool?> Known = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether the package behind "oem72.inf" is signed; null when that cannot be told, which is not the same as no. The list of drivers
+    /// says "not signed" about packages signed by their maker instead of Microsoft.
+    /// </summary>
+    public static bool? Of(string inf) => Known.GetOrAdd(inf, name =>
+    {
+        if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
+        try
+        {
+            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF", name);
+            if (!File.Exists(path)) return null;
+            var s = new Signer { Size = Marshal.SizeOf<Signer>() };
+            return SetupVerifyInfFile(path, 0, ref s) ? true : Meaning(unchecked((uint)Marshal.GetLastWin32Error()), s.Name ?? "");
+        }
+        catch { return null; }
+    });
+
+    internal static bool? Meaning(uint error, string signer) => error switch
+    {
+        0xE0000241 or 0xE0000242 => true,                          // signed by its maker, whom Windows trusts already or asks about
+        0xE000022F or 0xE000023F or 0x800B0100 => false,           // no catalog, or none with a signature
+        _ => signer.Length > 0 ? true : null,
+    };
 }
 
 /// <summary>The sanity check window: run, read, export.</summary>
@@ -850,7 +1048,7 @@ sealed class SanityForm : Form
     readonly Label _summary;
     readonly TextBox _detail;
     readonly LinkLabel _link;
-    readonly Button _run, _export, _copy;
+    readonly Button _run, _export, _copy, _drivers;
     readonly CheckBox _online;
     SanityReport? _report;
 
@@ -870,13 +1068,14 @@ sealed class SanityForm : Form
         _run = Dress.Primary(MakeButton("Run check"));
         _export = MakeButton("Export report…");
         _copy = MakeButton("Copy as text");
-        _export.Enabled = _copy.Enabled = false;
+        _drivers = MakeButton("Drivers for this PC");
+        _export.Enabled = _copy.Enabled = _drivers.Enabled = false;
         _online = new CheckBox
         {
             Text = "Ask Windows Update for driver updates (slower, goes online)", Checked = true, AutoSize = true,
             ForeColor = Dark.Dim, Margin = new Padding(14, 8, 0, 0),
         };
-        bar.Controls.AddRange(new Control[] { _run, _export, _copy, _online });
+        bar.Controls.AddRange(new Control[] { _run, _export, _copy, _drivers, _online });
 
         _list = new ListView
         {
@@ -907,6 +1106,7 @@ sealed class SanityForm : Form
         _run.Click += (_, _) => RunCheck();
         _export.Click += (_, _) => Export();
         _copy.Click += (_, _) => { if (_report != null) Clipboard.SetText(_report.ToText()); };
+        _drivers.Click += (_, _) => { if (_report?.Links.Count > 0) Open(_report.Links[0].Url); };
         _list.SelectedIndexChanged += (_, _) => ShowSelected();
         _list.DoubleClick += (_, _) => { if (Selected() is { Link.Length: > 0 } f) Open(f.Link); };
         Shown += (_, _) => RunCheck();
@@ -946,6 +1146,7 @@ sealed class SanityForm : Form
                 if (t.Exception != null) { _summary.Text = $"The check stopped: {t.Exception.InnerException?.Message.TrimEnd('.')}. Press the button to run it again."; return; }
                 _report = t.Result;
                 _export.Enabled = _copy.Enabled = true;
+                _drivers.Enabled = _report.Links.Count > 0;
                 Fill(_report);
             }));
     }

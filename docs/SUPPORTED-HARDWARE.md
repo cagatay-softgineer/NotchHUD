@@ -324,7 +324,7 @@ Graphics built into the processor are recognised as such. When the PC also has a
 
 ## Memory, motherboards, drives and laptops
 
-These are not matched against a list, so new models work without an update.
+These are not matched against a list, so new models work without an update. Over 10,000 laptops, PCs and motherboards with a support rate and links to their drivers are in [SUPPORTED-COMPUTERS.md](SUPPORTED-COMPUTERS.md).
 
 | Part | What NotchHUD reads | Works with |
 |---|---|---|

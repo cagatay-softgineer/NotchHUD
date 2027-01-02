@@ -21,6 +21,7 @@ Key facts:
 - [Features](https://notchhud.dreamywizards.com/features): every feature in seven groups
 - [Compare PCs](https://notchhud.dreamywizards.com/compare): compare up to eight PCs by benchmark score, part by part
 - [Supported games and apps](https://notchhud.dreamywizards.com/supported): what NotchHUD knows about each game and app, with a support rate
+- [Supported laptops and PCs](https://notchhud.dreamywizards.com/computers): over 10,000 laptops, PCs and motherboards by brand, with a support rate and links to their drivers
 - [Privacy](https://notchhud.dreamywizards.com/privacy): exactly what is sent, when, and how to delete it
 
 ## More

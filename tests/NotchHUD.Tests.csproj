@@ -34,6 +34,7 @@
     <Compile Include="..\*.cs;*.cs;suites\*.cs" />
     <EmbeddedResource Include="..\hardware.json" LogicalName="hardware.json" />
     <EmbeddedResource Include="..\games.json" LogicalName="games.json" />
+    <EmbeddedResource Include="..\computers.json" LogicalName="computers.json" />
     <EmbeddedResource Include="..\lang\*.json" LogicalName="lang.%(Filename).json" />
     <EmbeddedResource Include="..\phone.html" LogicalName="phone.html" />
   </ItemGroup>

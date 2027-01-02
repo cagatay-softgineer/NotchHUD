@@ -164,8 +164,9 @@ Time spent in each scene is listed separately in the session report.
 ### Knows your hardware
 - Recognises the processor and graphics card, from Ryzen 1000 and Core 6th gen to Ryzen 9000, Ryzen AI, Core Ultra, GeForce RTX 50, Radeon RX 9000 and Arc B, and shows generation, year and temperature limit in *Hardware health* and the sanity check.
 - **[Supported hardware](docs/SUPPORTED-HARDWARE.md)**: every processor and graphics card from 2016 to 2026 it knows, what it can read on each, and what does not work yet.
+- **[Supported laptops, PCs and motherboards](docs/SUPPORTED-COMPUTERS.md)**: over 10,000 models by brand, each with a support rate and a link to its drivers. Searchable on [the website](https://notchhud.dreamywizards.com/computers).
 - **Heat warnings use the real limit of your part**: a Ryzen 7 7800X3D (89°) is called hot earlier than a Ryzen 7 9800X3D (95°). The limit comes from the processor or graphics driver when it reports one, then from the list in `hardware.json`, then from a safe default.
-- **New parts without a new version**: `hardware.json` is refreshed from this repository once a day (off together with the update check).
+- **New parts without a new version**: `hardware.json` and `computers.json` are refreshed from this repository once a day (off together with the update check).
 - **Notices an upgrade**: after a new processor or graphics card, "your usual FPS" starts afresh, and the History chart marks the change.
 
 ### Learns from your sessions
@@ -228,6 +229,10 @@ A one-click check of the whole PC, from the tray menu (*Sanity check*). It chang
 - **BIOS** age, start-up programs, a bloated Temp folder, and every hardware health reading
 
 Every finding has a plain fix and a link (the download page, an explanation, or the right Settings page). **Export report** saves it as a web page or text file; **Copy as text** is for pasting into a forum post.
+
+**Links for your very PC.** It names your laptop or PC and leads to its drivers, its BIOS and its manual: straight to the page of the model at Lenovo, ASUS, Acer and ASRock, to the maker's search or support page elsewhere.
+
+**No false alarms.** Nothing is called broken, unsigned or outdated that could not be read or compared. Age alone is no fault: old drivers are one calm line when Windows Update has nothing newer.
 
 From a command line, `NotchHUD.exe --sanity report.html` (or `report.txt`) writes the report without starting the overlay; add `--offline` to skip the Windows Update query.
 
@@ -484,6 +489,8 @@ The script ends by running the three finished programs once and stops at any err
 | `Smart.cs` | Advisor, insights, session records and reports |
 | `Learner.cs`, `LearnedForm.cs` | Learns from the history: normal ranges, forecast scores, lasting changes; and the window that shows it |
 | `SanityCheck.cs` | Whole-PC sanity check, its window and report export |
+| `PcModel.cs`, `computers.json` | Recognises the laptop, PC or motherboard and knows its driver page; makers, links and the newest GeForce drivers. `tools/make-computers.py` collects the names, `NotchHUD.Tests.exe computers` writes the lists, `tools/newest-drivers.py` refreshes the drivers before a release |
+| `DriveHealth.cs` | Asks an NVMe drive for its health through Windows, when the sensor library gets nonsense |
 | `Detective.cs` | Finds out what stutters go together with |
 | `Changes.cs`, `ChangesForm.cs` | Changes you note, whether they helped, and the window for it |
 | `Optimizer.cs` | Efficiency mode for background programs |
@@ -507,7 +514,7 @@ The script ends by running the three finished programs once and stops at any err
 
 ## Data and privacy
 
-Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `changes.json`, `hardware.json`, `games.json`, `gamepaths.json`, `applied.json` with copies of changed game settings in `backups`, the last 20 session recordings in `replays`, `bench.json`, `friends.json`, `gamemode.json` while a game mode is on, `apps.json` with the time spent in known apps, `told.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). An update is unpacked in `C:\ProgramData\NotchHUD`, where only administrators can write, and removed after the next start. A file that could not be read is put aside as `.unread-…` or `.damaged`, never written over. The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, an empty connection to 1.1.1.1 on port 443 when no ping is answered, and the update check, which reads this repository's latest release, `hardware.json` and `games.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent unless you press *Share my results*, or say yes to the question whether you want to help improve NotchHUD; both can show you all of it first. What you switch on yourself adds: the phone view answers devices in your own network, TeamSpeak, Discord and OBS are spoken to on this PC, Discord's login goes to discord.com, a Twitch chat comes from twitch.tv, and lyrics send the title, artist, album and length of the song that plays to lrclib.net. Their passwords and keys are encrypted for your Windows account.
+Everything stays on your PC. Settings, history and a log are kept in `%LOCALAPPDATA%\NotchHUD` (`config.json`, `history.json`, `session.json` while a game runs, `changes.json`, `hardware.json`, `games.json`, `computers.json`, `gamepaths.json`, `applied.json` with copies of changed game settings in `backups`, the last 20 session recordings in `replays`, `bench.json`, `friends.json`, `gamemode.json` while a game mode is on, `apps.json` with the time spent in known apps, `told.json` and `log.txt`; `.bak` files are the previous copy, used if a file is damaged). An update is unpacked in `C:\ProgramData\NotchHUD`, where only administrators can write, and removed after the next start. A file that could not be read is put aside as `.unread-…` or `.damaged`, never written over. The only network traffic is ping (ICMP) to 1.1.1.1 and to your router, an empty connection to 1.1.1.1 on port 443 when no ping is answered, and the update check, which reads this repository's latest release, `hardware.json` and `games.json` from GitHub (it can be turned off in Settings). Nothing about your PC is sent unless you press *Share my results*, or say yes to the question whether you want to help improve NotchHUD; both can show you all of it first. What you switch on yourself adds: the phone view answers devices in your own network, TeamSpeak, Discord and OBS are spoken to on this PC, Discord's login goes to discord.com, a Twitch chat comes from twitch.tv, and lyrics send the title, artist, album and length of the song that plays to lrclib.net. Their passwords and keys are encrypted for your Windows account.
 
 To move the Cockpit with the music, NotchHUD listens to what your speakers play while something is playing, and keeps only how loud it is, for the last few seconds (six, to find the tempo). The microphone is used only when you press *Measure with the microphone*, for four seconds, and only its loudness is kept until the delay is worked out. Nothing of either is saved or sent.
 

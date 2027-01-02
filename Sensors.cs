@@ -520,56 +520,11 @@ public sealed class Sensors : IDisposable
         {
             if (hw.HardwareType == HardwareType.Storage)
             {
-                // NVMe drives also report their warning and critical limits as
-                // "temperatures"; those are fixed thresholds, not readings. The
-                // composite reading is the drive's own overall figure, the one
-                // Samsung Magician and similar tools show.
-                var temps = Of(hw, SensorType.Temperature)
-                    .Where(x => !x.Name.Contains("Warning", StringComparison.OrdinalIgnoreCase)
-                                && !x.Name.Contains("Critical", StringComparison.OrdinalIgnoreCase)
-                                && !x.Name.Contains("Limit", StringComparison.OrdinalIgnoreCase)
-                                && !x.Name.Contains("Threshold", StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-                int own = list.Count; // two drives of the same model have the same name
-                float worst = 100;
-                float? temp = (First(temps, "Composite") ?? temps.FirstOrDefault())?.Value;
-                if (temp is not > 0) temp = null;
-                if (temp is float tv)
-                    list.Add(new HealthItem("drive-temp:" + hw.Name, "Storage", hw.Name + " temperature", $"{tv:0}°C",
-                        DriveHeat(tv, Of(hw, SensorType.Temperature).FirstOrDefault(x => x.Name.StartsWith("Warning", StringComparison.OrdinalIgnoreCase))?.Value), "add airflow over the drive or a heatsink"));
-                float? least = Of(hw, SensorType.Level).FirstOrDefault(x => x.Name.Contains("Spare", StringComparison.OrdinalIgnoreCase) && x.Name.Contains("Threshold", StringComparison.OrdinalIgnoreCase))?.Value;
-
-                foreach (var s in Of(hw, SensorType.Level))
-                {
-                    if (s.Value is not float v) continue;
-                    // "Available Spare Threshold" is the drive's fixed minimum, not a reading.
-                    if (s.Name.Contains("Threshold", StringComparison.OrdinalIgnoreCase)
-                        || s.Name.Contains("Warning", StringComparison.OrdinalIgnoreCase)) continue;
-                    bool used = s.Name.Equals("Percentage Used", StringComparison.OrdinalIgnoreCase); // newer library versions count up
-                    bool life = used || s.Name.Contains("Remaining", StringComparison.OrdinalIgnoreCase)
-                                || s.Name.Contains("Life", StringComparison.OrdinalIgnoreCase);
-                    bool spare = s.Name.Contains("Spare", StringComparison.OrdinalIgnoreCase);
-                    if (!life && !spare) continue;
-                    if (used) v = Math.Max(0, 100 - v);
-                    int lvl = v <= 10 ? 2 : v <= 25 ? 1 : 0;
-                    if (!life)
-                    {
-                        if (Spare(v, least) is not int of) continue;
-                        lvl = of;
-                    }
-                    // The library gives the same life twice, as what is left and as what is used. One line is enough: the worse one.
-                    string value = $"{v:0}%";
-                    int twin = life ? list.FindIndex(own, h => h.Key == "drive-life:" + hw.Name) : -1;
-                    if (twin >= 0)
-                    {
-                        if (v < worst) (list[twin], worst) = (list[twin] with { Value = value, Level = lvl }, v);
-                        continue;
-                    }
-                    if (life) worst = v;
-                    list.Add(new HealthItem($"drive-{(life ? "life" : "spare")}:{hw.Name}", "Storage",
-                        $"{hw.Name} {(life ? "life left" : "spare capacity")}", value, lvl,
-                        "back up the drive and plan a replacement"));
-                }
+                int number = int.TryParse(hw.Identifier.ToString().Split('/')[^1], out int n) ? n : -1;
+                string name = hw.Name.Trim();
+                if (name.Length == 0 && !_driveNames.TryGetValue(number, out name!)) _driveNames[number] = name = DriveHealth.Name(number) is { Length: > 0 } said ? said : $"Drive {number + 1}";
+                static List<(string, float)> Values(IHardware h, SensorType t) => Of(h, t).Where(s => s.Value is not null).Select(s => (s.Name, s.Value!.Value)).ToList();
+                list.AddRange(DriveItems(name, Values(hw, SensorType.Temperature), Values(hw, SensorType.Level), () => number < 0 ? null : DriveHealth.Ask(number)));
             }
             else if (hw.HardwareType == HardwareType.Battery)
             {
@@ -632,6 +587,49 @@ public sealed class Sensors : IDisposable
     }
 
     // ------------------------------------------------ what a drive says about itself
+
+    readonly Dictionary<int, string> _driveNames = new();
+
+    /// <summary>The lines about one drive.</summary>
+    /// <param name="ask">Asks an NVMe drive through Windows, for when what the sensor library got cannot be true.</param>
+    internal static List<HealthItem> DriveItems(string name, List<(string Name, float Value)> allTemps, List<(string Name, float Value)> levels, Func<DriveHealth?> ask)
+    {
+        static bool Has(string s, string part) => s.Contains(part, StringComparison.OrdinalIgnoreCase);
+        static float? First(IEnumerable<(string Name, float Value)> from, Func<string, bool> which) => from.Where(x => which(x.Name)).Select(x => (float?)x.Value).FirstOrDefault();
+        var list = new List<HealthItem>();
+        // NVMe drives also report their warning and critical limits as "temperatures"; those are fixed thresholds, not
+        // readings. The composite reading is the drive's own overall figure, the one Samsung Magician and similar tools show.
+        var temps = allTemps.Where(x => !Has(x.Name, "Warning") && !Has(x.Name, "Critical") && !Has(x.Name, "Limit") && !Has(x.Name, "Threshold")).ToList();
+        float? temp = First(temps, n => Has(n, "Composite")) ?? First(temps, _ => true), warning = First(allTemps, n => n.StartsWith("Warning", StringComparison.OrdinalIgnoreCase));
+        // "Available Spare Threshold" is the drive's fixed minimum, not a reading.
+        float? least = First(levels, n => Has(n, "Spare") && Has(n, "Threshold"));
+        var said = levels.Where(x => !Has(x.Name, "Threshold") && !Has(x.Name, "Warning")).ToList();
+        float? spare = First(said, n => Has(n, "Spare"));
+        // Newer library versions count up what is used. The same life comes twice, as what is left and as what is used: the worse one counts.
+        var lives = said.Where(x => !Has(x.Name, "Spare")).Select(x => x.Name.Equals("Percentage Used", StringComparison.OrdinalIgnoreCase) ? Math.Max(0, 100 - x.Value)
+            : Has(x.Name, "Remaining") || Has(x.Name, "Life") ? x.Value : float.NaN).Where(v => v is >= 0 and <= 100).ToList();
+        float? life = lives.Count > 0 ? lives.Min() : null;
+
+        // Only NVMe drives tell about spare blocks. Behind some RAID drivers the library gets bytes nobody filled in, which looked like
+        // a dead drive: Windows is asked then, and if it does not know either, nothing is claimed.
+        if (spare != null && !DriveHealth.Believable(temp, spare, least))
+        {
+            bool nothing = spare <= 0 && least is not > 0 && temp is not > 0; // virtual drives and some enclosures answer 0 to everything
+            if (ask() is { } own) (temp, spare, least, life) = (own.Temp, own.Spare, own.Least, own.Left);
+            else
+            {
+                if (!nothing) list.Add(new HealthItem("drive-life:" + name, "Storage", $"{name} life left", "the drive does not tell", 0, ""));
+                return list;
+            }
+        }
+        if (temp is > 0)
+            list.Add(new HealthItem("drive-temp:" + name, "Storage", name + " temperature", $"{temp:0}°C", DriveHeat(temp.Value, warning), "add airflow over the drive or a heatsink"));
+        if (life is float left)
+            list.Add(new HealthItem("drive-life:" + name, "Storage", $"{name} life left", $"{left:0}%", left <= 10 ? 2 : left <= 25 ? 1 : 0, "back up the drive and plan a replacement"));
+        if (spare is float more && Spare(more, least) is int bad)
+            list.Add(new HealthItem("drive-spare:" + name, "Storage", $"{name} spare capacity", $"{more:0}%", bad, "back up the drive and plan a replacement"));
+        return list;
+    }
 
     /// <summary>
     /// How hot a drive is: 2 from the warning temperature it states itself, 1 from ten degrees below. NVMe drives are made

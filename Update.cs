@@ -158,8 +158,10 @@ sealed class Updater
                 }
                 // The same for games: new ones, their settings and what they need.
                 if (GameList.Accept(await Http.GetStringAsync($"https://raw.githubusercontent.com/{Repo}/main/games.json"))) Log.Write("game list updated to " + GameList.Current.Updated);
+                // And for computers: makers, their driver pages and the newest graphics drivers.
+                if (ComputerList.Accept(await Http.GetStringAsync($"https://raw.githubusercontent.com/{Repo}/main/computers.json"))) Log.Write("computer list updated to " + ComputerList.Current.Updated);
             }
-            catch (Exception ex) { Log.Write("hardware and game list check failed: " + ex.Message); }
+            catch (Exception ex) { Log.Write("list check failed: " + ex.Message); }
         });
     }
 

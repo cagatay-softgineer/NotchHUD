@@ -155,6 +155,58 @@ function supported() {
   redraw.push(draw);
 }
 
+// ---------------------------------------------------------------- laptops, PCs and motherboards
+
+// From computers.js, which NotchHUD.Tests.exe computers writes. A row: name, kind, support, processor readings (3: depends), and
+// what goes into the maker's address for this model, or a whole address.
+const PCKINDS = { laptop: 'kLaptop', handheld: 'kHandheld', tablet: 'kTablet', 'all-in-one': 'kAio', 'mini PC': 'kMini', desktop: 'kDesktop', motherboard: 'kBoard' };
+const pcs = { brand: '', kind: '', find: '', most: 40 };
+
+function computers() {
+  const D = window.COMPUTERS ?? { kinds: [], points: [], brands: [] }, kind = i => t(PCKINDS[D.kinds[i]] ?? '');
+  const count = D.brands.reduce((n, b) => n + b.rows.length, 0), mean = b => Math.round(b.rows.reduce((n, r) => n + r[2], 0) / b.rows.length);
+  const q = args(); pcs.find = (q.get('q') ?? '').slice(0, 60); pcs.brand = D.brands.find(b => b.name.toLowerCase() === (q.get('b') ?? '').toLowerCase())?.name ?? '';
+  const box = $('list-computers'), body = el('div', { 'aria-live': 'polite' });
+  const out = (href, text) => el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
+  const links = (b, r) => {
+    const own = r[4], plain = r[0].replace(/\s*\((MS-)?[0-9A-Z-]+\)$/, '');
+    if (own.startsWith('https://')) return [out(own, t('pcDrivers'))];
+    if (own) return [out(b.drivers[0] + own + b.drivers[1], t('pcDrivers')), b.manual ? out(b.manual[0] + own + b.manual[1], t('pcManual')) : null];
+    return [b.search ? out(b.search + encodeURIComponent(plain), t('pcSearch', b.name)) : out(b.home, t('pcHome', b.name))];
+  };
+  const cards = () => el('div', { className: 'brands' }, ...D.brands.map(b => el('button', { type: 'button', className: 'card', onclick: () => pick(b.name) },
+    el('b', {}, b.name), el('span', {}, t('pcModels', num(b.rows.length))), el('small', {}, t('pcAverage', num(mean(b)))))));
+  const fill = () => {
+    const words = pcs.find.toLowerCase().split(/\s+/).filter(Boolean), k = D.kinds.indexOf(pcs.kind);
+    if (!pcs.brand && !words.length && k < 0) return body.replaceChildren(cards());
+    const rows = D.brands.filter(b => !pcs.brand || b.name === pcs.brand).flatMap(b => b.rows.filter(r => (k < 0 || r[1] === k) && words.every(w => `${b.name} ${r[0]}`.toLowerCase().includes(w))).map(r => [b, r]));
+    if (!rows.length) return body.replaceChildren(el('p', { className: 'empty' }, t('pcNone')));
+    if (words.length || !pcs.brand) rows.sort((x, y) => y[1][2] - x[1][2]);
+    const brand = D.brands.find(b => b.name === pcs.brand), direct = rows.filter(([, r]) => r[4]).length;
+    body.replaceChildren(el('p', { className: 'note' }, [t('pcModels', num(rows.length)), direct ? t('pcDirect', num(direct)) : ''].filter(Boolean).join(' · '), brand ? ' · ' : null, brand ? out(brand.home, t('pcHome', brand.name)) : null),
+      el('div', { className: 'box' }, el('table', {},
+        el('thead', {}, el('tr', {}, ...['pcModel', 'supKind', 'supRate', 'pcCpu', 'pcLinks'].map((x, i) => el('th', { scope: 'col', className: i % 2 ? 'x' : '' }, t(x))))),
+        el('tbody', {}, ...rows.slice(0, pcs.most).map(([b, r]) => {
+          const rate = bar(r[2], 100, r[2] >= 85 ? 'var(--up)' : r[2] >= 65 ? 'var(--accent)' : 'var(--gold)');
+          if (r[3] === 3) rate.lastChild.append('+');
+          return el('tr', {}, el('th', { scope: 'row' }, r[0], el('small', {}, b.name)), el('td', { className: 'x' }, kind(r[1])), el('td', { title: r[3] === 3 ? t('pcPlus') : null }, rate), el('td', { className: 'x' }, t('pcR' + r[3])), el('td', { className: 'go' }, links(b, r)));
+        })))),
+      el('div', { className: 'under' }, el('span', {}, t('shownOf', num(Math.min(pcs.most, rows.length)), num(rows.length))), rows.length > pcs.most ? el('button', { type: 'button', onclick: () => { pcs.most += 100; fill(); } }, t('more')) : null));
+  };
+  let brands;
+  const pick = name => { pcs.brand = name; pcs.most = 40; brands.value = name; fill(); brands.focus(); };
+  const draw = () => {
+    $('points').replaceChildren(...D.points.map(p => el('div', { className: 'card' }, el('b', {}, num(p.points)), el('span', {}, t('pp_' + p.key)), el('small', {}, t('pd_' + p.key)))));
+    brands = el('select', { 'aria-label': t('pcBrands'), onchange: e => pick(e.target.value) }, el('option', { value: '' }, `${t('pcAll')} (${num(count)})`), ...D.brands.map(b => el('option', { value: b.name }, `${b.name} (${num(b.rows.length)})`)));
+    brands.value = pcs.brand;
+    const kinds = el('select', { 'aria-label': t('supKind'), onchange: e => { pcs.kind = e.target.value; pcs.most = 40; fill(); } }, el('option', { value: '' }, t('pcAnyKind')), ...D.kinds.map((x, i) => el('option', { value: x }, kind(i))));
+    kinds.value = pcs.kind;
+    box.replaceChildren(el('div', { className: 'tools', role: 'group', 'aria-label': t('pcBrands') }, el('input', { type: 'search', placeholder: t('pcFind'), 'aria-label': t('pcFind'), value: pcs.find, oninput: e => { pcs.find = e.target.value; pcs.most = 40; fill(); } }), brands, kinds), body);
+    fill();
+  };
+  redraw.push(draw);
+}
+
 // ---------------------------------------------------------------- every page
 
 (function start() {
@@ -164,6 +216,7 @@ function supported() {
   if (page === 'index' && home()) return;
   if (page === 'download') download();
   if (page === 'supported') supported();
+  if (page === 'computers') computers();
   $('lang').addEventListener('change', e => {
     // Each language has its own address, so search engines and shared links see the same language you do.
     lang = e.target.value;

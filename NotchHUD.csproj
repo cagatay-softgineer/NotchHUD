@@ -22,7 +22,7 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <DebugType>none</DebugType>
-    <Version>3.18.0</Version>
+    <Version>3.19.0</Version>
     <!-- What Windows shows in the file's Properties and what search and store listings read. -->
     <Product>NotchHUD</Product>
     <AssemblyTitle>NotchHUD</AssemblyTitle>
@@ -41,6 +41,7 @@
     <Compile Remove="tools\**;server\**;tests\**" />
     <EmbeddedResource Include="hardware.json" LogicalName="hardware.json" />
     <EmbeddedResource Include="games.json" LogicalName="games.json" />
+    <EmbeddedResource Include="computers.json" LogicalName="computers.json" />
     <EmbeddedResource Include="lang\*.json" LogicalName="lang.%(Filename).json" />
     <EmbeddedResource Include="phone.html" LogicalName="phone.html" />
   </ItemGroup>

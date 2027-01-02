@@ -2,12 +2,29 @@
 
 What changed in each version. Downloads and full notes are on the [releases page](https://github.com/cagatay-softgineer/NotchHUD/releases). Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 3.19.0 (2027-01-02)
+
+### New
+- **[Over 10,000 laptops, PCs and motherboards](docs/SUPPORTED-COMPUTERS.md)** by brand, each with a support rate, on GitHub and searchable on [the website](https://notchhud.dreamywizards.com/computers). The names come from the reports of real computers, from the makers and from open projects.
+- **Links for your very PC.** The sanity check names your laptop or PC and leads to its drivers, its BIOS and its manual: straight to the page of the model at Lenovo, ASUS, Acer and ASRock, to the maker's search or support page elsewhere. New button *Drivers for this PC*.
+- **GeForce drivers are compared with the newest one.** A driver half a year behind was called current. The list of newest versions is refreshed once a day, like the one of hardware.
+
+### Changed
+- Old drivers are one line in the sanity check instead of up to twelve, and no warning when Windows Update has nothing newer: age alone is no fault.
+- A drive counts as *getting full* by the space that is left, not only by its share: 137 GB free on a 1 TB drive is room enough.
+- Good temperatures and clock speeds no longer come with advice such as *clean the cooler*.
+- An unknown USB device gets advice that fits, also for a part inside a laptop such as the camera.
 
 ### Fixed
+- **A healthy SSD was reported with 0% life left, with the advice to replace it.** Behind Intel's RAID driver (RST, VMD), which many laptops with Intel processors use, the sensor library gets values that cannot be true. Windows is asked then, and if it does not know either, nothing is claimed. The alert on the notch is gone too.
+- Drivers signed by their maker instead of Microsoft were called *unsigned*, with the advice to remove the program they came with.
+- Day and month of driver dates were swapped on some PCs.
+- Intel's chipset files were called 58 years old. Intel dates them 18 July 1968, the day it was founded.
+- Windows Update's offers are compared with what is installed. Older versions and a BIOS that is in use already are no longer recommended.
 - After low memory mode, NotchHUD's memory got normal priority even if it had started with a low one, as it does when it starts with Windows. It goes back to what it was.
 
 ### Development
+- Suite `sane`: the sanity check against the values of a real laptop where 4 of 5 problems were none, and 36,590 real computers that have to be recognised.
 - Suite `low` passes where programs start with a low memory priority, as on GitHub. Suite `update` waits up to 40 seconds for a file that is still in use, and says what runs from it.
 
 ## 3.18.0 (2027-01-01)

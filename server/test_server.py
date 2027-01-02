@@ -165,7 +165,7 @@ class Server(unittest.TestCase):
 
     def test_pages(self):
         r, page = self.raw('/'); self.assertEqual((r.status, r.headers['Content-Type']), (200, 'text/html; charset=utf-8')); self.assertIn("default-src 'none'", r.headers['Content-Security-Policy']); self.assertIsNone(r.headers['Set-Cookie']); self.assertIn('no-transform', r.headers['Cache-Control'])
-        names = sorted(f.stem for f in (S.HERE / 'site').glob('*.html')); self.assertEqual(names, ['compare', 'download', 'features', 'index', 'privacy', 'supported'])
+        names = sorted(f.stem for f in (S.HERE / 'site').glob('*.html')); self.assertEqual(names, ['compare', 'computers', 'download', 'features', 'index', 'privacy', 'supported'])
         for n in names:
             for path in ('/' + n + '.html', '/' + n if n != 'index' else '/'):
                 r, body = self.raw(path); self.assertEqual((r.status, r.headers['Content-Type']), (200, 'text/html; charset=utf-8'), path)
@@ -183,7 +183,7 @@ class Server(unittest.TestCase):
         """Every page has an address per language with its texts already in, and tells search engines which is which."""
         W = S.words((S.HERE / 'site/words.js').read_text('utf-8'))
         for lang in ('tr', 'de', 'es'):
-            for slug in ('', 'compare', 'download', 'features', 'privacy', 'supported'):
+            for slug in ('', 'compare', 'computers', 'download', 'features', 'privacy', 'supported'):
                 r, body = self.raw(f'/{lang}/{slug}'); page = body.decode(); self.assertEqual(r.status, 200, (lang, slug))
                 self.assertIn(f'<html lang="{lang}">', page)
                 self.assertIn(f'<link rel="canonical" href="{S.SITE}/{lang}/{slug}">', page)
@@ -208,7 +208,7 @@ class Server(unittest.TestCase):
         self.assertIn('BreadcrumbList', self.raw('/download')[1].decode())
         self.assertEqual(len(re.findall(r'<title', page)), 1); self.assertEqual(len(re.findall(r'<h1', page)), 1)
         r, body = self.raw('/sitemap.xml'); self.assertEqual(r.headers['Content-Type'], 'application/xml; charset=utf-8')
-        locs = re.findall(rb'<loc>([^<]+)</loc>', body); self.assertEqual(len(locs), 24)
+        locs = re.findall(rb'<loc>([^<]+)</loc>', body); self.assertEqual(len(locs), 28)
         for l in locs: self.assertEqual(self.raw(l.decode().replace(S.SITE, '') or '/')[0].status, 200, l)
         import xml.dom.minidom; xml.dom.minidom.parseString(body)
         r, body = self.raw('/robots.txt'); self.assertEqual(r.headers['Content-Type'], 'text/plain; charset=utf-8'); self.assertIn(b'Sitemap: https://notchhud.dreamywizards.com/sitemap.xml', body); self.assertNotIn(b'Disallow: /\n', body)

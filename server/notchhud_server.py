@@ -338,7 +338,7 @@ LOCALES = {'en': 'en_US', 'tr': 'tr_TR', 'de': 'de_DE', 'es': 'es_ES'}
 # Files search engines ask for to prove the site is ours (Google Search Console). They hold only their own name.
 VERIFY = ('google29b165fe2837219d.html',)
 BING = 'C74628BCC487168FED1C4FD66B365C58'  # the same code as in BingSiteAuth.xml, for Bing's meta-tag check
-KINDS = {'index': 'WebPage', 'download': 'WebPage', 'features': 'WebPage', 'compare': 'WebApplication', 'supported': 'WebPage', 'privacy': 'WebPage'}
+KINDS = {'index': 'WebPage', 'download': 'WebPage', 'features': 'WebPage', 'compare': 'WebApplication', 'supported': 'WebPage', 'computers': 'WebPage', 'privacy': 'WebPage'}
 
 
 def words(text):
